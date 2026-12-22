@@ -1,0 +1,143 @@
+/*
+ * B안 모임 카드 — 틀·그림자 없이 사진 위 · 글 아래
+ * 560px+: 4:3 사진(12px) → [제목 | 비용] → 일시 → 호스트 → 좌석 점 · 상태
+ * 560px 미만: [112px 사진][제목 / 일시 / 호스트] + 아래 한 줄 [좌석 점 · 상태]
+ */
+.card {
+  position: relative; /* 제목 링크의 ::after 가 카드 전체를 덮는 기준 */
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-areas:
+    'art head'
+    'art when'
+    'art host'
+    'footer footer';
+  align-content: start;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.art {
+  grid-area: art;
+  align-self: start;
+  border-radius: var(--radius-photo);
+}
+
+.skeletonArt {
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+}
+
+/* 제목과 비용 — 비용은 오른쪽 끝, 제목이 길면 비용은 다음 줄로 */
+.head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--line-tight);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.link {
+  text-decoration: none;
+}
+
+/* 카드 어디를 눌러도 이 링크 — 카드 안의 링크·버튼은 이것 하나 */
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.price {
+  flex: none;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+}
+
+/* 일시 — 결정에 가장 중요한 정보, 액션 색(크림 위 6:1 이상) */
+.when {
+  grid-area: when;
+  color: var(--color-action);
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+}
+
+.host {
+  grid-area: host;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  grid-area: footer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.seats {
+  display: inline-flex;
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.status {
+  margin-left: auto;
+}
+
+/* 키보드 포커스: 제목 글자 대신 카드 전체에 링 (:has 를 모르는 브라우저는 제목 링크 링 그대로) */
+@supports selector(:has(*)) {
+  .link:focus-visible {
+    outline: none;
+  }
+
+  .card:has(.link:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-card);
+  }
+}
+
+@media (min-width: 560px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'art'
+      'head'
+      'when'
+      'host'
+      'footer';
+    gap: var(--space-2);
+  }
+
+  .art {
+    margin-bottom: var(--space-1);
+  }
+
+  .footer {
+    margin-top: var(--space-1);
+  }
+}
