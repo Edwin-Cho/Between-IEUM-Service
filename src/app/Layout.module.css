@@ -1,0 +1,118 @@
+/* 기본 쉘: DOM 순서 header → nav → main (키보드 탭 순서 유지)
+   모바일은 nav 를 화면 하단 고정 탭 바로, 768px+ 는 헤더 아래 가로 메뉴로 표시 */
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.headerInner {
+  max-width: var(--layout-max-width);
+  height: var(--layout-header-height);
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  font-size: var(--font-size-h1);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  border-radius: var(--radius-md);
+}
+
+.brandDot {
+  color: var(--color-primary);
+}
+
+.sourceBadge {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) calc(var(--space-12) + var(--space-12));
+}
+
+.nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}
+
+.navList {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navLink {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-decoration: none;
+}
+
+.navLink:hover {
+  color: var(--color-text);
+}
+
+.active {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (min-width: 768px) {
+  .nav {
+    position: sticky;
+    top: var(--layout-header-height);
+    border-top: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .navList {
+    display: flex;
+    gap: var(--space-2);
+    max-width: var(--layout-max-width);
+    margin: 0 auto;
+    padding: 0 var(--space-4);
+  }
+
+  .navLink {
+    flex-direction: row;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-3);
+    font-size: var(--font-size-label);
+  }
+
+  .main {
+    padding-bottom: var(--space-12);
+  }
+}

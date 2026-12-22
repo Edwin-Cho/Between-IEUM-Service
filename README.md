@@ -267,19 +267,36 @@ flowchart LR
 | Package Manager | npm |
 | Code Quality | ESLint |
 | Version Control | Git & GitHub |
+| Routing | React Router (`react-router-dom`) |
+| Icons | `lucide-react` |
+| Styling | CSS Modules + `src/styles/tokens.css` |
+| Backend | Supabase (PostgreSQL · Auth · RLS · Realtime) |
+| CI/CD | GitHub Actions |
+| Hosting | Azure Static Web Apps |
 
 ### Development Scope
 
-현재 프로젝트는 Frontend Prototype 개발을 중심으로 진행합니다.
+현재 프로젝트는 **MVP 풀스택 웹 서비스**를 목표로 진행합니다.
 
-- 사용자 인터페이스 구현
+- 사용자 인터페이스 및 반응형 웹 디자인 (6개 핵심 화면)
 - 페이지 간 이동 및 사용자 흐름 구현
-- 반응형 웹 디자인
-- Mock Data 기반 기능 시연
-- 컴포넌트 기반 UI 설계
+- 컴포넌트 기반 UI 설계 (CSS Modules + 디자인 토큰)
+- Supabase 기반 데이터베이스, 이메일 인증, RLS 보안 정책, 실시간 채팅
+- 고객 행동 이벤트 수집 및 `/insights` 데이터 분석 대시보드
+- GitHub Actions CI (lint · build) 및 Azure Static Web Apps 배포
 
-실제 서버, 데이터베이스, 사용자 인증 및 실시간 통신은
-현재 개발 범위에서 제외합니다.
+### Mock-First 듀얼 데이터 소스
+
+Supabase 연결 전에도 개발과 시연이 가능하도록
+Repository 패턴과 환경변수 스위치를 사용합니다.
+
+| `VITE_DATA_SOURCE` | 동작 |
+| --- | --- |
+| `mock` (기본값) | 브라우저 `localStorage`와 시드 데이터로 전체 기능 시연 |
+| `supabase` | 실제 Supabase DB · Auth · Realtime 사용 (URL·키가 없으면 Mock으로 자동 전환하지 않고 오류 안내로 차단 · fail-closed) |
+
+`.env.example`을 복사해 `.env.local`을 만들고 값을 채웁니다.
+`.env.local`과 비밀 키(`service_role` 등)는 절대 커밋하지 않습니다.
 
 ---
 

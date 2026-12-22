@@ -1,0 +1,70 @@
+# Azure Static Web Apps 배포 — main 푸시는 운영 배포, PR 은 Preview 환경 생성/정리
+# 필요한 Repository Secrets: AZURE_STATIC_WEB_APPS_API_TOKEN, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
+# Repository Variable(선택): VITE_DATA_SOURCE (기본 mock, Supabase 연결 후 supabase)
+# 토큰을 등록하기 전에는 배포 단계를 건너뛰어 워크플로가 실패하지 않습니다.
+name: Azure Static Web Apps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy
+    if: github.event_name == 'push' || github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    env:
+      HAS_SWA_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          VITE_DATA_SOURCE: ${{ vars.VITE_DATA_SOURCE || 'mock' }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Skip notice (no Azure token yet)
+        if: env.HAS_SWA_TOKEN != 'true'
+        run: echo "::notice::AZURE_STATIC_WEB_APPS_API_TOKEN 이 없어 배포를 건너뜁니다."
+
+      - name: Deploy to Azure Static Web Apps
+        if: env.HAS_SWA_TOKEN == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: dist # 위에서 빌드한 결과물을 그대로 업로드
+          skip_app_build: true
+          output_location: ''
+
+  close-preview:
+    name: Close PR Preview
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    env:
+      HAS_SWA_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN != '' }}
+    steps:
+      - name: Close preview environment
+        if: env.HAS_SWA_TOKEN == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: close

@@ -1,0 +1,431 @@
+/**
+ * Supabase Repository — supabase/migrations/001_init.sql 의 5개 테이블 대응 어댑터
+ * DB(snake_case) ↔ 도메인 타입(camelCase) 변환과 한국어 오류 메시지를 담당합니다.
+ * 권한 검사는 Supabase RLS 정책이 최종 책임을 집니다.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type {
+  AnalyticsSummary,
+  AuthUser,
+  Meeting,
+  MeetingDraft,
+  MeetingParticipant,
+  MeetingStatus,
+  MenuCategory,
+  Message,
+  ParticipantStatus,
+  Profile,
+} from '../../types/domain'
+import type {
+  AnalyticsRepository,
+  AuthRepository,
+  ChatRepository,
+  MeetingRepository,
+  Repositories,
+} from '../types'
+import { getSessionId } from '../session'
+
+interface ProfileRow {
+  id: string
+  nickname: string
+  bio: string
+  preferred_categories: MenuCategory[]
+  preferred_area: string
+  trust_score: number
+  created_at: string
+}
+
+interface MeetingRow {
+  id: string
+  host_id: string
+  title: string
+  menu_category: MenuCategory
+  location: string
+  meet_at: string
+  max_participants: number
+  status: MeetingStatus
+  description: string
+  estimated_cost: number | null
+  created_at: string
+}
+
+interface ParticipantRow {
+  id: string
+  meeting_id: string
+  user_id: string
+  status: ParticipantStatus
+  joined_at: string
+}
+
+interface MessageRow {
+  id: string
+  meeting_id: string
+  sender_id: string
+  content: string
+  created_at: string
+}
+
+interface DbError {
+  code?: string
+  message: string
+}
+
+const toProfile = (r: ProfileRow): Profile => ({
+  id: r.id,
+  nickname: r.nickname,
+  bio: r.bio,
+  preferredCategories: r.preferred_categories,
+  preferredArea: r.preferred_area,
+  trustScore: r.trust_score,
+  createdAt: r.created_at,
+})
+
+const toMeeting = (r: MeetingRow, confirmedCount: number): Meeting => ({
+  id: r.id,
+  hostId: r.host_id,
+  title: r.title,
+  menuCategory: r.menu_category,
+  location: r.location,
+  meetAt: r.meet_at,
+  maxParticipants: r.max_participants,
+  status: r.status,
+  description: r.description,
+  estimatedCost: r.estimated_cost ?? null,
+  createdAt: r.created_at,
+  confirmedCount,
+})
+
+const toParticipant = (r: ParticipantRow): MeetingParticipant => ({
+  id: r.id,
+  meetingId: r.meeting_id,
+  userId: r.user_id,
+  status: r.status,
+  joinedAt: r.joined_at,
+})
+
+const toMessage = (r: MessageRow): Message => ({
+  id: r.id,
+  meetingId: r.meeting_id,
+  senderId: r.sender_id,
+  content: r.content,
+  createdAt: r.created_at,
+})
+
+const toDraftRow = (d: MeetingDraft) => ({
+  title: d.title,
+  menu_category: d.menuCategory,
+  location: d.location,
+  meet_at: d.meetAt,
+  max_participants: d.maxParticipants,
+  description: d.description,
+  estimated_cost: d.estimatedCost ?? null,
+})
+
+/** Supabase/PostgREST 오류를 사용자용 한국어 메시지로 변환 */
+function fail(error: DbError, fallback: string): never {
+  if (error.code === '23505') throw new Error('이미 신청한 모임이에요.')
+  if (error.code === '42501') throw new Error('이 작업을 할 권한이 없어요.')
+  if (error.code === 'P0001') throw new Error(error.message) // SQL 트리거의 한국어 오류
+  throw new Error(fallback)
+}
+
+function authMessage(message: string): string {
+  if (/invalid login credentials/i.test(message)) return '이메일 또는 비밀번호가 올바르지 않아요.'
+  if (/already registered/i.test(message)) return '이미 가입된 이메일이에요.'
+  if (/password/i.test(message)) return '비밀번호는 6자 이상이어야 해요.'
+  if (/email not confirmed/i.test(message)) return '이메일 인증을 완료한 뒤 로그인해 주세요.'
+  return '로그인 처리 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.'
+}
+
+/** 날짜(YYYY-MM-DD, 로컬 시간)의 시작·끝을 ISO 로 */
+function dayRange(date: string): [string, string] {
+  const start = new Date(`${date}T00:00:00`)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+  return [start.toISOString(), end.toISOString()]
+}
+
+/** PostgREST or/ilike 필터에 넣을 수 있도록 특수문자 제거 */
+const sanitize = (text: string) => text.replace(/[%,()*\\]/g, ' ').trim()
+
+export function createSupabaseRepositories(client: SupabaseClient): Repositories {
+  /** 모임 목록에 확정 참여자 수를 붙임 (쿼리 1회 추가) */
+  async function withCounts(rows: MeetingRow[]): Promise<Meeting[]> {
+    if (rows.length === 0) return []
+    const { data, error } = await client
+      .from('meeting_participants')
+      .select('meeting_id')
+      .eq('status', 'CONFIRMED')
+      .in(
+        'meeting_id',
+        rows.map((r) => r.id),
+      )
+    if (error) fail(error, '참여 인원을 불러오지 못했어요.')
+    const counts = new Map<string, number>()
+    ;(data as Pick<ParticipantRow, 'meeting_id'>[]).forEach((p) => {
+      counts.set(p.meeting_id, (counts.get(p.meeting_id) ?? 0) + 1)
+    })
+    return rows.map((r) => toMeeting(r, counts.get(r.id) ?? 0))
+  }
+
+  const auth: AuthRepository = {
+    async getCurrentUser() {
+      const { data } = await client.auth.getUser()
+      return data.user ? { id: data.user.id, email: data.user.email ?? '' } : null
+    },
+
+    async signUp(email, password, nickname) {
+      const { data, error } = await client.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { data: { nickname: nickname.trim() } }, // handle_new_user 트리거가 profiles 생성
+      })
+      if (error || !data.user) throw new Error(authMessage(error?.message ?? ''))
+      if (!data.session) {
+        throw new Error('가입 확인 메일을 보냈어요. 메일함에서 인증을 마친 뒤 로그인해 주세요.')
+      }
+      return { id: data.user.id, email: data.user.email ?? email }
+    },
+
+    async signIn(email, password) {
+      const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password })
+      if (error || !data.user) throw new Error(authMessage(error?.message ?? ''))
+      return { id: data.user.id, email: data.user.email ?? email }
+    },
+
+    async signInDemo() {
+      throw new Error('데모 체험은 Mock 모드에서만 지원해요. 이메일로 로그인해 주세요.')
+    },
+
+    async signOut() {
+      const { error } = await client.auth.signOut()
+      if (error) fail(error, '로그아웃하지 못했어요.')
+      // 공용 브라우저에 작성 중이던 초안이 남지 않게 (Mock 과 같은 동작)
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i)
+        if (key?.startsWith('ieum.draft.')) sessionStorage.removeItem(key)
+      }
+    },
+
+    onAuthChange(callback) {
+      const { data } = client.auth.onAuthStateChange((_event, session) => {
+        const user: AuthUser | null = session?.user
+          ? { id: session.user.id, email: session.user.email ?? '' }
+          : null
+        callback(user)
+      })
+      return () => data.subscription.unsubscribe()
+    },
+
+    async getProfile(userId) {
+      const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
+      if (error) fail(error, '프로필을 불러오지 못했어요.')
+      return data ? toProfile(data as ProfileRow) : null
+    },
+
+    async updateProfile(userId, update) {
+      const row: Partial<ProfileRow> = {}
+      if (update.nickname !== undefined) row.nickname = update.nickname
+      if (update.bio !== undefined) row.bio = update.bio
+      if (update.preferredCategories !== undefined) row.preferred_categories = update.preferredCategories
+      if (update.preferredArea !== undefined) row.preferred_area = update.preferredArea
+      const { data, error } = await client.from('profiles').update(row).eq('id', userId).select().single()
+      if (error) fail(error, '프로필을 저장하지 못했어요.')
+      return toProfile(data as ProfileRow)
+    },
+  }
+
+  const meetings: MeetingRepository = {
+    async list(filter = {}) {
+      let query = client.from('meetings').select('*').order('meet_at', { ascending: true })
+      if (filter.menuCategory) query = query.eq('menu_category', filter.menuCategory)
+      if (filter.status) query = query.eq('status', filter.status)
+      if (filter.location && sanitize(filter.location)) {
+        query = query.ilike('location', `%${sanitize(filter.location)}%`)
+      }
+      if (filter.date) {
+        const [start, end] = dayRange(filter.date)
+        query = query.gte('meet_at', start).lt('meet_at', end)
+      }
+      if (filter.query && sanitize(filter.query)) {
+        const q = sanitize(filter.query)
+        query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%`)
+      }
+      const { data, error } = await query
+      if (error) fail(error, '모임 목록을 불러오지 못했어요.')
+      return withCounts(data as MeetingRow[])
+    },
+
+    async getById(id) {
+      const { data, error } = await client.from('meetings').select('*').eq('id', id).maybeSingle()
+      if (error) {
+        if (error.code === '22P02') return null // uuid 형식이 아닌 id
+        fail(error, '모임 정보를 불러오지 못했어요.')
+      }
+      if (!data) return null
+      const [meeting] = await withCounts([data as MeetingRow])
+      return meeting
+    },
+
+    async create(hostId, draft) {
+      const { data, error } = await client
+        .from('meetings')
+        .insert({ ...toDraftRow(draft), host_id: hostId })
+        .select()
+        .single()
+      if (error) fail(error, '모집글을 저장하지 못했어요.')
+      return toMeeting(data as MeetingRow, 0)
+    },
+
+    async update(id, draft) {
+      const { data, error } = await client.from('meetings').update(toDraftRow(draft)).eq('id', id).select().single()
+      if (error) fail(error, '모집글을 수정하지 못했어요.')
+      const [meeting] = await withCounts([data as MeetingRow])
+      return meeting
+    },
+
+    async listMine(userId) {
+      const hostedQuery = client.from('meetings').select('*').eq('host_id', userId).order('meet_at')
+      const joinedQuery = client
+        .from('meeting_participants')
+        .select('meeting_id')
+        .eq('user_id', userId)
+        .neq('status', 'CANCELLED')
+      const [hosted, joinedIds] = await Promise.all([hostedQuery, joinedQuery])
+      if (hosted.error) fail(hosted.error, '내 모임을 불러오지 못했어요.')
+      if (joinedIds.error) fail(joinedIds.error, '참여한 모임을 불러오지 못했어요.')
+      const ids = (joinedIds.data as Pick<ParticipantRow, 'meeting_id'>[]).map((p) => p.meeting_id)
+      let joinedRows: MeetingRow[] = []
+      if (ids.length > 0) {
+        const { data, error } = await client.from('meetings').select('*').in('id', ids).order('meet_at')
+        if (error) fail(error, '참여한 모임을 불러오지 못했어요.')
+        joinedRows = data as MeetingRow[]
+      }
+      return {
+        hosted: await withCounts(hosted.data as MeetingRow[]),
+        joined: await withCounts(joinedRows),
+      }
+    },
+
+    async listParticipants(meetingId) {
+      const { data, error } = await client
+        .from('meeting_participants')
+        .select('*')
+        .eq('meeting_id', meetingId)
+        .order('joined_at')
+      if (error) fail(error, '참여자 목록을 불러오지 못했어요.')
+      return (data as ParticipantRow[]).map(toParticipant)
+    },
+
+    async requestJoin(meetingId, userId) {
+      const { data: existing, error: findError } = await client
+        .from('meeting_participants')
+        .select('*')
+        .eq('meeting_id', meetingId)
+        .eq('user_id', userId)
+        .maybeSingle()
+      if (findError) fail(findError, '참여 신청을 처리하지 못했어요.')
+      if (existing && (existing as ParticipantRow).status !== 'CANCELLED') {
+        throw new Error('이미 신청한 모임이에요.')
+      }
+      const request = existing
+        ? client
+            .from('meeting_participants')
+            .update({ status: 'PENDING', joined_at: new Date().toISOString() })
+            .eq('id', (existing as ParticipantRow).id)
+        : client.from('meeting_participants').insert({ meeting_id: meetingId, user_id: userId })
+      const { data, error } = await request.select().single()
+      if (error) fail(error, '참여 신청을 처리하지 못했어요.')
+      return toParticipant(data as ParticipantRow)
+    },
+
+    async cancelJoin(meetingId, userId) {
+      const { error } = await client
+        .from('meeting_participants')
+        .update({ status: 'CANCELLED' })
+        .eq('meeting_id', meetingId)
+        .eq('user_id', userId)
+      if (error) fail(error, '신청을 취소하지 못했어요.')
+    },
+
+    async setParticipantStatus(participantId, status) {
+      const { data, error } = await client
+        .from('meeting_participants')
+        .update({ status })
+        .eq('id', participantId)
+        .select()
+        .single()
+      if (error) fail(error, '신청 상태를 바꾸지 못했어요.')
+      return toParticipant(data as ParticipantRow)
+    },
+  }
+
+  const chat: ChatRepository = {
+    async listMessages(meetingId) {
+      const { data, error } = await client
+        .from('messages')
+        .select('*')
+        .eq('meeting_id', meetingId)
+        .order('created_at')
+      if (error) fail(error, '메시지를 불러오지 못했어요.')
+      return (data as MessageRow[]).map(toMessage)
+    },
+
+    async sendMessage(meetingId, senderId, content) {
+      const text = content.trim()
+      if (!text) throw new Error('메시지를 입력해 주세요.')
+      const { data, error } = await client
+        .from('messages')
+        .insert({ meeting_id: meetingId, sender_id: senderId, content: text })
+        .select()
+        .single()
+      if (error) fail(error, '메시지를 보내지 못했어요.')
+      return toMessage(data as MessageRow)
+    },
+
+    subscribe(meetingId, onMessage, onStatus) {
+      onStatus?.('connecting')
+      const channel = client
+        .channel(`messages:${meetingId}`)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'messages', filter: `meeting_id=eq.${meetingId}` },
+          (payload) => onMessage(toMessage(payload.new as MessageRow)),
+        )
+        .subscribe((status) => {
+          // SUBSCRIBED → live, CHANNEL_ERROR·TIMED_OUT·CLOSED → closed
+          onStatus?.(status === 'SUBSCRIBED' ? 'live' : 'closed')
+        })
+      return () => {
+        void client.removeChannel(channel)
+      }
+    },
+  }
+
+  const analytics: AnalyticsRepository = {
+    async track(eventName, properties = {}, userId = null) {
+      const { error } = await client.from('analytics_events').insert({
+        user_id: userId,
+        session_id: getSessionId(),
+        event_name: eventName,
+        properties,
+      })
+      if (error) console.warn('[analytics] 이벤트 기록 실패', eventName, error.message)
+    },
+
+    async getSummary() {
+      const { data, error } = await client.rpc('get_analytics_summary')
+      if (error) fail(error, '분석 데이터를 불러오지 못했어요.')
+      const summary = data as AnalyticsSummary
+      // 구버전 RPC 응답에도 안전하도록 기본값 보강
+      return {
+        ...summary,
+        confirmedMatches: summary.confirmedMatches ?? 0,
+        chattedConfirmedMatches: summary.chattedConfirmedMatches ?? 0,
+        funnelSessions: summary.funnelSessions ?? [],
+      }
+    },
+  }
+
+  return { mode: 'supabase', auth, meetings, chat, analytics }
+}
