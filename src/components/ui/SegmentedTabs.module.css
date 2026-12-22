@@ -1,0 +1,74 @@
+/* 오목한 트랙 + 떠 있는 흰 면 (바깥 14 = 안쪽 10 + 패딩 4) */
+.track {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-1);
+  padding: 4px;
+  background: var(--color-surface-inset);
+  border: 1px solid transparent; /* forced-colors 경계 */
+  border-radius: calc(var(--radius-control) + 4px);
+  scroll-padding-inline: 6px;
+}
+
+.tab {
+  position: relative;
+  min-width: 0;
+  min-height: var(--target-min);
+  padding: 0 var(--space-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.tab:hover:not(.active) {
+  color: var(--color-text);
+}
+
+.tab:active {
+  transform: scale(var(--press-scale));
+}
+
+/* 트랙 안쪽 링이 잘리지 않도록 오프셋을 줄임 */
+.tab:focus-visible {
+  outline-offset: -1px;
+}
+
+/* 선택: 한 단계 밝은 면 + 헤어라인 + 굵기 (색 외 단서) */
+.active {
+  background: var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--color-hairline),
+    var(--shadow-segmented);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.panel {
+  margin-top: var(--space-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab:active {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .track {
+    border-color: CanvasText;
+  }
+
+  .active {
+    outline: 2px solid Highlight;
+  }
+}

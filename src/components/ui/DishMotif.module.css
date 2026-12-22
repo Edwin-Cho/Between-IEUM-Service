@@ -1,0 +1,117 @@
+/*
+ * 일러스트 전용 색(음식)은 UI 토큰이 아니라 그림 재료라 이 파일 안에만 둡니다.
+ */
+.dish {
+  --food-base: #9b3a24;
+  --food-stripe: #d9784a;
+  --garnish-1: #f2a83b;
+  --garnish-2: #6b8a3a;
+
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--dish-size);
+  height: var(--dish-size);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #fffdf8 0 58%, #f3e8d6 59% 63%, #fffaf0 64% 100%);
+  box-shadow:
+    0 10px 24px rgb(120 80 40 / 18%),
+    inset 0 -4px 10px rgb(180 140 90 / 18%);
+}
+
+.food {
+  position: relative;
+  width: 52%;
+  height: 44%;
+  border-radius: 48% 52% 46% 54% / 55% 48% 52% 45%;
+  background: repeating-linear-gradient(
+    -55deg,
+    var(--food-base) 0 9%,
+    var(--food-stripe) 9% 14%
+  );
+  transform: rotate(-8deg);
+}
+
+/* 고명 두 점 */
+.food::before,
+.food::after {
+  content: '';
+  position: absolute;
+  width: 22%;
+  height: 26%;
+  border-radius: 50%;
+}
+
+.food::before {
+  top: 30%;
+  left: 8%;
+  background: var(--garnish-1);
+}
+
+.food::after {
+  top: 40%;
+  right: 12%;
+  background: var(--garnish-2);
+}
+
+.grill {
+  --food-base: #9b3a24;
+  --food-stripe: #d9784a;
+}
+
+.herb {
+  --food-base: #4f6b34;
+  --food-stripe: #d8c46a;
+  --garnish-1: #e8a93a;
+  --garnish-2: #e8a93a;
+}
+
+.herb .food::after {
+  display: none;
+}
+
+.stew {
+  --food-base: #b8453a;
+  --food-stripe: #e58a68;
+  --garnish-1: #f39a5a;
+  --garnish-2: #5f7f3a;
+}
+
+/* ---------------------------------------------------------- 두 접시 + 연결선 */
+.scene {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: calc(var(--dish-size) * 1.6);
+  overflow: hidden;
+}
+
+.thread {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 82%;
+  height: 62%;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotate(-14deg);
+  opacity: 0.85;
+}
+
+.scene .dish {
+  position: absolute;
+}
+
+.first {
+  top: 8%;
+  left: 12%;
+}
+
+.second {
+  right: 8%;
+  bottom: 6%;
+  width: calc(var(--dish-size) * 0.86);
+  height: calc(var(--dish-size) * 0.86);
+}

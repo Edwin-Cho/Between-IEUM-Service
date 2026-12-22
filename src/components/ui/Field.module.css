@@ -1,0 +1,129 @@
+.field {
+  display: grid;
+  align-content: start; /* 옆 칸이 더 길어도 입력창이 늘어나지 않게 */
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.required {
+  color: var(--color-error-text);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.error {
+  color: var(--color-error-text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+/* Input · Select · Textarea 공통 */
+.control {
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  /* iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대함 → 768px 미만은 16px */
+  font-size: 16px;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+@media (min-width: 768px) {
+  .control {
+    font-size: var(--text-body);
+  }
+}
+
+.control::placeholder {
+  color: var(--color-text-muted);
+}
+
+.control:hover:not(:disabled) {
+  border-color: var(--color-text-muted);
+}
+
+.control:disabled {
+  background: var(--color-surface-muted);
+  cursor: not-allowed;
+}
+
+.control[aria-invalid='true'] {
+  border-color: var(--color-error);
+  border-width: 2px;
+}
+
+/* 브라우저 기본 화살표를 모두 끄고 직접 그린 화살표 하나만 표시 */
+.select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+  padding-inline-end: 44px;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+/* Select 화살표: 엔진과 무관하게 ChevronDown 아이콘 하나만 */
+.selectWrap,
+.inputWrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.selectIcon {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  color: var(--color-text);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.select:disabled + .selectIcon {
+  color: var(--color-text-muted);
+}
+
+/* 입력 앞 장식 아이콘 (검색 돋보기 등) */
+.leadingIcon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.withLeadingIcon {
+  padding-inline-start: 42px;
+}
+
+@media (forced-colors: active) {
+  .selectIcon {
+    display: none;
+  }
+
+  .select {
+    -webkit-appearance: auto;
+    -moz-appearance: auto;
+    appearance: auto;
+  }
+}
+
+.textarea {
+  min-height: 120px;
+  padding-top: var(--space-3);
+  resize: vertical;
+  line-height: var(--line-body);
+}

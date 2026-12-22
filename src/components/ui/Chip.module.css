@@ -1,0 +1,72 @@
+/* 선택해도 폭이 그대로 — 체크는 왼쪽 여백 안에 겹쳐 그려 옆 칩이 0px 움직입니다 */
+.chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-5);
+  background: var(--color-surface-inset);
+  border: 1px solid transparent; /* forced-colors 에서만 보이는 경계 */
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.md {
+  min-height: var(--target-min);
+}
+
+.sm {
+  min-height: 36px;
+  padding: 0 var(--space-4);
+}
+
+.check {
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  transform: translateY(-50%);
+}
+
+.sm .check {
+  left: 3px;
+}
+
+.chip:hover:not(.pressed):not(.static) {
+  background: color-mix(in srgb, var(--color-surface-inset) 88%, var(--color-text));
+}
+
+/* 선택: 잉크 면 + 흰 글자 + 체크 아이콘 (코랄은 주요 버튼에만) */
+.pressed {
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.pressed:hover {
+  background: color-mix(in srgb, var(--color-text) 86%, var(--color-surface));
+}
+
+.static {
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .chip {
+    border-color: ButtonText;
+  }
+
+  .pressed {
+    border-width: 2px;
+    border-color: Highlight;
+  }
+}

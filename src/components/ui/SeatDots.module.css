@@ -1,0 +1,66 @@
+/*
+ * 좌석 점 — IEUM 시그니처 (v0.4)
+ * 확정된 자리: 코랄 점(로고 마침표) · 빈자리: 링 · 확정된 자리끼리는 코랄 연결선(The Connecting Thread)
+ */
+.dots {
+  --dot: 8px;
+  --link: 6px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.lg {
+  --dot: 12px;
+  --link: 10px;
+}
+
+.seat {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 앞 자리와 잇는 선 */
+.seat + .seat::before {
+  content: '';
+  width: var(--link);
+  height: 2px;
+  background: rgb(29 27 25 / 14%);
+}
+
+.seat::after {
+  content: '';
+  box-sizing: border-box;
+  width: var(--dot);
+  height: var(--dot);
+  border: 1.5px solid var(--color-control-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.taken::after {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.taken + .taken::before {
+  background: var(--color-primary);
+}
+
+@media (forced-colors: active) {
+  .seat + .seat::before {
+    background: GrayText;
+  }
+
+  .seat::after {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .taken::after,
+  .taken + .taken::before {
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+}

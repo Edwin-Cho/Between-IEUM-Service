@@ -1,49 +1,82 @@
 /*
- * IEUM 디자인 토큰 (초기값)
- * 기준: planning/04-business-model-brand-guide.md — Soft Minimalism × Human Connection
- * 팀원 A(feat/design-system-layout)가 Codex 스펙(specs/v0.1/tokens.css)과 맞춰 보강합니다.
- * 변수 이름은 유지하고 값만 조정해 주세요. 다른 파일에서는 색·간격을 하드코딩하지 않습니다.
+ * IEUM 디자인 토큰 v1.0 — B안(마스코트형) 채택 (C:\claude\ieum-design\B-mascot, COLLAB 2026-12-22 00:39)
+ * 기준: v0.4 + B안 색·반경 + 상태 배지 알약 배경 복원
+ *
+ * 사용 규칙
+ *   - 헤더·탭 바는 단색 크림(--color-bg) + 1px 헤어라인(--color-border). 유리 효과 없음
+ *   - --color-action 은 주요 버튼·포커스에만, 선택 상태는 잉크(--color-text)
+ *   - 코랄(--color-primary)은 로고 마침표, 좌석 점(SeatDots), 마스코트 히어로 그림에만
+ *   - 굵기: 본문 400·500, 제목 600, 워드마크 800. 700(--weight-heavy)은 꼭 필요한 곳에만. 작은 글자에 음수 자간 금지
+ *   - 반경: 버튼·입력 10px, 카드·사진 12px
  *
  * 반응형 기준(미디어 쿼리에는 변수를 쓸 수 없어 숫자로 씁니다):
- *   모바일 360px+ / 태블릿 768px+ / 데스크톱 1280px+  — 모바일 우선 min-width
+ *   모바일 360px+ (하단 탭 바) / 태블릿 768px+ (상단 한 줄 헤더) / 960px+ (카드 3열) / 데스크톱 1280px+
  */
 :root {
-  /* Color — Brand */
-  --color-primary: #f04b37; /* Coral Red: CTA, 마침표, 활성 탭·배지 */
-  --color-primary-hover: #d93e2b; /* Deep Coral: hover/active */
-  --color-on-primary: #ffffff;
-
-  /* Color — Surface */
-  --color-bg: #faf7f1; /* Cream Ivory: 페이지 배경 */
-  --color-surface: #ffffff; /* Warm White: 카드, 폼, 모달 */
-  --color-surface-muted: #f2ede4; /* Soft Sand: 칩, 비활성, 스켈레톤 */
-  --color-border: #e6dfd3; /* Hairline Cream */
-
-  /* Color — Text */
+  /* ---------------------------------------------------------- Color · Brand (IEUM 공식 11종 보존) */
+  --color-primary: #f04b37; /* Coral Red: 브랜드 마침표, 연결선, 대형 장식 — 흰/연코랄 소형 글자 금지 */
+  --color-primary-hover: #d93e2b;
+  --color-bg: #faf7f1; /* Cream Ivory: 캔버스 배경 */
+  --color-surface: #ffffff; /* Warm White: 엘리베이션 카드 표면 */
+  --color-surface-inset: #f1ece3; /* Soft Sand (B안): 보조 버튼·미선택 칩·폼 섹션 바탕 */
+  --color-surface-muted: #f1ece3; /* Soft Sand (호환 별칭) */
+  --color-hero: #ebe5db; /* B안 마스코트 히어로 바탕 (그림 가장자리 색) */
   --color-text: #1d1b19; /* Soft Black */
   --color-text-muted: #6b655e; /* Warm Gray */
+  --color-border: #e5ded3; /* Hairline Cream (B안) — 헤더·탭 바·구분선 */
+  --color-hairline: rgb(29 27 25 / 7%); /* Apple 컨테이너 헤어라인 (UI 컨트롤 경계 단독 사용 금지) */
+  --color-success: #2f7d5b; /* 장식·아이콘·배지 외곽 */
+  --color-success-text: #286b4d; /* #EAF5EC 위 5.69:1 (WCAG AA 충족 — Codex 지적 반영) */
+  --color-warning: #c47b1b;
+  --color-error: #c9362b;
 
-  /* Color — Status */
-  --color-success: #2f7d5b; /* OPEN, 완료 */
-  --color-warning: #c47b1b; /* FULL, 주의 */
-  --color-error: #c9362b; /* 오류, 취소·신고 */
+  /* ---------------------------------------------------------- Color · 접근성 보강 (v0.1 → v0.3) */
+  --color-action: #ad3024; /* 흰 글자 위 6.51:1 주요 CTA 전용 (v0.4: 활성 탭·선택 표시는 잉크) */
+  --color-action-hover: #8e261c;
+  --color-on-action: #ffffff;
+  --color-focus: #79271f; /* 기본 :focus-visible 3px 아웃라인 (흰 바탕 ~9.9:1) */
+  --color-focus-inverse: #ffffff; /* 어두운 토스트(#1D1B19) 위 포커스 링 */
+  --color-success-bg: #eaf5ec;
+  --color-warning-bg: #fff1d8;
+  --color-warning-text: #754409;
+  --color-error-bg: #fcede9;
+  --color-error-text: #9f281f;
 
-  /* Typography */
-  --font-family-base: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-size-display: 32px;
-  --font-size-h1: 24px;
-  --font-size-h2: 20px;
-  --font-size-body: 15px;
-  --font-size-label: 13px;
-  --font-size-caption: 12px;
-  --font-weight-regular: 400;
-  --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-  --font-weight-bold: 700;
-  --line-height-tight: 1.3;
-  --line-height-base: 1.6;
+  /* 상태 배지 알약 (글자 / 바탕) — v1.0 복원 */
+  --badge-open-text: #286b4d; /* #EAF5EC 위 5.69:1 — 모집 중 · 확정 */
+  --badge-open-bg: #eaf5ec;
+  --badge-soon-text: #8c4700; /* #FFF3E0 위 6.2:1 — 마감 임박 · 정원 마감 · 승인 대기 */
+  --badge-soon-bg: #fff3e0;
+  --badge-closed-text: #5f5850; /* #F1ECE3 위 5.9:1 — 모집 종료 · 완료 */
+  --badge-closed-bg: #f1ece3;
+  --color-control-border: #8a8073; /* Input/Select/Textarea 1px (흰 3.88 / 크림 3.63 / 인셋 3.38:1) */
 
-  /* Spacing — 4px grid */
+  /* 시안 보조 표면 */
+  --color-primary-soft: #f9e4de;
+  --color-tint-coral: #efd3c5;
+  --color-tint-sage: #dde3cc;
+  --color-tint-amber: #efdcae;
+
+  /* ---------------------------------------------------------- Typography */
+  /* Pretendard 가변 폰트 자체 호스팅(src/assets/fonts/pretendard, SIL OFL 1.1) — global.css 에서 불러옴 */
+  --font-base: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --text-display: 32px;
+  --text-h1: 24px;
+  --text-h2: 20px;
+  --text-body: 15px;
+  --text-label: 13px;
+  --text-badge: 12px;
+  --line-tight: 1.24;
+  --line-body: 1.55;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 600; /* 제목 600 (Pretendard SemiBold) — 이름은 호환용 */
+  --weight-heavy: 700; /* 병행 토큰: 꼭 필요한 강조에만 */
+  --weight-wordmark: 800; /* IEUM. 워드마크 */
+  --tracking-display: -0.02em; /* 28px 이상 큰 제목에만 */
+
+  /* ---------------------------------------------------------- Spacing · 4px grid */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -53,24 +86,64 @@
   --space-8: 32px;
   --space-12: 48px;
 
-  /* Radius */
-  --radius-pill: 9999px; /* Chip, Badge */
-  --radius-md: 12px; /* Input, Button */
-  --radius-lg: 16px; /* Card */
-  --radius-xl: 20px; /* Modal */
+  /* ---------------------------------------------------------- Radius (위계별 분리: 안쪽 = 바깥 - 패딩) */
+  --radius-control: 10px; /* Input, Select, Button */
+  --radius-card: 12px; /* Card, Section (B안) */
+  --radius-photo: 12px; /* 사진 (B안) */
+  --radius-hero: 12px; /* 큰 패널 */
+  --radius-modal: 20px; /* Modal */
+  --radius-small: 6px; /* 카드 안쪽 작은 면 (바깥 반경 - 패딩, 최소 4px) */
+  --radius-pill: 9999px; /* 필터 칩 전용 */
+  --target-min: 44px; /* 최소 터치 영역 */
+  --layout-max: 1152px;
+  --layout-gutter: 16px; /* 768px+ 에서 24px */
+  --header-offset: 60px; /* 768px+ 에서 68px — scroll-padding-top 계산용 */
+  --bottom-inset: calc(64px + env(safe-area-inset-bottom, 0px)); /* 모바일 하단 탭 바 전용, 768px+ 에서 0px */
 
-  /* Elevation */
-  --shadow-card: 0 1px 2px rgb(29 27 25 / 6%), 0 4px 12px rgb(29 27 25 / 6%);
-  --shadow-modal: 0 12px 40px rgb(29 27 25 / 16%);
+  /* 참고용 — 미디어 쿼리에는 숫자를 직접 씁니다 */
+  --breakpoint-mobile: 360px;
+  --breakpoint-tablet: 768px;
+  --breakpoint-desktop: 1280px;
 
-  /* Focus */
-  --focus-ring: 0 0 0 3px rgb(240 75 55 / 35%);
+  /* ---------------------------------------------------------- Elevation · Motion (중립 그림자, 곡선 하나) */
+  --shadow-card: 0 1px 2px rgb(29 27 25 / 5%); /* 바닥에 놓인 카드 */
+  --shadow-raised: 0 1px 2px rgb(29 27 25 / 5%), 0 8px 24px rgb(29 27 25 / 6%); /* 떠 있는 패널 */
+  --shadow-segmented: 0 1px 3px rgb(29 27 25 / 10%), 0 1px 2px rgb(29 27 25 / 6%);
+  --shadow-overlay: 0 16px 48px rgb(29 27 25 / 16%);
+  --shadow-modal: var(--shadow-overlay);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 120ms; /* hover · press */
+  --duration-base: 200ms; /* 메뉴 · 토스트 */
+  --duration-enter: 320ms; /* 화면 첫 등장 1회 */
+  --press-scale: 0.98;
 
-  /* Layout */
-  --layout-max-width: 1120px;
-  --layout-header-height: 64px;
+  /* ---------------------------------------------------------- Phase 0 별칭 (기존 코드 호환) */
+  --color-on-primary: var(--color-on-action);
+  --font-family-base: var(--font-base);
+  --font-size-display: var(--text-display);
+  --font-size-h1: var(--text-h1);
+  --font-size-h2: var(--text-h2);
+  --font-size-body: var(--text-body);
+  --font-size-label: var(--text-label);
+  --font-size-caption: var(--text-badge);
+  --font-weight-regular: var(--weight-normal);
+  --font-weight-medium: var(--weight-medium);
+  --font-weight-semibold: var(--weight-semibold);
+  --font-weight-bold: var(--weight-bold);
+  --line-height-tight: var(--line-tight);
+  --line-height-base: var(--line-body);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-modal);
+  --layout-max-width: var(--layout-max);
+  --layout-header-height: 68px;
+  --focus-ring: 0 0 0 3px var(--color-focus);
+}
 
-  /* Motion */
-  --duration-fast: 120ms;
-  --duration-base: 200ms;
+@media (min-width: 768px) {
+  :root {
+    --layout-gutter: 24px;
+    --header-offset: 68px;
+    --bottom-inset: 0px;
+  }
 }

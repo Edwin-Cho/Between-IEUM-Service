@@ -1,0 +1,108 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+/* 누름 피드백만 (hover lift 없음) */
+.button:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.sm {
+  padding: 0 var(--space-4);
+  font-size: var(--text-label);
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+/* 진한 코랄 + 흰 글자 (대비 확보) */
+.primary {
+  background: var(--color-action);
+  color: var(--color-on-action);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-action-hover);
+}
+
+/* 인셋 면 + 글자 (짙은 테두리 없음 — 글자가 버튼임을 알려 줌) */
+.secondary {
+  background: var(--color-surface-inset);
+  border-color: transparent;
+  color: var(--color-text);
+}
+
+.secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-surface-inset) 88%, var(--color-text));
+}
+
+@media (forced-colors: active) {
+  .secondary {
+    border-color: ButtonText;
+  }
+}
+
+.ghost {
+  background: transparent;
+  color: var(--color-text);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+/* 파괴적 행동: 오류 배경 + 진한 오류 글자 */
+.danger {
+  background: var(--color-error-bg);
+  border-color: var(--color-error);
+  color: var(--color-error-text);
+}
+
+.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-error-bg) 85%, var(--color-error));
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
