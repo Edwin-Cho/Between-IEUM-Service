@@ -1,0 +1,71 @@
+/*
+ * 상태 표시 — 차분한 알약 배경 + 점 + 글자 (v1.0, AA 대비)
+ * 뜻은 글자가 전하고, 바탕과 점이 한 번 더 알려 줌(색만으로 구분하지 않기)
+ */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 1px solid transparent; /* forced-colors 경계 */
+  border-radius: var(--radius-pill);
+  background: var(--badge-closed-bg);
+  color: var(--color-text);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* 모집 중 · 참여 확정 · LIVE */
+.open,
+.confirmed,
+.live {
+  background: var(--badge-open-bg);
+  color: var(--badge-open-text);
+}
+
+/* 마감 임박 · 정원 마감 · 승인 대기 */
+.full,
+.pending {
+  background: var(--badge-soon-bg);
+  color: var(--badge-soon-text);
+}
+
+/* 모집 종료 · 완료 */
+.closed {
+  background: var(--badge-closed-bg);
+  color: var(--badge-closed-text);
+}
+
+/* DEMO · 일반(메뉴 이름) — 점 없는 조용한 알약 */
+.demo,
+.neutral {
+  background: var(--badge-closed-bg);
+  color: var(--badge-closed-text);
+}
+
+.demo::before,
+.neutral::before {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .badge {
+    border-color: CanvasText;
+  }
+
+  .badge::before {
+    background: CanvasText;
+  }
+}

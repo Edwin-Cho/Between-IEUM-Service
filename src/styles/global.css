@@ -1,4 +1,6 @@
 /* IEUM 전역 기본 스타일 — 토큰은 tokens.css */
+/* Pretendard 가변 폰트: 화면에 쓰인 글자 범위의 조각만 내려받음(unicode-range) */
+@import '../assets/fonts/pretendard/pretendardvariable-dynamic-subset.css';
 @import './tokens.css';
 
 *,
@@ -9,6 +11,9 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* 스티키 헤더·모바일 하단 탭 바 뒤로 포커스·앵커가 숨지 않게 */
+  scroll-padding-top: calc(var(--header-offset) + 8px);
+  scroll-padding-bottom: calc(var(--bottom-inset) + 16px);
 }
 
 body {
@@ -17,23 +22,35 @@ body {
   min-height: 100vh;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: var(--font-family-base);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-base);
+  font-family: var(--font-base);
+  font-size: var(--text-body);
+  line-height: var(--line-body);
   -webkit-font-smoothing: antialiased;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
 }
 
 h1,
 h2,
 h3,
+h4,
 p {
   margin: 0;
 }
 
 h1,
 h2,
-h3 {
-  line-height: var(--line-height-tight);
+h3,
+h4 {
+  font-weight: var(--weight-semibold); /* B안: 제목 600 */
+  line-height: var(--line-tight);
+  text-wrap: balance; /* 짧은 제목의 마지막 줄에 한 어절만 남지 않게 */
+}
+
+/* 음수 자간은 큰 제목에만 — 작은 제목·본문은 0 */
+h1 {
+  letter-spacing: -0.01em;
 }
 
 a {
@@ -54,16 +71,48 @@ svg {
   max-width: 100%;
 }
 
+/* 아이콘: lucide 한 세트, 선 굵기 하나 (컴포넌트의 strokeWidth 값보다 우선) */
+svg.lucide {
+  stroke-width: 1.75px;
+}
+
+/* 키보드 포커스: 3px 진한 코랄 외곽선 */
 :focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* 수치·인원·금액: 자릿수 폭 고정 */
+.tabularNums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 화면에는 숨기고 스크린 리더에는 읽히게 */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    scroll-behavior: auto !important;
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

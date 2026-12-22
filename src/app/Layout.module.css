@@ -1,118 +1,337 @@
-/* 기본 쉘: DOM 순서 header → nav → main (키보드 탭 순서 유지)
-   모바일은 nav 를 화면 하단 고정 탭 바로, 768px+ 는 헤더 아래 가로 메뉴로 표시 */
+/*
+ * 공통 레이아웃 — specs/v0.3/README.md, 토큰 v0.4
+ * 모바일(~767px): 한 줄 헤더(로고 + 모임 만들기) + 하단 고정 탭 바(같은 <nav>)
+ * 768px+: 한 줄 헤더 (로고 · 글자 내비 · 모임 만들기)
+ * 크롬은 단색 크림 + 헤어라인. 선택 표시는 잉크 막대(색 외 단서), 코랄은 로고 마침표에만.
+ */
 .shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
+.skipLink {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 300;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-text);
+  color: var(--color-surface);
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skipLink:focus {
+  transform: none;
+}
+
 .header {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 50;
   background: var(--color-bg);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border); /* B안: 단색 크림 + 1px 헤어라인 */
 }
 
 .headerInner {
-  max-width: var(--layout-max-width);
-  height: var(--layout-header-height);
-  margin: 0 auto;
-  padding: 0 var(--space-4);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
+  max-width: calc(var(--layout-max) + var(--layout-gutter) * 2);
+  min-height: var(--header-offset);
+  margin: 0 auto;
+  padding: var(--space-2) var(--layout-gutter);
 }
 
+/* 워드마크: 소프트 블랙 IEUM + 코랄 마침표 */
 .brand {
-  font-size: var(--font-size-h1);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.02em;
+  flex: none;
+  font-size: 24px;
+  font-weight: var(--weight-wordmark);
+  letter-spacing: -0.03em;
+  line-height: 1;
   text-decoration: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--space-1);
 }
 
 .brandDot {
   color: var(--color-primary);
 }
 
-.sourceBadge {
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-muted);
+.createButton {
+  flex: none;
+}
+
+/* ---------------------------------------------------------- 모바일: 하단 탭 바 */
+.nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+}
+
+/* 화면 키보드가 열린 동안만 접음 */
+.shell[data-keyboard='open'] .nav {
+  display: none;
+}
+
+.navList {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: 64px;
+  margin: 0;
+  padding: 0 var(--space-1);
+  list-style: none;
+}
+
+.navList li {
+  display: flex;
+  min-width: 0;
+}
+
+.navLink {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--target-min);
+  margin: var(--space-1) 2px;
+  border-radius: var(--radius-control);
   color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.navLink:active {
+  transform: scale(var(--press-scale));
+}
+
+.navLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 활성: 잉크 글자 + 아이콘 위 2px 잉크 막대 (색 외 단서) */
+.active {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 24px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  transform: translateX(-50%);
 }
 
 .main {
   flex: 1;
   width: 100%;
-  max-width: var(--layout-max-width);
+  max-width: calc(var(--layout-max) + var(--layout-gutter) * 2);
   margin: 0 auto;
-  padding: var(--space-6) var(--space-4) calc(var(--space-12) + var(--space-12));
+  padding: var(--space-5) var(--layout-gutter) var(--space-12);
 }
 
-.nav {
-  position: fixed;
-  inset: auto 0 0;
-  z-index: 10;
+.main:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------- 글로벌 Footer */
+.footer {
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
 }
 
-.navList {
+.footerInner {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-6);
+  max-width: calc(var(--layout-max) + var(--layout-gutter) * 2);
+  margin: 0 auto;
+  /* 하단 탭 바 여백은 여기에만 (main 에 중복 가산 금지) */
+  padding: var(--space-8) var(--layout-gutter) calc(var(--space-8) + var(--bottom-inset));
+}
+
+.footerBrand {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.footerLogo {
+  font-size: 24px;
+  font-weight: var(--weight-wordmark);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.footerSlogan {
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+}
+
+.footerPhilosophy {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  word-break: keep-all;
+}
+
+/* 모바일: 3열 균형 그리드 — 5개 링크가 3+2 로 놓여 하나만 둘째 줄에 남지 않음 */
+.footerLinks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.navLink {
-  display: flex;
-  flex-direction: column;
+.footerLink {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  text-decoration: none;
-}
-
-.navLink:hover {
+  min-height: var(--target-min);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
   color: var(--color-text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-.active {
-  color: var(--color-primary);
-  font-weight: var(--font-weight-semibold);
+.footerLink:hover {
+  background: var(--color-surface-inset);
+  text-decoration: underline;
 }
 
+.copyright {
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+}
+
+/* ---------------------------------------------------------- 768px+: 로고 옆 글자 내비 */
 @media (min-width: 768px) {
+  .headerInner {
+    justify-content: flex-start;
+    gap: var(--space-8);
+  }
+
+  .brand {
+    font-size: 26px;
+  }
+
+  .createButton {
+    margin-left: auto;
+  }
+
   .nav {
-    position: sticky;
-    top: var(--layout-header-height);
-    border-top: 0;
-    border-bottom: 1px solid var(--color-border);
+    position: static;
+    padding: 0;
+    background: none;
+    border: 0;
   }
 
   .navList {
     display: flex;
-    gap: var(--space-2);
-    max-width: var(--layout-max-width);
-    margin: 0 auto;
-    padding: 0 var(--space-4);
+    gap: var(--space-1);
+    height: auto;
+    padding: 0;
   }
 
   .navLink {
     flex-direction: row;
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-3);
-    font-size: var(--font-size-label);
+    min-height: var(--target-min);
+    margin: 0;
+    padding: 0 var(--space-3);
+    font-size: var(--text-body);
+  }
+
+  .navLink:hover:not(.active) {
+    color: var(--color-text);
+  }
+
+  /* 데스크톱은 글자만 — 아이콘은 모바일 탭 바에서만 */
+  .navIcon {
+    display: none;
+  }
+
+  /* 글자 굵기는 그대로 두어 폭이 흔들리지 않게, 밑줄로 표시 */
+  .active {
+    font-weight: var(--weight-medium);
+  }
+
+  .active::before {
+    top: auto;
+    right: var(--space-3);
+    bottom: 6px;
+    left: var(--space-3);
+    width: auto;
+    transform: none;
   }
 
   .main {
-    padding-bottom: var(--space-12);
+    padding-top: var(--space-8);
+  }
+
+  .footerInner {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'brand nav'
+      'copy copy';
+    align-items: start;
+  }
+
+  .footerBrand {
+    grid-area: brand;
+  }
+
+  .footerNav {
+    grid-area: nav;
+  }
+
+  .footerLinks {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .copyright {
+    grid-area: copy;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navLink:active {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .nav,
+  .header {
+    border-color: CanvasText;
+  }
+
+  .active::before {
+    background: Highlight;
   }
 }
