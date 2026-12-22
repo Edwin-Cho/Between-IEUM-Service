@@ -15,7 +15,7 @@ import { repositories } from '../services'
 export default function MeetingDetailPage() {
   const { id = '' } = useParams()
   const { user, ready: userReady } = useCurrentUser()
-  const { detail, reload } = useMeetingDetail(id)
+  const { detail, refreshing, reload } = useMeetingDetail(id)
 
   // meeting_viewed — 불러온 모임 id 마다 한 번 (StrictMode 이중 실행 방지)
   const viewedId = useRef<string | null>(null)
@@ -106,7 +106,7 @@ export default function MeetingDetailPage() {
 
   const { meeting, participants, host } = detail
   const status = STATUS_BADGE[isPast ? 'CLOSED' : meeting.status]
-  const myParticipation = user ? participants.find((p) => p.userId === user.id) : undefined
+  const myParticipation = participants === null ? null : participants.find((p) => p.userId === user?.id)
   const summary = [
     formatMeetAtLong(meeting.meetAt),
     placeOf(meeting.location),
@@ -134,7 +134,8 @@ export default function MeetingDetailPage() {
 
       <div className={styles.columns}>
         <JoinPanel
-          key={meeting.meetAt}
+          key={meeting.meetAt + user?.id}
+          refreshing={refreshing}
           isPast={isPast}
           meeting={meeting}
           user={user}

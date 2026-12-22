@@ -4,15 +4,17 @@ import { useLocation } from 'react-router-dom'
 import { Badge, Button, ButtonLink, Card, Modal, SeatDots, Skeleton, useToast } from '../../components/ui'
 import { repositories } from '../../services'
 import type { AuthUser, Meeting, MeetingParticipant } from '../../types/domain'
+import { regionOf } from './format'
 import styles from './JoinPanel.module.css'
 
 export interface JoinPanelProps {
   meeting: Meeting
   isPast: boolean
+  refreshing: boolean
   user: AuthUser | null
   userReady: boolean
-  /** 현재 사용자의 신청 내역 (없으면 undefined) */
-  myParticipation: MeetingParticipant | undefined
+  /** 현재 사용자의 신청 내역 (없으면 undefined, 조회 실패는 null) */
+  myParticipation: MeetingParticipant | null | undefined
   /** 신청·취소 후 모임과 참여자를 다시 조회 */
   onChanged: () => void
 }
@@ -21,7 +23,7 @@ function messageOf(e: unknown, fallback: string) {
   return e instanceof Error ? e.message : fallback
 }
 
-export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, onChanged }: JoinPanelProps) {
+export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myParticipation, onChanged }: JoinPanelProps) {
   const toast = useToast()
   const { pathname } = useLocation()
   const [requesting, setRequesting] = useState(false)
@@ -29,8 +31,8 @@ export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, o
   const [cancelling, setCancelling] = useState(false)
   const backId = useId()
   const joinId = useId()
-  // 취소 성공 후 다시 불러온 화면에서 옮길 포커스 (트리거 버튼이 사라져 BODY 로 떨어지는 것 방지)
-  const focusAfterCancel = useRef(false)
+  // 화면을 다시 불러오는 동안 사라지는 버튼의 포커스를 복원합니다.
+  const restoreFocus = useRef(false)
 
   // 확인 창이 열리면 안전한 "돌아가기"에 먼저 포커스 (Modal 의 기본 포커스 다음에 실행됨)
   useEffect(() => {
@@ -44,48 +46,48 @@ export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, o
   const isHost = user?.id === meeting.hostId
   const mine = myParticipation?.status
 
-  // 모달이 닫히고(이전 포커스 복귀) 새 데이터로 신청 내역이 사라진 뒤에 실행 → "참여 신청" 버튼, 없으면 패널 제목
   useEffect(() => {
-    if (!focusAfterCancel.current || mine === 'PENDING' || mine === 'CONFIRMED') return
-    focusAfterCancel.current = false
+    if (!restoreFocus.current || refreshing) return
+    restoreFocus.current = false
     const join = document.getElementById(joinId) as HTMLButtonElement | null
     if (join && !join.disabled) join.focus()
     else document.getElementById('join-panel-title')?.focus()
-  }, [mine, joinId])
+  }, [refreshing, joinId])
   const manageHref = `/matches?meeting=${encodeURIComponent(meeting.id)}`
 
   const requestJoin = async () => {
-    if (!user || !(Date.parse(meeting.meetAt) > Date.now())) return
+    if (!user || refreshing || !(Date.parse(meeting.meetAt) > Date.now())) return
     setRequesting(true)
     try {
       await repositories.meetings.requestJoin(meeting.id, user.id)
       toast.show({ tone: 'success', message: '참여를 신청했어요. 호스트 승인을 기다려 주세요.' })
       void repositories.analytics.track(
         'join_requested',
-        { meetingId: meeting.id, menuCategory: meeting.menuCategory, location: meeting.location },
+        { meetingId: meeting.id, menuCategory: meeting.menuCategory, location: regionOf(meeting.location) },
         user.id,
       )
     } catch (e) {
       toast.show({ tone: 'error', message: messageOf(e, '참여 신청에 실패했어요.') })
     } finally {
       setRequesting(false)
+      restoreFocus.current = true
       onChanged()
     }
   }
 
   const cancelJoin = async () => {
-    if (!user || !(Date.parse(meeting.meetAt) > Date.now())) return
+    if (!user || refreshing || !(Date.parse(meeting.meetAt) > Date.now())) return
     setCancelling(true)
     try {
       await repositories.meetings.cancelJoin(meeting.id, user.id)
       void repositories.analytics.track('join_cancelled', { meetingId: meeting.id, reason: 'user_cancelled' }, user.id)
       toast.show({ tone: 'success', message: '신청을 취소했어요.' })
-      focusAfterCancel.current = true
     } catch (e) {
       toast.show({ tone: 'error', message: messageOf(e, '신청을 취소하지 못했어요.') })
     } finally {
       setCancelling(false)
       setCancelOpen(false)
+      restoreFocus.current = true
       onChanged()
     }
   }
@@ -108,6 +110,16 @@ export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, o
         )}
       </>
     )
+  } else if (user && myParticipation === null) {
+    helper = '참여 상태를 확인하지 못했어요.'
+    cta = (
+      <Button fullWidth variant="secondary" loading={refreshing} onClick={() => {
+        restoreFocus.current = true
+        onChanged()
+      }}>
+        다시 시도
+      </Button>
+    )
   } else if (mine === 'PENDING') {
     helper = isPast ? '이미 끝난 모임이에요.' : '호스트가 승인하면 참여가 확정돼요.'
     cta = (
@@ -118,7 +130,7 @@ export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, o
         {isPast ? (
           <p className={styles.closed}>이미 끝난 모임이라 신청을 취소할 수 없어요.</p>
         ) : (
-          <Button variant="secondary" fullWidth onClick={() => setCancelOpen(true)}>
+          <Button variant="secondary" fullWidth disabled={refreshing} onClick={() => setCancelOpen(true)}>
             신청 취소
           </Button>
         )}
@@ -137,7 +149,7 @@ export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, o
         {isPast ? (
           <p className={styles.closed}>이미 끝난 모임이라 참여를 취소할 수 없어요.</p>
         ) : (
-          <Button variant="ghost" fullWidth onClick={() => setCancelOpen(true)}>
+          <Button variant="ghost" fullWidth disabled={refreshing} onClick={() => setCancelOpen(true)}>
             참여 취소
           </Button>
         )}
@@ -159,7 +171,7 @@ export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, o
     )
   } else {
     cta = (
-      <Button id={joinId} fullWidth loading={requesting} loadingText="신청하는 중…" onClick={requestJoin}>
+      <Button id={joinId} fullWidth loading={requesting || refreshing} loadingText={refreshing ? '확인하는 중…' : '신청하는 중…'} onClick={requestJoin}>
         참여 신청
       </Button>
     )
