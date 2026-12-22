@@ -11,7 +11,7 @@ import type { Meeting } from '../../types/domain'
 function rankOf(meeting: Meeting, now: number): number {
   if (meeting.status === 'CLOSED') return 3
   if (meeting.status === 'FULL') return 1
-  return new Date(meeting.meetAt).getTime() < now ? 2 : 0
+  return new Date(meeting.meetAt).getTime() <= now ? 2 : 0
 }
 
 export function compareMeetings(a: Meeting, b: Meeting, now: Date = new Date()): number {

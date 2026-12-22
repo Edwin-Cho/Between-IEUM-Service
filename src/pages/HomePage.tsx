@@ -10,6 +10,7 @@ import { MenuChips } from '../features/discovery/MenuChips'
 import { FEED_RESTORE_STATE, clearFeedReturn, readFeedReturn, saveFeedReturn } from '../features/discovery/feedReturn'
 import { buildDateOptions, formatDay, regionOf } from '../features/discovery/format'
 import { sortMeetings } from '../features/discovery/sort'
+import { useMeetingClock } from '../features/discovery/useMeetingClock'
 import { useCurrentUser } from '../features/discovery/useCurrentUser'
 import { useFeedFilters } from '../features/discovery/useFeedFilters'
 import styles from '../features/discovery/HomeFeed.module.css'
@@ -42,7 +43,8 @@ export default function HomePage() {
   const navigationType = useNavigationType()
 
   const filterKey = JSON.stringify(filter)
-  const requestKey = `${filterKey}#${reloadToken}`
+  const { query, menuCategory, location: region, date } = filter
+  const requestKey = JSON.stringify([query, menuCategory, region, date, reloadToken])
   const loading = result.request !== requestKey
 
   const userIdRef = useRef<string | null>(null)
@@ -50,32 +52,56 @@ export default function HomePage() {
     userIdRef.current = user?.id ?? null
   }, [user])
 
-  // 목록 조회 — 새로 불러오는 동안 이전 결과는 그대로 보여 줌, 받은 뒤 모집 상태·일정 순으로 정렬
+  // 서버의 OPEN 값이 시작 시각 이후에도 남을 수 있어 모집 상태는 화면에서 판정합니다.
+  const narrowed = Boolean(query || menuCategory || region || date)
   useEffect(() => {
     let active = true
-    repositories.meetings.list(filter).then(
-      (meetings) => active && setResult({ request: requestKey, meetings: sortMeetings(meetings), error: null }),
+    const criteria = narrowed ? { query, menuCategory, location: region, date } : undefined
+    repositories.meetings.list(criteria).then(
+      (meetings) => {
+        if (!active) return
+        if (!narrowed) setAllMeetings(meetings)
+        setResult({ request: requestKey, meetings, error: null })
+      },
       (e: unknown) =>
         active && setResult((prev) => ({ request: requestKey, meetings: prev.meetings, error: errorMessage(e) })),
     )
     return () => {
       active = false
     }
-  }, [filter, requestKey])
+  }, [query, menuCategory, region, date, narrowed, requestKey])
 
-  // 전체 모임 — 지역 선택지(location 앞부분)와 4칸 요약
+  // 필터가 있는 링크로 처음 진입한 경우에만 전체 목록을 따로 가져옵니다.
   useEffect(() => {
+    if (!narrowed || allMeetings) return
     let active = true
-    repositories.meetings
-      .list()
-      .then((list) => {
+    repositories.meetings.list().then(
+      (list) => {
         if (active) setAllMeetings(list)
-      })
-      .catch(() => undefined)
+      },
+      () => undefined,
+    )
     return () => {
       active = false
     }
-  }, [])
+  }, [narrowed, allMeetings, reloadToken])
+
+  const schedules = useMemo(() => {
+    if (!allMeetings || result.meetings === allMeetings) return result.meetings ?? []
+    return allMeetings.concat(result.meetings ?? [])
+  }, [allMeetings, result.meetings])
+  const now = useMeetingClock(schedules)
+  const available = useMemo(
+    () => allMeetings?.filter((m) => m.status === 'OPEN' && Date.parse(m.meetAt) > now) ?? null,
+    [allMeetings, now],
+  )
+  const meetings = useMemo(() => {
+    if (!result.meetings) return null
+    const current = result.meetings.map((m) =>
+      Date.parse(m.meetAt) <= now ? { ...m, status: 'CLOSED' as const } : m,
+    )
+    return sortMeetings(filter.status ? current.filter((m) => m.status === filter.status) : current, new Date(now))
+  }, [result.meetings, filter.status, now])
 
   const regions = useMemo(() => {
     const unique = [...new Set((allMeetings ?? []).map((m) => regionOf(m.location)))]
@@ -84,8 +110,8 @@ export default function HomePage() {
 
   // 카드의 호스트 줄 — 아직 모르는 호스트만 한 번씩 조회 (실패하면 닉네임 없이 표시)
   const hostIdsKey = useMemo(
-    () => [...new Set((result.meetings ?? []).map((m) => m.hostId))].sort().join(','),
-    [result.meetings],
+    () => [...new Set((meetings ?? []).map((m) => m.hostId))].sort().join(','),
+    [meetings],
   )
   const knownHostsRef = useRef(new Set<string>())
   useEffect(() => {
@@ -138,16 +164,16 @@ export default function HomePage() {
   }, [regions, values.region])
 
   const dateOptions = useMemo(() => {
-    const options = buildDateOptions()
-    if (/^\d{4}-\d{2}-\d{2}$/.test(values.date) && !options.some((o) => o.value === values.date)) {
+    const options = buildDateOptions(new Date(now))
+    if (values.date && !options.some((o) => o.value === values.date)) {
       const [y, m, d] = values.date.split('-').map(Number)
       options.push({ value: values.date, label: formatDay(new Date(y, m - 1, d)) })
     }
     return options
-  }, [values.date])
+  }, [values.date, now])
 
   // 목록이 처음 그려진 뒤 한 번만 복원 (이후에는 저장값을 지워 다른 경로로 돌아올 때 튀지 않게)
-  const listReady = !loading && result.meetings !== null
+  const listReady = !loading && !result.error && result.meetings !== null
   useEffect(() => {
     if (restoreY === null) {
       clearFeedReturn()
@@ -162,7 +188,6 @@ export default function HomePage() {
   const rememberFeed = () => saveFeedReturn(location.search)
 
   const createHref = user ? CREATE_PATH : `/profile?redirect=${encodeURIComponent(CREATE_PATH)}`
-  const meetings = result.meetings
   const showError = !loading && result.error !== null
   const liveMessage = loading || showError || meetings === null ? '' : `조건에 맞는 모임 ${meetings.length}개를 찾았어요.`
 
@@ -181,7 +206,7 @@ export default function HomePage() {
   return (
     <div className={styles.page}>
       <HomeHero createHref={createHref} />
-      <FactsBar meetings={allMeetings} />
+      <FactsBar meetings={available} />
 
       <section className={styles.feed} aria-labelledby={FEED_TITLE_ID}>
         <div className={styles.feedHeader}>
@@ -230,6 +255,13 @@ export default function HomePage() {
               ))}
             </ul>
           </div>
+        ) : meetings.length === 0 && !hasFilter ? (
+          <EmptyState
+            title="아직 등록된 모임이 없어요"
+            description="원하는 메뉴와 시간을 골라 첫 모임을 만들어 보세요."
+            action={<ButtonLink to={createHref}>모임 만들기</ButtonLink>}
+            headingLevel={3}
+          />
         ) : meetings.length === 0 ? (
           <EmptyState
             title="조건에 맞는 모임이 없어요"

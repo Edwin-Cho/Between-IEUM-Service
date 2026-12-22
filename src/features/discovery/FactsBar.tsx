@@ -1,10 +1,9 @@
 import type { Meeting } from '../../types/domain'
 import styles from './FactsBar.module.css'
 
-/** 불러오기 전(또는 실패·빈 목록)에 보여 줄 값 — 인원은 모임 작성 규칙(2~10명) */
-const FALLBACK = { people: '2~10명', cost: '1인 9,000원~' }
+const FALLBACK = { people: '모임별 안내', cost: '모임별 안내' }
 
-/** 불러온 전체 모임에서 인원 범위·최소 1인 비용 계산 */
+/** 현재 신청 가능한 모임에서 인원 범위·최소 1인 비용 계산 */
 function summarize(meetings: Meeting[] | null) {
   if (!meetings || meetings.length === 0) return FALLBACK
   const sizes = meetings.map((m) => m.maxParticipants)
@@ -17,13 +16,13 @@ function summarize(meetings: Meeting[] | null) {
   }
 }
 
-/** 히어로 아래 4칸 요약 (B안 .facts) — 인원·비용은 실제 모임 데이터 기준 */
+/** 히어로 아래 4칸 요약 (B안 .facts) — 모집 중인 모임의 인원·비용 기준 */
 export function FactsBar({ meetings }: { meetings: Meeting[] | null }) {
   const { people, cost } = summarize(meetings)
   const facts = [
     { label: '진행 방식', value: '1/N 한상' },
     { label: '인원', value: people },
-    { label: '장소', value: '서울 전역' },
+    { label: '장소', value: '공개 식당' },
     { label: '모임 비용', value: cost },
   ]
 
