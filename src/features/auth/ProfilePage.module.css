@@ -1,0 +1,74 @@
+/* 비로그인 프로필 페이지 레이아웃 */
+
+.page {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.header {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.title {
+  font-size: 28px;
+  font-weight: var(--weight-bold);
+  word-break: keep-all;
+}
+
+.subtitle {
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+
+.authGrid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.authSide {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.loadingCard {
+  max-width: 496px;
+}
+
+.loadingStack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: 36px;
+  }
+
+  .authGrid {
+    grid-template-columns: minmax(0, 496px) minmax(0, 382px);
+    gap: var(--space-5);
+  }
+
+  .authSide {
+    gap: var(--space-5);
+  }
+}
+
+@media (min-width: 960px) {
+  .authGrid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: stretch;
+  }
+
+  .authSide {
+    grid-template-rows: auto 1fr;
+    align-content: start;
+  }
+
+  .authSide > :only-child {
+    grid-row: 1 / -1;
+  }
+}

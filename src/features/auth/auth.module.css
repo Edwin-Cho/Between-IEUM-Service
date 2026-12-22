@@ -1,0 +1,160 @@
+/* 비로그인 인증 카드 및 안내 영역 스타일 */
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.cardTitle {
+  font-size: var(--text-h2);
+  font-weight: var(--weight-bold);
+  word-break: keep-all;
+}
+
+.cardSubtitle {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  word-break: keep-all;
+}
+
+.welcomeArt {
+  max-height: 180px;
+  margin-bottom: var(--space-4);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-small);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.formError {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-small);
+  color: var(--color-error-text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.demoTitle {
+  margin-bottom: var(--space-2);
+}
+
+.demoText {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+
+.demoError {
+  margin-bottom: var(--space-3);
+}
+
+.demoLogin {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.demoLoginSummary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.demoLoginSummary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.demoLoginBody {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.redirectNotice {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-control);
+}
+
+.redirectText {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+}
+
+.redirectTitle {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.sideTitle {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-h2);
+  font-weight: var(--weight-bold);
+  word-break: keep-all;
+}
+
+.sideText {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  word-break: keep-all;
+}
+
+.promiseList {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.promiseItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.promiseIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.promiseTitle {
+  min-width: 0;
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+}
+
+.passwordToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  width: fit-content;
+  color: var(--color-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.passwordToggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
