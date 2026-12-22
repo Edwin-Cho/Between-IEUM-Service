@@ -80,20 +80,24 @@ const toProfile = (r: ProfileRow): Profile => ({
   createdAt: r.created_at,
 })
 
-const toMeeting = (r: MeetingRow, confirmedCount: number): Meeting => ({
-  id: r.id,
-  hostId: r.host_id,
-  title: r.title,
-  menuCategory: r.menu_category,
-  location: r.location,
-  meetAt: r.meet_at,
-  maxParticipants: r.max_participants,
-  status: r.status,
-  description: r.description,
-  estimatedCost: r.estimated_cost ?? null,
-  createdAt: r.created_at,
-  confirmedCount,
-})
+const toMeeting = (r: MeetingRow, confirmedCount: number): Meeting => {
+  const status: MeetingStatus =
+    r.status === 'CLOSED' || Date.parse(r.meet_at) <= Date.now() ? 'CLOSED' : r.status
+  return {
+    id: r.id,
+    hostId: r.host_id,
+    title: r.title,
+    menuCategory: r.menu_category,
+    location: r.location,
+    meetAt: r.meet_at,
+    maxParticipants: r.max_participants,
+    status,
+    description: r.description,
+    estimatedCost: r.estimated_cost ?? null,
+    createdAt: r.created_at,
+    confirmedCount,
+  }
+}
 
 const toParticipant = (r: ParticipantRow): MeetingParticipant => ({
   id: r.id,
@@ -239,7 +243,9 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     async list(filter = {}) {
       let query = client.from('meetings').select('*').order('meet_at', { ascending: true })
       if (filter.menuCategory) query = query.eq('menu_category', filter.menuCategory)
-      if (filter.status) query = query.eq('status', filter.status)
+      if (filter.status && filter.status !== 'CLOSED') {
+        query = query.eq('status', filter.status).gt('meet_at', new Date().toISOString())
+      }
       if (filter.location && sanitize(filter.location)) {
         query = query.ilike('location', `%${sanitize(filter.location)}%`)
       }
@@ -249,11 +255,14 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       }
       if (filter.query && sanitize(filter.query)) {
         const q = sanitize(filter.query)
-        query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%`)
+        query = query.or(
+          `title.ilike.%${q}%,description.ilike.%${q}%,menu_category.ilike.%${q}%,location.ilike.%${q}%`,
+        )
       }
       const { data, error } = await query
       if (error) fail(error, '모임 목록을 불러오지 못했어요.')
-      return withCounts(data as MeetingRow[])
+      const list = await withCounts(data as MeetingRow[])
+      return filter.status ? list.filter((m) => m.status === filter.status) : list
     },
 
     async getById(id) {

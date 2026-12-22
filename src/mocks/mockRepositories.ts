@@ -98,14 +98,10 @@ function withCount(db: MockDatabase, meeting: StoredMeeting): Meeting {
   return { ...meeting, status: effectiveStatus(meeting), confirmedCount: confirmedCount(db, meeting.id) }
 }
 
-/** 확정 인원(호스트 포함)이 정원에 닿으면 FULL, 자리가 나면 다시 OPEN (CLOSED·지난 모임은 유지) */
+/** 확정 인원(호스트 포함)이 정원에 닿으면 FULL, 자리가 나면 다시 OPEN (수동 CLOSED 는 유지) */
 function syncMeetingStatus(db: MockDatabase, meetingId: string): void {
   const meeting = db.meetings.find((m) => m.id === meetingId)
-  if (!meeting) return
-  if (meeting.status === 'CLOSED' || Date.parse(meeting.meetAt) <= Date.now()) {
-    meeting.status = 'CLOSED'
-    return
-  }
+  if (!meeting || meeting.status === 'CLOSED') return
   meeting.status = confirmedCount(db, meetingId) + 1 >= meeting.maxParticipants ? 'FULL' : 'OPEN'
 }
 
@@ -250,7 +246,12 @@ const mockMeetings: MeetingRepository = {
     return mutate((db) => {
       const meeting = db.meetings.find((m) => m.id === id)
       if (!meeting) throw new Error('모임을 찾을 수 없어요.')
+      const wasPast = Date.parse(meeting.meetAt) <= Date.now()
       Object.assign(meeting, draft)
+      // 지난 모임의 일시를 미래로 옮기면 정원에 따라 다시 OPEN/FULL 재계산
+      if (wasPast && Date.parse(meeting.meetAt) > Date.now() && meeting.status === 'CLOSED') {
+        meeting.status = 'OPEN'
+      }
       syncMeetingStatus(db, id)
       return withCount(db, meeting)
     })
