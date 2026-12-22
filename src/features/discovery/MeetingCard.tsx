@@ -1,0 +1,85 @@
+import { Link } from 'react-router-dom'
+import { Badge, Card, CategoryArtwork, SeatDots, Skeleton } from '../../components/ui'
+import type { Meeting } from '../../types/domain'
+import { STATUS_BADGE, formatMeetAt, regionOf } from './format'
+import styles from './MeetingCard.module.css'
+
+export interface MeetingCardProps {
+  meeting: Meeting
+  /** 호스트 닉네임 — 아직 모르거나 불러오지 못하면 null */
+  hostName?: string | null
+  /** 상세로 이동하기 직전 (피드 복귀 위치 저장용) */
+  onNavigate?: () => void
+}
+
+/**
+ * 모임 카드 (B안 .item) — 틀 없이 사진 → [제목 | 1인 비용] → 일시(액션 색) → 호스트·지역 → 좌석 점 + 상태.
+ * 제목 링크 하나가 카드 전체를 덮어(stretched link) 사진 어디를 눌러도 상세로 이동.
+ * 좌석 점은 옆 "k/N명 확정" 글자와 같은 내용이라 보조기기에서는 숨김.
+ * 모바일(560px 미만)은 왼쪽 작은 사진 + 오른쪽 글.
+ */
+export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps) {
+  const status = STATUS_BADGE[meeting.status]
+  const confirmed = meeting.confirmedCount + 1
+  const max = meeting.maxParticipants
+  const cost = meeting.estimatedCost
+  const hostLine = [hostName ? `호스트 ${hostName}` : null, regionOf(meeting.location), meeting.menuCategory]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <Card as="li" tone="plain" padding="none" className={styles.card}>
+      <CategoryArtwork category={meeting.menuCategory} className={styles.art} />
+      <div className={styles.head}>
+        <h3 className={styles.title}>
+          <Link to={`/meetings/${meeting.id}`} className={styles.link} onClick={onNavigate}>
+            {meeting.title}
+          </Link>
+        </h3>
+        <p className={`${styles.price} tabularNums`}>
+          {cost == null ? (
+            '비용 미정'
+          ) : (
+            <>
+              <span className="visually-hidden">1인 예상 비용 </span>
+              {cost.toLocaleString('ko-KR')}원
+            </>
+          )}
+        </p>
+      </div>
+      <p className={`${styles.when} tabularNums`}>{formatMeetAt(meeting.meetAt)}</p>
+      <p className={styles.host}>{hostLine}</p>
+      <div className={styles.footer}>
+        <span aria-hidden="true" className={styles.seats}>
+          <SeatDots total={max} taken={confirmed} />
+        </span>
+        <p className={`${styles.count} tabularNums`}>
+          {confirmed}/{max}명 확정
+        </p>
+        <Badge variant={status.variant} className={styles.status}>
+          {status.label}
+        </Badge>
+      </div>
+    </Card>
+  )
+}
+
+/** 로딩 카드 — 실제 카드와 같은 격자·같은 4:3 사진 틀 */
+export function MeetingCardSkeleton() {
+  return (
+    <Card as="li" tone="plain" padding="none" className={styles.card}>
+      <div className={`${styles.art} ${styles.skeletonArt}`}>
+        <Skeleton shape="rect" width="100%" height="100%" />
+      </div>
+      <div className={styles.head}>
+        <Skeleton width="70%" height={22} />
+      </div>
+      <div className={styles.when}>
+        <Skeleton width="45%" />
+      </div>
+      <div className={styles.host}>
+        <Skeleton width="60%" />
+      </div>
+    </Card>
+  )
+}

@@ -1,0 +1,55 @@
+/*
+ * 모바일: [검색][필터 토글] 한 줄 + 셀렉트 4개는 접힘(펼치면 2열)
+ * 768px+: 토글 숨김, 검색 한 줄 + 셀렉트 4열 / 960px+: 모두 한 줄 (검색이 더 넓게)
+ */
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3) var(--space-2);
+}
+
+.keyword {
+  min-width: 0;
+}
+
+.toggle {
+  white-space: nowrap;
+}
+
+.selects {
+  display: none;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-2);
+  min-width: 0;
+}
+
+.selects.open {
+  display: grid;
+}
+
+@media (min-width: 768px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toggle {
+    display: none;
+  }
+
+  .selects,
+  .selects.open {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+}
+
+@media (min-width: 960px) {
+  .bar {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 4fr);
+    gap: var(--space-3);
+  }
+}

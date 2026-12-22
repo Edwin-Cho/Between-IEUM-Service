@@ -1,0 +1,38 @@
+/* 모바일: 가로 스크롤(페이지는 넘치지 않음) / 768px+: 줄바꿈 */
+.scroller {
+  min-width: 0;
+  max-width: none;
+  /* 첫·끝 칩의 포커스 링이 잘리지 않게 여백을 두고, 같은 만큼 바깥으로 당겨 칩을 피드 제목·카드의 왼쪽 선에 맞춤 */
+  margin-inline: -12px;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 12px;
+  scrollbar-width: none;
+}
+
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.chips {
+  display: flex;
+  gap: var(--space-2);
+  width: max-content;
+}
+
+/* 포커스로 스크롤될 때 칩 양옆에 링(5px)보다 넓은 여유를 둠 */
+.chip {
+  scroll-margin-inline: 12px;
+}
+
+@media (min-width: 768px) {
+  .scroller {
+    overflow-x: visible;
+  }
+
+  .chips {
+    flex-wrap: wrap;
+    width: auto;
+  }
+}

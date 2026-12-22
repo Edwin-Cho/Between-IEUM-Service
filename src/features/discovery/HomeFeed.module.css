@@ -1,0 +1,93 @@
+/* 홈: 히어로 → 4칸 요약 → 모임 둘러보기(필터 · 메뉴 칩 · 카드) → 이용 방법 → IEUM. 이야기 */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.feed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-top: var(--space-12);
+}
+
+.feedHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.feedIntro {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.feedTitle {
+  font-size: 26px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--line-tight);
+  letter-spacing: var(--tracking-display);
+  /* "모임 둘러보기" 로 이동했을 때 고정 헤더 등에 가리지 않게 약간 띄움 */
+  scroll-margin-top: var(--space-6);
+}
+
+.feedCount {
+  margin-left: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  letter-spacing: normal;
+}
+
+.feedLead {
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+
+/* 카드 격자 — 모바일 1열(가로 카드), 560px+ 2열, 960px+ 3열 */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6) var(--space-5);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.error {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  color: var(--color-error-text);
+  background: var(--color-error-bg);
+  border-radius: var(--radius-card);
+}
+
+@media (min-width: 560px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .feed {
+    gap: var(--space-5);
+    padding-top: 72px;
+  }
+
+  .feedTitle {
+    font-size: 30px;
+  }
+}
+
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-8) clamp(20px, 2.4vw, 32px);
+  }
+}

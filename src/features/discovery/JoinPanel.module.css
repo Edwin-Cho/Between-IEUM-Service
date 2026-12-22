@@ -1,0 +1,79 @@
+.panel {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: var(--text-h2);
+  font-weight: var(--weight-bold);
+}
+
+/* 확정 인원 글자와 좌석 점은 한 묶음 (묶음 안 간격 < 패널 간격) */
+.capacity {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.countRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  justify-self: stretch;
+}
+
+.countLabel {
+  color: var(--color-text-muted);
+}
+
+.countValue {
+  font-weight: var(--weight-semibold);
+}
+
+.helper {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.state {
+  justify-self: start;
+}
+
+.closed {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  text-align: center;
+}
+
+/* 신뢰·안전 요약 한 줄 */
+.trust {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-hairline);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+}
+
+.trustIcon {
+  flex: none;
+  margin-top: 2px; /* 13px 글줄(약 20px)의 가운데에 16px 아이콘 */
+  color: var(--color-text-muted);
+}
+
+/* 데스크톱 2열: 스크롤해도 참여 패널이 보이게 */
+@media (min-width: 960px) {
+  .panel {
+    position: sticky;
+    top: calc(var(--header-offset) + 24px);
+  }
+}
