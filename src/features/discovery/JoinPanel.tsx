@@ -8,6 +8,7 @@ import styles from './JoinPanel.module.css'
 
 export interface JoinPanelProps {
   meeting: Meeting
+  isPast: boolean
   user: AuthUser | null
   userReady: boolean
   /** 현재 사용자의 신청 내역 (없으면 undefined) */
@@ -20,7 +21,7 @@ function messageOf(e: unknown, fallback: string) {
   return e instanceof Error ? e.message : fallback
 }
 
-export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged }: JoinPanelProps) {
+export function JoinPanel({ meeting, isPast, user, userReady, myParticipation, onChanged }: JoinPanelProps) {
   const toast = useToast()
   const { pathname } = useLocation()
   const [requesting, setRequesting] = useState(false)
@@ -33,8 +34,10 @@ export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged
 
   // 확인 창이 열리면 안전한 "돌아가기"에 먼저 포커스 (Modal 의 기본 포커스 다음에 실행됨)
   useEffect(() => {
-    if (cancelOpen) document.getElementById(backId)?.focus()
-  }, [cancelOpen, backId])
+    if (!cancelOpen) return
+    if (isPast) document.getElementById('join-panel-title')?.focus()
+    else document.getElementById(backId)?.focus()
+  }, [cancelOpen, backId, isPast])
 
   const confirmed = meeting.confirmedCount + 1
   const max = meeting.maxParticipants
@@ -52,7 +55,7 @@ export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged
   const manageHref = `/matches?meeting=${encodeURIComponent(meeting.id)}`
 
   const requestJoin = async () => {
-    if (!user) return
+    if (!user || !(Date.parse(meeting.meetAt) > Date.now())) return
     setRequesting(true)
     try {
       await repositories.meetings.requestJoin(meeting.id, user.id)
@@ -71,7 +74,7 @@ export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged
   }
 
   const cancelJoin = async () => {
-    if (!user) return
+    if (!user || !(Date.parse(meeting.meetAt) > Date.now())) return
     setCancelling(true)
     try {
       await repositories.meetings.cancelJoin(meeting.id, user.id)
@@ -86,8 +89,6 @@ export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged
       onChanged()
     }
   }
-
-  const [isPast] = useState(() => Date.parse(meeting.meetAt) <= Date.now())
 
   let helper = '신청 후 호스트가 승인하면 참여가 확정돼요.'
   let cta: ReactNode
@@ -143,14 +144,11 @@ export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged
       </>
     )
   } else if (isPast || meeting.status !== 'OPEN') {
-    const closedText = isPast ? '이미 지난 모임이에요.' : meeting.status === 'FULL' ? '정원이 찼어요.' : '모집이 끝났어요.'
+    helper = isPast ? '이미 지난 모임이에요.' : meeting.status === 'FULL' ? '정원이 찼어요.' : '모집이 끝났어요.'
     cta = (
-      <>
-        <Button id={joinId} fullWidth disabled>
-          참여 신청
-        </Button>
-        <p className={styles.closed}>{closedText}</p>
-      </>
+      <Button id={joinId} fullWidth disabled>
+        참여 신청
+      </Button>
     )
   } else if (!user) {
     helper = '로그인하면 바로 참여를 신청할 수 있어요.'
@@ -182,7 +180,7 @@ export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged
         </div>
         <SeatDots total={max} taken={confirmed} size="lg" />
       </div>
-      <p className={styles.helper}>{helper}</p>
+      <p className={styles.helper} role="status">{helper}</p>
       <div className={styles.actions}>{cta}</div>
       <p className={styles.trust}>
         <ShieldCheck size={16} aria-hidden="true" className={styles.trustIcon} />
@@ -190,7 +188,7 @@ export function JoinPanel({ meeting, user, userReady, myParticipation, onChanged
       </p>
 
       <Modal
-        open={cancelOpen}
+        open={cancelOpen && !isPast}
         onClose={() => !cancelling && setCancelOpen(false)}
         title="신청을 취소할까요?"
         description={
