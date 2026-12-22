@@ -1,0 +1,49 @@
+import { Card, CategoryArtwork } from '../../components/ui'
+import type { Meeting, Profile } from '../../types/domain'
+import { formatCost, formatMeetAtLong, placeOf, regionOf } from './format'
+import styles from './MeetingDetail.module.css'
+
+export function MeetingInfoCard({ meeting, host }: { meeting: Meeting; host: Profile | null }) {
+  const region = regionOf(meeting.location)
+  const place = placeOf(meeting.location)
+  const tiles = [
+    { label: '일시', value: formatMeetAtLong(meeting.meetAt) },
+    { label: '장소', value: place === meeting.location ? place : `${region} · ${place}` },
+    { label: '메뉴', value: meeting.menuCategory },
+    { label: '예상 비용', value: formatCost(meeting.estimatedCost) },
+  ]
+
+  return (
+    <Card as="article" padding="lg" className={styles.info} aria-labelledby="meeting-info-title">
+      <h2 id="meeting-info-title" className={styles.sectionTitle}>
+        모임 정보
+      </h2>
+      <div className={styles.overview}>
+        <CategoryArtwork category={meeting.menuCategory} className={styles.photo} />
+        <dl className={styles.tiles}>
+          {tiles.map((t) => (
+            <div key={t.label} className={styles.tile}>
+              <dt className={styles.tileLabel}>{t.label}</dt>
+              <dd className={styles.tileValue}>{t.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <h2 className={styles.sectionTitle}>모임 소개</h2>
+      <p className={styles.description}>{meeting.description || '소개가 아직 없어요.'}</p>
+
+      {host && (
+        <div className={styles.host}>
+          <span className={styles.avatar} aria-hidden="true">
+            {host.nickname.charAt(0)}
+          </span>
+          <div>
+            <p className={styles.hostName}>{host.nickname}</p>
+            <p className={styles.hostRole}>모임 호스트</p>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}

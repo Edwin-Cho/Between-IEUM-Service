@@ -1,50 +1,143 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { PagePlaceholder } from '../app/PagePlaceholder'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import { useParams } from 'react-router-dom'
+import { Badge, Button, ButtonLink, Card, EmptyState, Skeleton } from '../components/ui'
+import { JoinPanel } from '../features/discovery/JoinPanel'
+import { MeetingInfoCard } from '../features/discovery/MeetingInfoCard'
+import styles from '../features/discovery/MeetingDetail.module.css'
+import { FEED_RESTORE_STATE, readFeedReturn } from '../features/discovery/feedReturn'
+import { STATUS_BADGE, formatCost, formatMeetAtLong, placeOf } from '../features/discovery/format'
+import { useCurrentUser } from '../features/discovery/useCurrentUser'
+import { useMeetingDetail } from '../features/discovery/useMeetingDetail'
 import { repositories } from '../services'
-import type { Meeting } from '../types/domain'
 
-type LoadState = { status: 'loading' } | { status: 'done'; meeting: Meeting | null } | { status: 'error'; message: string }
-
-/** Phase 0 임시 화면: 모임 조회 확인용 (팀원 B가 상세·신청 UI로 교체) */
 export default function MeetingDetailPage() {
   const { id = '' } = useParams()
-  const [state, setState] = useState<LoadState>({ status: 'loading' })
+  const { user, ready: userReady } = useCurrentUser()
+  const { detail, reload } = useMeetingDetail(id)
 
+  // meeting_viewed — 불러온 모임 id 마다 한 번 (StrictMode 이중 실행 방지)
+  const viewedId = useRef<string | null>(null)
+  const viewed = detail.status === 'ready' ? detail.meeting : null
   useEffect(() => {
-    let active = true
-    repositories.meetings
-      .getById(id)
-      .then((meeting) => active && setState({ status: 'done', meeting }))
-      .catch(
-        (e: unknown) =>
-          active && setState({ status: 'error', message: e instanceof Error ? e.message : '모임을 불러오지 못했어요.' }),
-      )
-    return () => {
-      active = false
-    }
-  }, [id])
+    if (!viewed || !userReady || viewedId.current === viewed.id) return
+    viewedId.current = viewed.id
+    void repositories.analytics.track(
+      'meeting_viewed',
+      { meetingId: viewed.id, menuCategory: viewed.menuCategory, status: viewed.status },
+      user?.id ?? null,
+    )
+  }, [viewed, userReady, user])
 
-  return (
-    <PagePlaceholder
-      title="모임 상세"
-      route="/meetings/:id"
-      owner="팀원 B · feat/meeting-discovery"
-      description="일정·장소·인원 현황과 호스트 정보를 확인하고 참여를 신청하거나 취소해요."
+  // 피드에서 왔으면 같은 필터(쿼리)로 돌아가고, 피드가 목록을 받은 뒤 스크롤 위치를 복원
+  const [feedReturn] = useState(readFeedReturn)
+  const back = (
+    <ButtonLink
+      to={{ pathname: '/', search: feedReturn?.search ?? '' }}
+      state={feedReturn ? FEED_RESTORE_STATE : undefined}
+      variant="ghost"
+      size="sm"
+      icon={<ArrowLeft size={18} aria-hidden="true" />}
+      className={styles.back}
     >
-      {state.status === 'loading' && <p aria-live="polite">불러오는 중…</p>}
-      {state.status === 'error' && <p role="alert">{state.message}</p>}
-      {state.status === 'done' && state.meeting && (
-        <p>
-          <strong>{state.meeting.title}</strong> — {state.meeting.location} ·{' '}
-          {new Date(state.meeting.meetAt).toLocaleString('ko-KR')}
+      모임 둘러보기
+    </ButtonLink>
+  )
+
+  // 로딩 화면도 실제와 같은 순서·같은 4:3 사진 틀 (모바일: 요약 → 참여 패널 → 정보)
+  if (detail.status === 'loading') {
+    return (
+      <div className={styles.page} aria-busy="true">
+        {back}
+        <span className="visually-hidden">모임 정보를 불러오는 중…</span>
+        <div className={styles.heading}>
+          <Skeleton width="60%" height={36} />
+          <Skeleton width="45%" />
+        </div>
+        <div className={styles.columns}>
+          <Card padding="lg" className={styles.panelSkeleton}>
+            <Skeleton width="60%" height={24} />
+            <Skeleton shape="rect" width="100%" height={44} />
+          </Card>
+          <Card padding="lg" className={styles.info}>
+            <Skeleton width="30%" height={24} />
+            <div className={styles.overview}>
+              <div className={`${styles.photo} ${styles.skeletonPhoto}`}>
+                <Skeleton shape="rect" width="100%" height="100%" />
+              </div>
+              <Skeleton shape="rect" width="100%" height={180} />
+            </div>
+          </Card>
+        </div>
+      </div>
+    )
+  }
+
+  if (detail.status === 'notfound') {
+    return (
+      <div className={styles.page}>
+        {back}
+        <EmptyState
+          title="모임을 찾을 수 없어요"
+          description="주소가 잘못되었거나 삭제된 모임이에요."
+          action={<ButtonLink to="/">모임 둘러보기</ButtonLink>}
+        />
+      </div>
+    )
+  }
+
+  if (detail.status === 'error') {
+    return (
+      <div className={styles.page}>
+        {back}
+        <div className={styles.error} role="alert">
+          <p>{detail.message}</p>
+          <Button variant="secondary" onClick={reload}>
+            다시 시도
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  const { meeting, participants, host } = detail
+  const status = STATUS_BADGE[meeting.status]
+  const myParticipation = user ? participants.find((p) => p.userId === user.id) : undefined
+  const summary = [
+    formatMeetAtLong(meeting.meetAt),
+    placeOf(meeting.location),
+    meeting.estimatedCost == null ? '예상 비용 미정' : formatCost(meeting.estimatedCost),
+  ]
+
+  // 참여 패널을 정보 카드보다 먼저 둠: 모바일은 요약 바로 아래(첫 화면에 신청 버튼), 960px+ 는 오른쪽 열
+  return (
+    <div className={styles.page}>
+      {back}
+      <div className={styles.heading}>
+        <div className={styles.titleRow}>
+          <h1 className={styles.title}>{meeting.title}</h1>
+          <Badge variant={status.variant}>{status.label}</Badge>
+        </div>
+        <p className={`${styles.summary} tabularNums`}>
+          {summary.map((part, i) => (
+            <span key={i}>
+              {i > 0 && ' · '}
+              <span className={i === 0 ? `${styles.summaryPart} ${styles.summaryWhen}` : styles.summaryPart}>{part}</span>
+            </span>
+          ))}
         </p>
-      )}
-      {state.status === 'done' && !state.meeting && (
-        <p>
-          모임을 찾을 수 없어요. <Link to="/">홈으로 돌아가기</Link>
-        </p>
-      )}
-    </PagePlaceholder>
+      </div>
+
+      <div className={styles.columns}>
+        <JoinPanel
+          meeting={meeting}
+          user={user}
+          userReady={userReady}
+          myParticipation={myParticipation}
+          onChanged={reload}
+        />
+        <MeetingInfoCard meeting={meeting} host={host} />
+      </div>
+    </div>
   )
 }
