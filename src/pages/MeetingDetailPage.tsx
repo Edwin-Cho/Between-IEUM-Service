@@ -15,7 +15,7 @@ import { repositories } from '../services'
 export default function MeetingDetailPage() {
   const { id = '' } = useParams()
   const { user, ready: userReady } = useCurrentUser()
-  const { detail, refreshing, reload } = useMeetingDetail(id)
+  const { detail, refreshing, reload } = useMeetingDetail(id, userReady ? user?.id ?? null : undefined)
 
   // meeting_viewed — 불러온 모임 id 마다 한 번 (StrictMode 이중 실행 방지)
   const viewedId = useRef<string | null>(null)
@@ -134,7 +134,7 @@ export default function MeetingDetailPage() {
 
       <div className={styles.columns}>
         <JoinPanel
-          key={meeting.meetAt + user?.id}
+          key={meeting.meetAt}
           refreshing={refreshing}
           isPast={isPast}
           meeting={meeting}

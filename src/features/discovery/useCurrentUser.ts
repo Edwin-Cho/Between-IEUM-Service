@@ -8,11 +8,13 @@ export function useCurrentUser(): { user: AuthUser | null; ready: boolean } {
 
   useEffect(() => {
     let active = true
+    let receivedAuthEvent = false
     repositories.auth
       .getCurrentUser()
-      .then((user) => active && setState({ user, ready: true }))
-      .catch(() => active && setState({ user: null, ready: true }))
+      .then((user) => active && !receivedAuthEvent && setState({ user, ready: true }))
+      .catch(() => active && !receivedAuthEvent && setState({ user: null, ready: true }))
     const unsubscribe = repositories.auth.onAuthChange((user) => {
+      receivedAuthEvent = true
       if (active) setState({ user, ready: true })
     })
     return () => {
