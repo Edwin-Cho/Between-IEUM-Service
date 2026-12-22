@@ -1,0 +1,190 @@
+/* 넓은 카드 — 세로 막대 퍼널 */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.heading {
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  word-break: keep-all;
+}
+
+.unitNote,
+.caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  word-break: keep-all;
+}
+
+/* 눈금 열 + 막대 영역 (위 20px = 맨 위 막대의 값 글자 자리, 아래 26px = 단계 이름 자리) */
+.chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  flex: 1;
+  gap: var(--space-2);
+  min-height: 260px;
+  padding-top: 20px;
+}
+
+.axis {
+  position: relative;
+  width: 40px;
+  margin: 0 0 26px;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* 글자 가운데를 눈금선에 맞춤 (top 은 인라인) */
+.axis li {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+/* 눈금선 --n 칸 — 바탕 그라데이션 (장식) */
+.plot {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: var(--space-2);
+  margin: 0 0 26px;
+  padding: 0;
+  list-style: none;
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0,
+    transparent calc(100% / var(--n) - 1px),
+    var(--color-surface-inset) calc(100% / var(--n) - 1px),
+    var(--color-surface-inset) calc(100% / var(--n))
+  );
+  border-bottom: 1px solid var(--color-border);
+}
+
+.col {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* 막대: 옅은 색, 강조 단계만 액션색 */
+.bar {
+  display: block;
+  width: min(28px, 60%);
+  height: var(--h);
+  border-radius: 3px 3px 0 0;
+  background: var(--color-tint-coral);
+}
+
+.peak .bar {
+  background: var(--color-action);
+}
+
+/* 막대 위 값 */
+.value {
+  position: absolute;
+  bottom: calc(var(--h) + 4px);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 막대 아래 단계 이름 */
+.label {
+  position: absolute;
+  bottom: -24px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  white-space: nowrap;
+}
+
+.peak .label {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.legend {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border-radius: 2px;
+  background: var(--color-action);
+  vertical-align: -1px;
+}
+
+.empty {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-control);
+}
+
+.emptyTitle {
+  font-weight: var(--weight-semibold);
+}
+
+.emptyText {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  word-break: keep-all;
+}
+
+.insight {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  word-break: keep-all;
+}
+
+.weakest {
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .card {
+    padding: var(--space-5);
+  }
+}
+
+@media (forced-colors: active) {
+  .bar {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+
+  .peak .bar,
+  .legend {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}

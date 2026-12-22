@@ -1,0 +1,73 @@
+/* 4 KPI — 흰 카드 + 크림 헤어라인, 큰 숫자 (모바일 2×2, 768px+ 한 줄 4개) */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.label {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  word-break: keep-all;
+}
+
+.value {
+  font-size: 22px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--line-tight);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.unit {
+  margin-left: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-normal);
+  letter-spacing: 0;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  word-break: keep-all;
+}
+
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .card {
+    padding: var(--space-5);
+  }
+
+  .value {
+    font-size: 28px;
+  }
+
+  .unit {
+    font-size: 15px;
+  }
+}
+
+@media (forced-colors: active) {
+  .card {
+    border-color: CanvasText;
+  }
+}

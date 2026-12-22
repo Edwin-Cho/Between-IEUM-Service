@@ -1,0 +1,116 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* 제목 줄: "운영 인사이트" + 데이터 기준 날짜(흐린 글자) */
+.titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-h1);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+
+.date {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+
+.badges {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  max-width: 50%;
+}
+
+.liveFailed {
+  color: var(--color-error-text);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+  text-align: right;
+}
+
+.banner {
+  padding: var(--space-3) var(--space-4);
+  word-break: keep-all;
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-control);
+  font-size: var(--text-label);
+}
+
+/* <strong> 기본값(bolder = 700) 대신 굵기 3단계 안에서 */
+.banner strong {
+  font-weight: var(--weight-semibold);
+}
+
+.period {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.loading {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.kpiSkeletons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.charts,
+.tables {
+  display: grid;
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--color-error-bg);
+  border-radius: var(--radius-card);
+  color: var(--color-error-text);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: 28px;
+  }
+
+  .banner {
+    padding: var(--space-3) var(--space-5);
+  }
+
+  .kpiSkeletons {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+}
+
+@media (min-width: 960px) {
+  .charts,
+  .tables {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  }
+}

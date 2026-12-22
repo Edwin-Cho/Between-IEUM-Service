@@ -1,0 +1,202 @@
+.calendar {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.heading {
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  word-break: keep-all;
+}
+
+/* 이전 달 · 월 · 다음 달 */
+.nav {
+  display: flex;
+  align-items: center;
+  margin-right: calc(var(--space-2) * -1);
+}
+
+.month {
+  min-width: 76px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.navButton {
+  display: grid;
+  place-items: center;
+  width: var(--target-min);
+  height: var(--target-min);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.navButton:hover {
+  background: var(--color-surface-inset);
+}
+
+/* 달력 — 7칸 고정 폭 */
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: center;
+}
+
+.weekday {
+  padding-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+}
+
+.day {
+  position: relative;
+  height: 40px;
+  padding: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+
+/* 내 모임이 있는 날: 액션색 굵은 숫자 + 아래 점 (색 외 단서 = 점) */
+.has .num {
+  color: var(--color-action);
+  font-weight: var(--weight-semibold);
+}
+
+.dot {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-action);
+  transform: translateX(-50%);
+}
+
+/* 오늘: 잉크 원 */
+.today .num {
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-weight: var(--weight-semibold);
+}
+
+.subheading {
+  margin-top: var(--space-2);
+  font-size: 14px;
+  font-weight: var(--weight-semibold);
+}
+
+.empty {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.agenda {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 다가오는 일정 한 줄 — 누르면 그 모임 대화방 */
+.agendaItem {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-2);
+  background: transparent;
+  border: 1px solid transparent; /* forced-colors 경계 */
+  border-radius: var(--radius-control);
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.agendaItem:hover {
+  background: var(--color-bg);
+}
+
+.agendaDay {
+  display: grid;
+  color: var(--color-action);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-tight);
+}
+
+.agendaWeekday {
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-normal);
+}
+
+.agendaBody {
+  display: grid;
+  min-width: 0;
+}
+
+.agendaTitle {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agendaMeta {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agendaBadge {
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .today .num {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+  }
+
+  .dot {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

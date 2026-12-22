@@ -1,0 +1,87 @@
+/* 단계별 집계 표(FunnelTable)와 같은 표 모양 */
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.heading {
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  word-break: keep-all;
+}
+
+.scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: var(--weight-normal);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table thead th {
+  padding-top: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 대상은 길 수 있어 줄바꿈 허용 */
+.table .target {
+  white-space: normal;
+  word-break: keep-all;
+}
+
+/* 처리할 일이 남은 상태: 진한 글자, 끝난 상태: 흐린 글자 */
+.table .open {
+  font-weight: var(--weight-semibold);
+}
+
+.table .done {
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 768px) {
+  .card {
+    padding: var(--space-5);
+  }
+
+  .table th,
+  .table td {
+    padding: 10px var(--space-2);
+  }
+}
