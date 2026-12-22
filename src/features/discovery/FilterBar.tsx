@@ -33,7 +33,7 @@ export function FilterBar({ keyword, values, regionOptions, dateOptions, onKeywo
         className={styles.keyword}
         label="키워드"
         type="search"
-        placeholder="모임·메뉴 검색"
+        placeholder="제목·소개 검색"
         leadingIcon={<Search size={16} aria-hidden="true" />}
         value={keyword}
         onChange={(e) => onKeywordChange(e.target.value)}

@@ -65,6 +65,13 @@ export function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+/** 잘못된 공유 링크의 2월 31일 등이 다른 날로 표시되지 않게 합니다. */
+export function validDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  return toDateKey(new Date(year, month - 1, day)) === value
+}
+
 /** 오늘, 내일, 이후 5일 */
 export function buildDateOptions(now: Date = new Date()): { value: string; label: string }[] {
   return Array.from({ length: 7 }, (_, i) => {
