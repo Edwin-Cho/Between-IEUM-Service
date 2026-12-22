@@ -1,0 +1,410 @@
+import { useEffect, useMemo, useState, type FormEvent, type RefObject } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button, Card, Chip, Input, Modal, Select, Skeleton, Textarea, useToast } from '../../components/ui'
+import { repositories } from '../../services'
+import { MENU_CATEGORIES, type Meeting } from '../../types/domain'
+import {
+  COST_MAX,
+  DESCRIPTION_MAX,
+  EMPTY_VALUES,
+  FIELD_ORDER,
+  PARTICIPANTS_MAX,
+  PARTICIPANTS_MIN,
+  TITLE_MAX,
+  isSameValues,
+  toLocalDate,
+  validateMeetingForm,
+  valuesFromMeeting,
+  valuesToDraft,
+  type MeetingFormField,
+  type MeetingFormValues,
+} from './meetingFormModel'
+import { CreateGuide } from './CreateGuide'
+import { loadMeetingDraft, meetingDraftKey, removeMeetingDraft, saveMeetingDraft } from './meetingDraft'
+import styles from './meetings.module.css'
+
+const KEEP_EDITING_BTN_ID = 'meeting-keep-editing'
+const MENU_SELECT_OPTIONS = MENU_CATEGORIES.map((category) => ({ value: category, label: category }))
+
+const COST_PRESETS: { label: string; value: string }[] = [
+  { label: '무료', value: '0' },
+  { label: '10,000원', value: '10000' },
+  { label: '15,000원', value: '15000' },
+  { label: '20,000원', value: '20000' },
+  { label: '미정', value: '' },
+]
+
+interface MeetingFormProps {
+  userId: string
+  meeting?: Meeting
+}
+
+/** 동행 모집글 작성 및 수정 폼 */
+export function MeetingForm({ userId, meeting }: MeetingFormProps) {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const isEditMode = Boolean(meeting)
+  const [initialValues] = useState<MeetingFormValues>(() => (meeting ? valuesFromMeeting(meeting) : EMPTY_VALUES))
+  const draftKey = meetingDraftKey(meeting?.id)
+  const [restoredDraft] = useState(() => loadMeetingDraft(draftKey, userId, initialValues))
+  const [values, setValues] = useState<MeetingFormValues>(restoredDraft ?? initialValues)
+  const [showDraftBanner, setShowDraftBanner] = useState(
+    () => restoredDraft !== null && !isSameValues(restoredDraft, initialValues),
+  )
+  const [hasSubmitted, setHasSubmitted] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false)
+
+  const keepEditingRef = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return document.getElementById(KEEP_EDITING_BTN_ID)
+      },
+    }),
+    [],
+  )
+
+  const minParticipants = meeting ? Math.max(PARTICIPANTS_MIN, meeting.confirmedCount + 1) : PARTICIPANTS_MIN
+  const isDirty = !isSameValues(values, initialValues)
+
+  useEffect(() => {
+    if (isDirty) saveMeetingDraft(draftKey, userId, values)
+    else removeMeetingDraft(draftKey)
+  }, [isDirty, draftKey, userId, values])
+
+  const handleClearDraft = () => {
+    removeMeetingDraft(draftKey)
+    setValues(initialValues)
+    setHasSubmitted(false)
+    setShowDraftBanner(false)
+    toast.show({ tone: 'info', message: '작성 중이던 초안을 지웠어요.' })
+  }
+
+  const liveValidation = validateMeetingForm(values, { minParticipants })
+  const errors = hasSubmitted ? liveValidation : {}
+  const seatCount = Number(values.maxParticipants)
+  const perPersonCost = Number(values.estimatedCost)
+  const hasCostValue = values.estimatedCost.trim() !== ''
+  const errorEntries = FIELD_ORDER.filter(({ field }) => errors[field])
+
+  const updateField = (field: MeetingFormField, nextValue: string) => {
+    setValues((prev) => ({ ...prev, [field]: nextValue }))
+  }
+
+  const focusFieldById = (id: string) => document.getElementById(id)?.focus()
+
+  const budgetSummaryText =
+    liveValidation.maxParticipants || liveValidation.estimatedCost
+      ? '인원과 비용을 올바르게 입력하면 예상 총액을 확인할 수 있어요.'
+      : !hasCostValue
+        ? `호스트 포함 ${seatCount}명 · 예상 비용 미정 (현장 1/N 정산)`
+        : perPersonCost === 0
+          ? `호스트 포함 ${seatCount}명 · 무료 모임 (참가비 없음)`
+          : `1인 ${perPersonCost.toLocaleString('ko-KR')}원 × ${seatCount}명 · 정원 기준 예상 총액 ${(perPersonCost * seatCount).toLocaleString('ko-KR')}원`
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (isSubmitting) return
+
+    const nextErrors = validateMeetingForm(values, { minParticipants })
+    setHasSubmitted(true)
+    const firstError = FIELD_ORDER.find(({ field }) => nextErrors[field])
+    if (firstError) {
+      focusFieldById(firstError.id)
+      return
+    }
+
+    const draftPayload = valuesToDraft(values)
+    setIsSubmitting(true)
+    try {
+      if (meeting) {
+        const updated = await repositories.meetings.update(meeting.id, draftPayload)
+        removeMeetingDraft(draftKey)
+        toast.show({ tone: 'success', message: '변경사항을 저장했어요.' })
+        navigate(`/meetings/${updated.id}`)
+      } else {
+        const created = await repositories.meetings.create(userId, draftPayload)
+        removeMeetingDraft(draftKey)
+        void repositories.analytics.track(
+          'meeting_created',
+          {
+            meetingId: created.id,
+            menuCategory: created.menuCategory,
+            location: created.location,
+            maxParticipants: created.maxParticipants,
+          },
+          userId,
+        )
+        toast.show({ tone: 'success', message: '모임을 등록했어요.' })
+        navigate(`/meetings/${created.id}`)
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message ? error.message : '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
+      toast.show({ tone: 'error', message })
+      setIsSubmitting(false)
+    }
+  }
+
+  const navigateBack = () => {
+    const historyIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (historyIdx > 0) navigate(-1)
+    else navigate('/')
+  }
+
+  const handleCancel = () => {
+    if (isDirty && !isSubmitting) setLeaveModalOpen(true)
+    else navigateBack()
+  }
+
+  return (
+    <Card as="section" tone="plain" padding="none" aria-labelledby="meeting-form-title">
+      <h2 id="meeting-form-title" className={styles.cardTitle}>
+        모임 정보
+      </h2>
+
+      <form className={styles.form} noValidate onSubmit={handleSubmit} aria-labelledby="meeting-form-title">
+        {showDraftBanner && (
+          <div role="status" className={styles.draftNotice}>
+            <p className={styles.draftNoticeText}>이전에 작성하던 내용을 불러왔어요.</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={styles.draftClear}
+              onClick={handleClearDraft}
+              disabled={isSubmitting}
+            >
+              초안 지우기
+            </Button>
+          </div>
+        )}
+        {errorEntries.length > 0 && (
+          <div role="alert" className={styles.errorSummary}>
+            <p className={styles.errorSummaryTitle}>입력 내용을 확인해 주세요 ({errorEntries.length}개)</p>
+            <ul className={styles.errorSummaryList}>
+              {errorEntries.map(({ field, id, label }) => (
+                <li key={field}>
+                  <a
+                    href={`#${id}`}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      focusFieldById(id)
+                    }}
+                  >
+                    {label}: {errors[field]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className={styles.groups}>
+          <div role="group" aria-labelledby="meeting-group-intro" className={styles.group}>
+            <h3 id="meeting-group-intro" className={styles.groupTitle}>
+              모임 소개
+            </h3>
+            <div className={styles.groupBody}>
+              <Input
+                id="meeting-title"
+                label="모임 제목"
+                required
+                maxLength={TITLE_MAX}
+                hint={`${values.title.length}/${TITLE_MAX}자`}
+                placeholder="예: 퇴근길 성수 삼겹살"
+                value={values.title}
+                error={errors.title}
+                onChange={(e) => updateField('title', e.target.value)}
+              />
+              <Select
+                id="meeting-menu"
+                label="메뉴"
+                required
+                options={MENU_SELECT_OPTIONS}
+                placeholderOption="메뉴를 선택해 주세요"
+                value={values.menuCategory}
+                error={errors.menuCategory}
+                onChange={(e) => updateField('menuCategory', e.target.value)}
+              />
+              <Textarea
+                id="meeting-description"
+                label="소개"
+                maxLength={DESCRIPTION_MAX}
+                hint={`선택 · ${values.description.length}/${DESCRIPTION_MAX}자`}
+                placeholder="만날 장소, 비용 분담 방법, 모임 분위기를 적어 주세요."
+                value={values.description}
+                error={errors.description}
+                onChange={(e) => updateField('description', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div role="group" aria-labelledby="meeting-group-when" className={styles.group}>
+            <h3 id="meeting-group-when" className={styles.groupTitle}>
+              일시 및 장소
+            </h3>
+            <div className={`${styles.groupBody} ${styles.pairs}`}>
+              <Input
+                id="meeting-region"
+                label="지역"
+                required
+                placeholder="예: 서울 성수"
+                value={values.region}
+                error={errors.region}
+                onChange={(e) => updateField('region', e.target.value)}
+              />
+              <Input
+                id="meeting-place"
+                label="장소"
+                required
+                placeholder="예: 성수역 2번 출구"
+                value={values.place}
+                error={errors.place}
+                onChange={(e) => updateField('place', e.target.value)}
+              />
+              <Input
+                id="meeting-date"
+                label="날짜"
+                required
+                type="date"
+                min={toLocalDate(new Date())}
+                value={values.date}
+                error={errors.date}
+                onChange={(e) => updateField('date', e.target.value)}
+              />
+              <Input
+                id="meeting-time"
+                label="시간"
+                required
+                type="time"
+                value={values.time}
+                error={errors.time}
+                onChange={(e) => updateField('time', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div role="group" aria-labelledby="meeting-group-people" className={styles.group}>
+            <h3 id="meeting-group-people" className={styles.groupTitle}>
+              인원 및 예상 1/N 비용
+            </h3>
+            <div className={`${styles.groupBody} ${styles.pairs}`}>
+              <Input
+                id="meeting-max"
+                label="최대 인원"
+                required
+                type="number"
+                inputMode="numeric"
+                min={minParticipants}
+                max={PARTICIPANTS_MAX}
+                step={1}
+                hint={`호스트 포함 ${minParticipants}~${PARTICIPANTS_MAX}명`}
+                value={values.maxParticipants}
+                error={errors.maxParticipants}
+                onChange={(e) => updateField('maxParticipants', e.target.value)}
+              />
+              <Input
+                id="meeting-cost"
+                label="예상 비용 (원, 선택)"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={COST_MAX}
+                step={1}
+                hint="1인 기준, 비워 두면 '미정'으로 표시돼요."
+                value={values.estimatedCost}
+                error={errors.estimatedCost}
+                onChange={(e) => updateField('estimatedCost', e.target.value)}
+              />
+            </div>
+
+            <div className={styles.costPresets} role="group" aria-label="예상 비용 빠른 선택">
+              <span className={styles.costPresetLabel}>빠른 선택</span>
+              {COST_PRESETS.map((preset) => (
+                <Chip
+                  key={preset.label}
+                  pressed={values.estimatedCost.trim() === preset.value}
+                  onPressedChange={() => updateField('estimatedCost', preset.value)}
+                >
+                  {preset.label}
+                </Chip>
+              ))}
+            </div>
+
+            <p className={styles.budget} role="status" aria-atomic="true">
+              {budgetSummaryText}
+            </p>
+          </div>
+        </div>
+
+        <CreateGuide variant="inline" />
+
+        <div className={styles.actions}>
+          <Button type="submit" loading={isSubmitting} loadingText="저장 중…">
+            {isEditMode ? '변경사항 저장' : '모임 등록'}
+          </Button>
+          <Button variant="secondary" onClick={handleCancel} disabled={isSubmitting}>
+            취소
+          </Button>
+        </div>
+      </form>
+
+      <Modal
+        open={leaveModalOpen}
+        onClose={() => setLeaveModalOpen(false)}
+        title="작성을 그만둘까요?"
+        description="저장하지 않은 입력 내용은 사라져요."
+        initialFocusRef={keepEditingRef}
+        footer={
+          <>
+            <Button id={KEEP_EDITING_BTN_ID} variant="secondary" onClick={() => setLeaveModalOpen(false)}>
+              계속 작성
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setLeaveModalOpen(false)
+                removeMeetingDraft(draftKey)
+                navigateBack()
+              }}
+            >
+              나가기
+            </Button>
+          </>
+        }
+      />
+    </Card>
+  )
+}
+
+/** 수정 모드에서 기존 모임 데이터를 불러오는 동안 표시하는 스켈레톤 */
+export function MeetingFormSkeleton() {
+  return (
+    <Card as="section" tone="plain" padding="none" aria-busy="true">
+      <span className="visually-hidden">모임 정보를 불러오는 중</span>
+      <div className={styles.form}>
+        <Skeleton width="30%" height={24} />
+        <div className={styles.groups}>
+          {[3, 4, 2].map((count, groupIndex) => (
+            <div key={groupIndex} className={styles.group}>
+              <Skeleton width="25%" className={styles.skeletonOnSand} />
+              <div className={`${styles.groupBody} ${groupIndex > 0 ? styles.pairs : ''}`}>
+                {Array.from({ length: count }, (_, idx) => (
+                  <div key={idx} className={styles.skeletonField}>
+                    <Skeleton width="40%" className={styles.skeletonOnSand} />
+                    <Skeleton
+                      shape="rect"
+                      height={groupIndex === 0 && idx === 2 ? 100 : 44}
+                      className={styles.skeletonOnSand}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <Skeleton shape="rect" width={120} height={44} />
+      </div>
+    </Card>
+  )
+}

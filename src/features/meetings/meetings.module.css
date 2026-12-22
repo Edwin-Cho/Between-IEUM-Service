@@ -1,0 +1,270 @@
+/* 모임 작성 및 수정 페이지 스타일 */
+
+.page {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.header {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.title {
+  font-size: 28px;
+  font-weight: var(--weight-bold);
+  word-break: keep-all;
+}
+
+.subtitle {
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.cardTitle {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-h2);
+  font-weight: var(--weight-bold);
+  word-break: keep-all;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.groups {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5) var(--space-4);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-card);
+}
+
+.groupTitle {
+  color: var(--color-text);
+  font-size: 17px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--line-tight);
+  word-break: keep-all;
+}
+
+.draftNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.draftNoticeText {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+}
+
+.draftClear {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.groupBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.costPresets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.costPresetLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  margin-right: var(--space-1);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.actions > :first-child {
+  flex: 1 1 200px;
+}
+
+.errorSummary {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-small);
+  color: var(--color-error-text);
+}
+
+.errorSummaryTitle {
+  font-weight: var(--weight-bold);
+  word-break: keep-all;
+}
+
+.errorSummaryList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-label);
+}
+
+.errorSummaryList a {
+  color: inherit;
+  font-weight: var(--weight-medium);
+}
+
+.skeletonField {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.group .skeletonOnSand {
+  background: var(--color-surface);
+}
+
+/* 960px 미만에서는 우측 사이드 카드 대신 폼 하단 인라인 안내를 표시 */
+.layout > .guideCard {
+  display: none;
+}
+
+.inlineGuide {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+
+.inlineGuideList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  word-break: keep-all;
+}
+
+.guideText {
+  margin-bottom: var(--space-4);
+  color: var(--color-text);
+  word-break: keep-all;
+}
+
+.guideTips {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding-left: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  word-break: keep-all;
+}
+
+.guideNote {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-small);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+}
+
+.stateCard {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: 560px;
+}
+
+.stateText {
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+
+.stateError {
+  color: var(--color-error-text);
+  font-weight: var(--weight-medium);
+}
+
+.stateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: 36px;
+  }
+
+  .pairs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-3);
+  }
+
+  .group {
+    padding: var(--space-6);
+  }
+
+  .actions > :first-child {
+    flex: 0 1 auto;
+    min-width: 200px;
+  }
+}
+
+@media (min-width: 960px) {
+  .layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    gap: var(--space-5);
+  }
+
+  .layout > .guideCard {
+    display: block;
+  }
+
+  .inlineGuide {
+    display: none;
+  }
+}
+
+.budget {
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
