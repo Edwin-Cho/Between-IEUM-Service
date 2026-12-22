@@ -55,6 +55,11 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
   }, [refreshing, joinId])
   const manageHref = `/matches?meeting=${encodeURIComponent(meeting.id)}`
 
+  const refreshPanel = () => {
+    restoreFocus.current = true
+    onChanged()
+  }
+
   const requestJoin = async () => {
     if (!user || refreshing || !(Date.parse(meeting.meetAt) > Date.now())) return
     setRequesting(true)
@@ -70,8 +75,7 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
       toast.show({ tone: 'error', message: messageOf(e, '참여 신청에 실패했어요.') })
     } finally {
       setRequesting(false)
-      restoreFocus.current = true
-      onChanged()
+      refreshPanel()
     }
   }
 
@@ -87,8 +91,7 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
     } finally {
       setCancelling(false)
       setCancelOpen(false)
-      restoreFocus.current = true
-      onChanged()
+      refreshPanel()
     }
   }
 
@@ -113,10 +116,7 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
   } else if (user && myParticipation === null) {
     helper = '참여 상태를 확인하지 못했어요.'
     cta = (
-      <Button fullWidth variant="secondary" loading={refreshing} onClick={() => {
-        restoreFocus.current = true
-        onChanged()
-      }}>
+      <Button fullWidth variant="secondary" loading={refreshing} onClick={refreshPanel}>
         다시 시도
       </Button>
     )
@@ -171,7 +171,13 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
     )
   } else {
     cta = (
-      <Button id={joinId} fullWidth loading={requesting || refreshing} loadingText={refreshing ? '확인하는 중…' : '신청하는 중…'} onClick={requestJoin}>
+      <Button
+        id={joinId}
+        fullWidth
+        loading={requesting || refreshing}
+        loadingText={refreshing ? '확인하는 중…' : '신청하는 중…'}
+        onClick={requestJoin}
+      >
         참여 신청
       </Button>
     )
