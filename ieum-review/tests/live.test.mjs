@@ -232,8 +232,50 @@ test('Kakao is allowed only in a build with a key', async () => {
   assert.throws(() => rules('not a key'), /not a Kakao JavaScript key/)
 })
 
+test('the release build follows the settings of the team', { timeout: 60_000 }, async () => {
+  const out = await mkdtemp(join(tmpdir(), 'ieum-release-')), backend = 'http://127.0.0.1:' + server.address().port
+  const build = env => execFileSync(process.execPath, [fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url)), 'build', '--config', root + 'release.config.mjs', '--outDir', out, '--logLevel', 'error'],
+    { env: { ...process.env, VITE_SUPABASE_URL: backend, VITE_SUPABASE_ANON_KEY: 'sb_publishable_local', VITE_KAKAO_KEY: '', ...env }, stdio: 'pipe' })
+  const show = async (ready, check) => {
+    const run = await preview({ root, configFile: false, logLevel: 'error', build: { outDir: out }, preview: { host: '127.0.0.1', port: 0 } })
+    const page = await open(undefined, false, run.resolvedUrls.local[0], ready)
+    try { await check(page) } finally { await page.context().close(); await run.close() }
+  }
+  try {
+    // The demo, even when the address of a server is known
+    for (const source of ['mock', '']) {
+      build({ VITE_DATA_SOURCE: source })
+      assert.match(await readFile(out + '/index.html', 'utf8'), /connect-src 'none'/)
+      web.calls.length = 0
+      await show('h1', page => page.locator('header').getByText('체험 모드').waitFor())
+      assert.deepEqual(web.calls, [])
+    }
+    for (const [env, reason] of [[{ VITE_SUPABASE_ANON_KEY: '' }, /also needs/], [{ VITE_SUPABASE_ANON_KEY: 'sb_secret_local' }, /secret key/], [{ VITE_KAKAO_KEY: 'x' }, /not a Kakao/]])
+      assert.throws(() => build({ VITE_DATA_SOURCE: 'supabase', ...env }), error => reason.test(error.stderr))
+    // The real app
+    build({ VITE_DATA_SOURCE: 'supabase' })
+    assert.deepEqual(JSON.parse(await readFile(out + '/staticwebapp.config.json', 'utf8')), JSON.parse(await readFile(root + '../public/staticwebapp.config.json', 'utf8')))
+    await d.admin('drop function if exists public.is_ieum_test_project()')
+    web.calls.length = 0
+    await show(title, async page => {
+      assert.equal(web.calls[0], 'POST rpc/get_inquiries')
+      assert.doesNotMatch(await page.locator('body').innerText(), /체험 모드/)
+      await go(page, '/login')
+      await fill(page, { email: 'person5@ieum-test.invalid', password: 'rehearsal' })
+      await submit(page)
+      await go(page, '/matches')
+      await panel(page).getByText('지도에서 고른 곳').waitFor()
+    })
+    // A database without the proposals: one question, then nothing.
+    await d.admin('alter function public.get_inquiries(uuid[]) rename to not_applied')
+    web.calls.length = 0
+    await show('#root:not(:empty)', page => page.getByText('이음에 연결하지 못했어요.').waitFor())
+    assert.deepEqual(web.calls, ['POST rpc/get_inquiries'])
+  } finally { await d.admin('alter function if exists public.not_applied(uuid[]) rename to get_inquiries').catch(() => {}); await rm(out, { recursive: true, force: true }) }
+})
+
 test('a project without the test mark is refused before anything is read', { timeout: 30_000 }, async () => {
-  await d.admin('drop function public.is_ieum_test_project()')
+  await d.admin('drop function if exists public.is_ieum_test_project()')
   web.calls.length = 0
   const page = await open(undefined, false, address, '#root:not(:empty)')
   await page.getByText('시험용 프로젝트에 연결하지 못했어요.').waitFor()

@@ -12,7 +12,7 @@ SQL for the 12 findings of the Supabase audit. **Nothing here is applied automat
 | `06_leaving` | none (new feature) | Deleting an account: guests of coming meals are told, past meals stay for the others without the person. Needs all others | None. Meant to apply as well when an account is deleted in the Supabase dashboard, which nobody has tried yet |
 | `07_terms` | none (new feature) | Remembers who confirmed the minimum age and agreed to which version of the terms. Takes questions to the people who run IEUM and shows their answers in the app. Every night it deletes closed reports and answered questions after 90 days, and request history and usage events after 180 days. Needs all others | None. Visits on Insights older than 180 days are no longer counted |
 
-Finding 1 is `team/1-previews.patch`: pull request previews always use sample data. Both patches fit all current branches: `git apply --ignore-whitespace ieum-review/database/team/1-previews.patch`. Findings 11 and 12 are in `../supabase.ts`, `../server.ts` and `team/2-adapter.patch`.
+Finding 1 is `team/1-previews.patch`: pull request previews always use sample data. `team/3-site.patch` goes on top of it and publishes this app, see `../README.md`. All patches fit the current branches: `git apply --ignore-whitespace ieum-review/database/team/1-previews.patch`. Findings 11 and 12 are in `../supabase.ts`, `../server.ts` and `team/2-adapter.patch`.
 
 ## How the rules hold
 

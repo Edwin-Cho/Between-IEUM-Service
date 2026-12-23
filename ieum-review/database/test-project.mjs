@@ -6,6 +6,10 @@ export function assertPublic(key) {
   try { role = JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role } catch { /* The newer keys are not tokens. */ }
   if (key.startsWith('sb_secret_') || (role && role !== 'anon')) throw Error('This is a secret key. Use the publishable or anon key, and replace the secret one.')
 }
+// Kakao's JavaScript key is public, but it belongs in the settings and not in Git.
+export function assertKakao(key) {
+  if (key && !/^[0-9a-f]{32}$/.test(key)) throw Error('This is not a Kakao JavaScript key.')
+}
 /** Empty values while there is no project. Throws for a secret key. */
 export function testSettings() {
   try {
@@ -13,7 +17,6 @@ export function testSettings() {
   } catch { /* Not made yet */ }
   const { IEUM_TEST_URL: url, IEUM_TEST_PUBLIC_KEY: key, IEUM_TEST_PASSWORD: password, IEUM_KAKAO_KEY: kakao } = process.env
   if (key) assertPublic(key)
-  // Kakao's JavaScript key is public, but it belongs in the settings file and not in Git.
-  if (kakao && !/^[0-9a-f]{32}$/.test(kakao)) throw Error('This is not a Kakao JavaScript key.')
+  assertKakao(kakao)
   return { url, key, password, kakao }
 }

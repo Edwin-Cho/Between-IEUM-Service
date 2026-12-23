@@ -5,13 +5,12 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { testSettings } from './database/test-project.mjs'
 
-export default defineConfig(() => {
-  const { url, key, kakao } = testSettings()
-  if (!url || !key) throw Error('No test project yet. Fill in test-project.env first.')
+/** The app on one Supabase project. The real site uses this too, see release.config.mjs. */
+export function live({ url, key, kakao }, release = false) {
   const swap = (html, from, to) => { if (!html.includes(from)) throw Error('index.html no longer contains ' + from); return html.replace(from, to) }
   return {
     root: fileURLToPath(new URL('.', import.meta.url)),
-    define: { IEUM_TEST_URL: JSON.stringify(url), IEUM_TEST_PUBLIC_KEY: JSON.stringify(key), IEUM_KAKAO_KEY: JSON.stringify(kakao ?? '') },
+    define: { IEUM_TEST_URL: JSON.stringify(url), IEUM_TEST_PUBLIC_KEY: JSON.stringify(key), IEUM_KAKAO_KEY: JSON.stringify(kakao ?? ''), IEUM_RELEASE: JSON.stringify(release) },
     plugins: [react(), {
       name: 'ieum-live',
       // The page may talk to this one address, to Kakao's three when it has a map, and to no other.
@@ -21,4 +20,9 @@ export default defineConfig(() => {
         ['./main.tsx', './live.ts'], [' 체험<', '<']].reduce((page, [from, to]) => swap(page, from, to), html) },
     }],
   }
+}
+export default defineConfig(() => {
+  const settings = testSettings()
+  if (!settings.url || !settings.key) throw Error('No test project yet. Fill in test-project.env first.')
+  return live(settings)
 })

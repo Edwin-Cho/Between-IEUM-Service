@@ -1,4 +1,4 @@
-// The live build in two separate browsers on Supabase on this computer. Login, emails, live chat and the database are the real programs.
+// The release build, made the way the real site is, in two separate browsers on Supabase on this computer. Login, emails, live chat and the database are the real programs.
 //   IEUM_PLAYWRIGHT=<folder containing playwright> node --test ieum-review/tests/integration/journey.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -9,14 +9,15 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { button, DESKTOP, done, go, open, PHONE } from '../helpers.mjs'
-import { address, mail, skip } from './inbox.mjs'
+import { address, mail, settings, skip } from './inbox.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), title = 'h1:not(.visually-hidden)'
 let folder, site, home
 before(async () => {
   if (skip) return
   folder = await mkdtemp(join(tmpdir(), 'ieum-real-'))
-  execFileSync(process.execPath, [fileURLToPath(new URL('../../../node_modules/vite/bin/vite.js', import.meta.url)), 'build', '--config', root + 'live.config.mjs', '--outDir', folder, '--emptyOutDir', '--logLevel', 'error'], { stdio: 'pipe' })
+  execFileSync(process.execPath, [fileURLToPath(new URL('../../../node_modules/vite/bin/vite.js', import.meta.url)), 'build', '--config', root + 'release.config.mjs', '--outDir', folder, '--logLevel', 'error'],
+    { env: { ...process.env, VITE_DATA_SOURCE: 'supabase', VITE_SUPABASE_URL: settings.url, VITE_SUPABASE_ANON_KEY: settings.key, VITE_KAKAO_KEY: '' }, stdio: 'pipe' })
   site = await preview({ root, configFile: false, logLevel: 'error', build: { outDir: folder }, preview: { host: '127.0.0.1', port: 0 } })
   home = site.resolvedUrls.local[0]
 })

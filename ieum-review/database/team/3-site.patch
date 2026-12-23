@@ -1,0 +1,20 @@
+diff --git a/.github/workflows/azure-static-web-apps.yml b/.github/workflows/azure-static-web-apps.yml
+index 906ab0e..8fe768e 100644
+--- a/.github/workflows/azure-static-web-apps.yml
++++ b/.github/workflows/azure-static-web-apps.yml
+@@ -35,12 +35,14 @@ jobs:
+         run: npm ci
+ 
+       - name: Build
+-        run: npm run build
++        # 팀 앱을 먼저 빌드해 확인하고, 그 결과를 ieum-review 앱으로 바꿉니다. PR 은 체험판, main 은 실제 앱입니다.
++        run: npm run build && npx vite build --config ieum-review/release.config.mjs
+         env:
+           # PR Preview 는 항상 Mock 으로 빌드해 운영 데이터베이스에 닿지 않게 합니다.
+           VITE_DATA_SOURCE: ${{ github.event_name == 'push' && vars.VITE_DATA_SOURCE || 'mock' }}
+           VITE_SUPABASE_URL: ${{ github.event_name == 'push' && secrets.VITE_SUPABASE_URL || '' }}
+           VITE_SUPABASE_ANON_KEY: ${{ github.event_name == 'push' && secrets.VITE_SUPABASE_ANON_KEY || '' }}
++          VITE_KAKAO_KEY: ${{ github.event_name == 'push' && secrets.VITE_KAKAO_KEY || '' }}
+ 
+       - name: Skip notice (no Azure token yet)
+         if: env.HAS_SWA_TOKEN != 'true'
