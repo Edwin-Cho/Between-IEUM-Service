@@ -1,0 +1,94 @@
+import { useState } from 'react'
+import { ChartColumn, ChevronRight, Pencil } from 'lucide-react'
+import { BRAND_ARTWORK } from '../src/components/ui/artworkSources'
+import { MENU_CATEGORIES, type Profile as Person } from '../src/types/domain'
+import { auth, canChat, switchUser, useReview } from './review'
+import { useAction } from './navigation'
+import { Go, Guest, SavedLink, Status, Summary } from './Shared'
+import s from './Review.module.css'
+
+function Editor({ profile, done }: { profile: Person; done: () => void }) {
+  const { run, error } = useAction()
+  return <form className={s.panel} onSubmit={e => {
+    e.preventDefault()
+    const fields = new FormData(e.currentTarget)
+    run(async () => {
+      await auth.updateProfile(profile.id, {
+        nickname: String(fields.get('nickname')).trim(), bio: String(fields.get('bio')).trim(),
+        preferredArea: String(fields.get('area')).trim(), preferredCategories: MENU_CATEGORIES.filter(c => fields.getAll('menu').includes(c)),
+      })
+      done()
+    })
+  }}>
+    <label>체험 닉네임<input name="nickname" maxLength={12} required defaultValue={profile.nickname} /></label>
+    <label>한 줄 소개<textarea name="bio" maxLength={120} defaultValue={profile.bio} /></label>
+    <label>활동 지역<input name="area" maxLength={20} required defaultValue={profile.preferredArea} /></label>
+    <fieldset className={s.wrap}><legend>선호 메뉴</legend>{MENU_CATEGORIES.map(c =>
+      <label className={s.check} key={c}><input type="checkbox" name="menu" value={c} defaultChecked={profile.preferredCategories.includes(c)} />{c}</label>)}</fieldset>
+    <small>실제 개인정보 대신 가상의 정보를 사용해 주세요.</small>
+    {error && <p role="alert">{error}</p>}
+    <div className={s.pair}><button type="button" className={s.secondary} onClick={done}>취소</button>
+      <button type="submit" className={s.primary}>프로필 저장</button></div>
+  </form>
+}
+
+export function Profile() {
+  const { user, person, meals } = useReview()
+  const [editing, setEditing] = useState(false)
+  const p = person(user)
+  const next = meals.filter(m => m.status !== 'CLOSED' && canChat(m)).sort((a, b) => a.meetAt.localeCompare(b.meetAt))[0]
+  return <>
+    <h1>프로필</h1>
+    <div className={s.profile}>
+      {!p ? <Guest /> : editing ? <Editor profile={p} done={() => setEditing(false)} /> :
+        <section className={s.profileCard}>
+          <div className={s.banner}><img src={BRAND_ARTWORK.hero.src} alt="" /></div>
+          <div className={s.bio}>
+            <b className={s.avatar}>{p.nickname.slice(0, 1)}</b>
+            <div className={s.row}><h2>{p.nickname}</h2><button onClick={() => setEditing(true)}><Pencil />프로필 수정</button></div>
+            <p>{p.bio}</p>
+            <div className={s.wrap}>{[p.preferredArea, ...p.preferredCategories].map((v, i) => <span key={i}>{v}</span>)}</div>
+          </div>
+        </section>}
+      <div className={s.stack}>
+        {p && <section className={s.panel}>
+          <div className={s.row}><h2>다가오는 모임</h2><Go to={'/matches' + (next?.hostId === user ? '?tab=host' : '')}>내 모임<ChevronRight /></Go></div>
+          {next ? <Go to={'/meetings/' + next.id} id="next"><Summary meal={next}><Status meal={next} /></Summary></Go>
+            : <p>확정된 모임이 없어요.</p>}
+        </section>}
+        <section className={s.panel}>
+          <SavedLink />
+          <Go className={s.line} id="stats" to="/insights"><span className={s.inline}><ChartColumn />운영 인사이트</span><ChevronRight /></Go>
+          {p && <button className={s.line} onClick={() => switchUser('')}>체험 로그아웃<ChevronRight /></button>}
+        </section>
+      </div>
+    </div>
+  </>
+}
+
+export function Insights() {
+  const funnel = [['모임 조회', 120], ['참여 신청', 48], ['참여 확정', 36], ['채팅 시작', 27]] as const
+  const popular = [['삼겹살', 23], ['닭갈비', 15], ['보쌈', 10]] as const
+  return <>
+    <div className={s.row}><h1>운영 인사이트</h1><span className={s.badge} data-tone="wait">시연용 데이터</span></div>
+    <p>가상의 일주일을 집계한 예시예요. 실제 이용 기록은 포함하지 않았어요.</p>
+    <div className={s.metrics}>
+      {funnel.slice(0, 3).map(([label, value]) => <div key={label}><p>{label}</p><b>{value}명</b></div>)}
+      <div><p>신청 대비 확정률</p><b>{100 * funnel[2][1] / funnel[1][1]}%</b></div>
+    </div>
+    <div className={s.nearby}>
+      <section className={s.panel}><h2>조회부터 채팅까지</h2>
+        {funnel.map(([label, value]) => <div key={label}>
+          <div className={s.row}>{label}<b>{value}명</b></div>
+          <progress aria-label={label} max={120} value={value} />
+        </div>)}
+        <small>막대의 기준은 모임을 조회한 120명이에요.</small>
+      </section>
+      <section className={s.panel}>
+        <h2>신청이 많은 메뉴</h2>
+        {popular.map(([name, count]) => <div className={s.line} key={name}>{name}<b>{count}명</b></div>)}
+        <p className={s.note}>신청한 48명 중 36명이 확정됐어요. 그중 27명이 대화를 시작했어요.</p>
+      </section>
+    </div>
+  </>
+}

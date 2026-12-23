@@ -1,0 +1,70 @@
+import { createRoot } from 'react-dom/client'
+import { HashRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { CalendarCheck, CirclePlus, ChevronLeft, ChevronRight, House, Search, UserRound } from 'lucide-react'
+import '../src/styles/global.css'
+import { canChat, useReview } from './review'
+import { useReturn } from './navigation'
+import { Empty, Go, Identity, When } from './Shared'
+import { Detail, Explore, Home } from './Discover'
+import { Nearby, Saved } from './Places'
+import { Create } from './Create'
+import { Chat, Matches } from './Gatherings'
+import { Insights, Profile } from './Profile'
+import s from './Review.module.css'
+
+const tabs = [
+  ['/', '홈', House], ['/explore', '모임 찾기', Search], ['/create', '만들기', CirclePlus],
+  ['/matches', '내 모임', CalendarCheck], ['/profile', '프로필', UserRound],
+] as const
+const titles: Record<string, string> = {
+  ...Object.fromEntries(tabs.map(([path, label]) => [path, label])),
+  '/saved': '저장한 모임', '/nearby': '주변 식당', '/insights': '인사이트',
+}
+
+export function Review() {
+  const { pathname, state, search } = useLocation()
+  const back = useReturn()
+  const { user, meals, memoryOnly } = useReview()
+  const chat = pathname.startsWith('/chat/')
+  const meal = chat && meals.find(m => m.id === pathname.split('/')[2] && canChat(m))
+  const parent: string = state?.parent || ''
+  const fallback = chat || (pathname === '/create' && new URLSearchParams(search).has('edit')) ? '/matches' : pathname === '/insights' ? '/profile' : '/explore'
+  const child = !tabs.some(([path]) => path === pathname) || (pathname === '/create' && !!search)
+  const active = !child ? pathname : parent === '/' ? '/' : parent === '/matches' ? '/matches' : fallback
+  return <div className={s.app} data-chat={chat}>
+    <header className={s.header}>
+      <div>
+        {child ? <button id="back" className={s.back} onClick={() => back(fallback)}>
+          <ChevronLeft />{titles[parent] ?? (parent.startsWith('/meetings/') ? '모임 상세' : titles[fallback])}
+        </button> : <Go className={s.logo} to="/">IEUM<span>.</span></Go>}
+        {chat ? <div className={s.roomTitle}><h1>{meal ? meal.menuCategory + ' 모임' : '모임 채팅'}</h1>
+          {meal && <small><When meal={meal} /></small>}</div> :
+          <nav className={s.tabs} aria-label="주요 메뉴">
+            {tabs.map(([path, label, Icon]) => <Go key={path} to={path} id={'tab-' + label.replace(' ', '')} active={active === path}>
+              <Icon />{label}</Go>)}
+          </nav>}
+        <Identity />
+      </div>
+    </header>
+    <main key={user || 'guest'} tabIndex={-1}>
+      {memoryOnly && <p role="alert">저장 공간을 사용할 수 없어 새로고침하면 체험 내용이 사라져요.</p>}
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/explore" element={<Explore />} />
+        <Route path="/meetings/:id" element={<Detail />} />
+        <Route path="/create" element={<Create />} />
+        <Route path="/matches" element={<Matches />} />
+        <Route path="/chat/:id" element={<Chat />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/insights" element={<Insights />} />
+        <Route path="/nearby" element={<Nearby />} />
+        <Route path="/saved" element={<Saved />} />
+        <Route path="*" element={<Empty title="페이지를 찾을 수 없어요"><Go to="/">홈으로</Go></Empty>} />
+      </Routes>
+    </main>
+    {!chat && <footer><span>IEUM. · 체험 모드</span><Go id="footer-insights" to="/insights">운영 인사이트<ChevronRight /></Go></footer>}
+  </div>
+}
+
+history.scrollRestoration = 'manual'
+createRoot(document.getElementById('root')!).render(<HashRouter><Review /></HashRouter>)
