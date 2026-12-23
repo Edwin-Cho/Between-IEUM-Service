@@ -5,9 +5,12 @@ import { BRAND_ARTWORK, CATEGORY_ARTWORK } from '../src/components/ui/artworkSou
 import { MENU_CATEGORIES, type MeetingStatus } from '../src/types/domain'
 import { validDateKey } from '../src/features/discovery/format'
 import { compareMeetings } from '../src/features/discovery/sort'
-import { dateInput, day, venues, type Meal } from './fixtures'
-import { canChat, cost, meetings, useReview } from './review'
+import type { Meal } from './contracts'
+import { dateInput, day, venues } from './fixtures'
+import { canChat, meetings, useReview } from './review'
+import { price as money } from './schedule'
 import { useAction, useQuery, useBack } from './navigation'
+import { Clash } from './Agenda'
 import { Capacity, Confirm, Empty, Expired, Go, Identity, MealGrid, Save, SavedLink, Status, When } from './Shared'
 import s from './Review.module.css'
 
@@ -17,7 +20,7 @@ export function Home() {
   const { meals, user, mine } = useReview()
   const expired = meals.every(m => m.status === 'CLOSED')
   const open = meals.filter(m => m.status === 'OPEN' && m.hostId !== user &&
-    (!mine(m.id) || (mine(m.id)?.status === 'CANCELLED' && !mine(m.id)?.denied)))
+    (!mine(m.id) || (mine(m.id)?.status === 'CANCELLED' && !mine(m.id)?.ended)))
   return <>
     <section className={s.hero}>
       <div><h1>동네에서 함께 먹어요</h1><p>먹고 싶은 메뉴를 고르고 모임에 신청하세요.</p></div>
@@ -46,7 +49,7 @@ export function Explore() {
   const price = Number(get('limit')) >= 0 ? get('limit') : ''
   const [more, setMore] = useState(Boolean(area || status || date || price))
   const query = get('q').trim().toLowerCase()
-  const list = meals.filter(m => [m.title, m.description, m.menuCategory, m.location, m.area].join(' ').toLowerCase().includes(query)
+  const list = meals.filter(m => m.cancelReason == null && [m.title, m.description, m.menuCategory, m.location, m.area].join(' ').toLowerCase().includes(query)
     && (!menu || menu === m.menuCategory) && (!area || area === m.area) && (!status || status === m.status)
     && (!date || date === dateInput(new Date(m.meetAt)))
     && (!price || (m.estimatedCost != null && m.estimatedCost <= Number(price)))).sort(compareMeetings)
@@ -104,22 +107,24 @@ function Join({ meal: m }: { meal: Meal }) {
   const { user, mine } = useReview()
   const p = mine(m.id)
   const { error, run } = useAction()
+  if (m.cancelReason != null) return <p>호스트가 모임을 취소했어요.{m.cancelReason && ' 이유 · ' + m.cancelReason}</p>
   if (m.status === 'CLOSED') return <p>이미 끝난 모임이에요.</p>
   if (user === m.hostId) return <>
     <Go to={'/matches?tab=host&selected=' + m.id} className={s.primary}>신청 관리</Go>
     <Go to={'/create?edit=' + m.id} className={s.secondary}>모집글 수정</Go>
   </>
   if (p?.status === 'PENDING' || canChat(m)) return <>
-    <Go to={'/matches?selected=' + m.id} id="participation" className={s.primary}>내 모임에서 보기</Go>
+    <Go to={'/matches?tab=guest&selected=' + m.id} id="participation" className={s.primary}>내 모임에서 보기</Go>
     {p?.status === 'PENDING' && <p>호스트의 승인을 기다리고 있어요.</p>}
     <Cancel meal={m} />
   </>
   if (m.status === 'FULL') return <button disabled className={s.secondary}>정원 마감</button>
   if (!user) return <><Identity login /><p>로그인 후 참여 신청을 눌러 주세요.</p></>
   return <>
-    {p?.denied && <p>호스트가 지난 신청을 거절했어요. 원하면 다시 신청할 수 있어요.</p>}
+    <Clash at={Date.parse(m.meetAt)} except={m.id} />
+    {p?.ended && <p>{p.ended === 'declined' ? '호스트가 지난 신청을 거절했어요.' : '호스트가 지난 참여를 해제했어요.'} 원하면 다시 신청할 수 있어요.</p>}
     <button className={s.primary} onClick={() => run(() => meetings.requestJoin(m.id, user),
-      '참여를 신청했어요. 승인 여부는 내 모임에서 확인해 주세요.', 'panel-' + m.id)}>{p?.denied ? '다시 신청' : '참여 신청'}</button>
+      '참여를 신청했어요. 승인 여부는 내 모임에서 확인해 주세요.', 'panel-' + m.id)}>{p?.ended ? '다시 신청' : '참여 신청'}</button>
     <small>호스트가 승인하면 참여가 확정돼요.</small>
     {error && <p role="alert">{error}</p>}
   </>
@@ -147,7 +152,7 @@ export function Detail() {
     </section>
     <div className={s.stack}>
       <section className={s.panel} id={'panel-' + m.id} tabIndex={-1} aria-label="비용과 참여">
-        <div className={s.row}><div><small>1인 예상 비용</small><h2>{cost(m)}</h2></div><Capacity meal={m} /></div>
+        <div className={s.row}><div><small>1인 예상 비용</small><h2>{money(m.estimatedCost)}</h2></div><Capacity meal={m} /></div>
         <Join meal={m} />
       </section>
       <section className={s.panel}>

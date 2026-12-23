@@ -52,7 +52,7 @@ export function Profile() {
         </section>}
       <div className={s.stack}>
         {p && <section className={s.panel}>
-          <div className={s.row}><h2>다가오는 모임</h2><Go to={'/matches' + (next?.hostId === user ? '?tab=host' : '')}>내 모임<ChevronRight /></Go></div>
+          <div className={s.row}><h2>다가오는 모임</h2><Go to={'/matches' + (next ? '?tab=' + (next.hostId === user ? 'host' : 'guest') : '')}>내 모임<ChevronRight /></Go></div>
           {next ? <Go to={'/meetings/' + next.id} id="next"><Summary meal={next}><Status meal={next} /></Summary></Go>
             : <p>확정된 모임이 없어요.</p>}
         </section>}

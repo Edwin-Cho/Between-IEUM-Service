@@ -1,7 +1,9 @@
 import { List, Map, MapPin, Users, ChevronRight } from 'lucide-react'
 import { CATEGORY_ARTWORK } from '../src/components/ui/artworkSources'
-import { venues, type Meal } from './fixtures'
-import { cost, seats, useReview } from './review'
+import type { Meal } from './contracts'
+import { venues } from './fixtures'
+import { seats, useReview } from './review'
+import { price } from './schedule'
 import { useQuery } from './navigation'
 import { Capacity, Empty, Go, Save, Status, When } from './Shared'
 import s from './Review.module.css'
@@ -54,7 +56,7 @@ export function Nearby() {
         </div>
         {groups(current.id).map(m => <div className={s.placeMeal} key={m.id}>
           <div className={s.row}><h3>{m.title}</h3><Status meal={m} personal={false} /></div>
-          <p><When meal={m} /> · {m.estimatedCost != null && '1인 약 '}{cost(m)}</p>
+          <p><When meal={m} /> · {m.estimatedCost != null && '1인 약 '}{price(m.estimatedCost)}</p>
           <Capacity meal={m} available />
           <Go className={s.primary} to={'/meetings/' + m.id} id={'place-' + m.id}>모임 상세 보기<ChevronRight /></Go>
         </div>)}
@@ -72,17 +74,17 @@ function Compare({ meal: m }: { meal: Meal }) {
   return <article className={s.compare}>
     <img src={CATEGORY_ARTWORK[m.menuCategory]} alt="" /><Save meal={m} />
     <div><Status meal={m} personal={false} /><h2>{m.title}</h2></div>
-    <div><small>1인 예상 비용</small><strong>{cost(m)}</strong></div>
+    <div><small>1인 예상 비용</small><strong>{price(m.estimatedCost)}</strong></div>
     <div><small>시작 시간</small><b><When meal={m} /></b></div>
     <div><small>동네</small><b>{m.area}</b></div>
-    <div><small>남은 자리</small><b>{m.status === 'CLOSED' ? '모집 종료' : seats(m) + '자리 남음'}</b></div>
+    <div><small>남은 자리</small><b>{m.status === 'CLOSED' ? '신청 마감' : seats(m) + '자리 남음'}</b></div>
     <Go id={'compare-' + m.id} to={'/meetings/' + m.id} className={s.secondary}>모임 보기<ChevronRight /></Go>
   </article>
 }
 
 export function Saved() {
   const { get, change } = useQuery()
-  const { meals, saved, user } = useReview()
+  const { meals, saved } = useReview()
   const sort = get('sort') || 'recent'
   // Look up the current projection so changes to seats and prices are immediately visible.
   const list = saved.flatMap(id => meals.filter(m => m.id === id))
@@ -101,6 +103,6 @@ export function Saved() {
       <section className={s.comparison}>{list.map(m => <Compare key={m.id} meal={m} />)}</section>
       <Go to="/explore" id="more">다른 모임도 찾아보기<ChevronRight /></Go>
     </>}
-    <small>{user ? '새로고침하거나 계정을 바꾸면 저장한 목록이 사라져요. 참여 상태는 그대로예요.' : '로그인해도 저장한 목록은 그대로예요. 새로고침하면 사라져요.'}</small>
+    <small>저장한 목록은 이 기기에 계정마다 따로 보관돼요. 저장해도 참여 신청이 되지는 않아요.</small>
   </>
 }

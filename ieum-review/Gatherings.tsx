@@ -1,97 +1,136 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronRight, MapPin, MessageSquareText } from 'lucide-react'
+import type { Meal } from './contracts'
 import { readDraft, saveDraft } from './drafts'
-import { dateInput, type Meal } from './fixtures'
 import { canChat, chat, meetings, seats, useReview } from './review'
-import { useAction, useQuery } from './navigation'
+import { remember, useAction, useQuery } from './navigation'
+import { Changes, Clash, NewsList, Week } from './Agenda'
 import { Capacity, Confirm, Empty, Go, Guest, Status, Summary } from './Shared'
 import { Cancel } from './Discover'
 import s from './Review.module.css'
 
-function Manage({ meal: m }: { meal: Meal }) {
-  const { user, requests, person, mine } = useReview()
+function Reason() {
+  const [text, setText] = useState('')
+  return <>
+    <label>취소 이유<input name="reason" required maxLength={60} value={text} placeholder="참여자에게 그대로 보여요"
+      onChange={e => setText(e.target.value)} /></label>
+    <div className={s.wrap}>{['갑자기 일정이 생겼어요', '인원이 모이지 않았어요', '식당 사정이 생겼어요'].map(reason =>
+      <button type="button" className={s.chip} key={reason} onClick={() => setText(reason)}>{reason}</button>)}</div>
+  </>
+}
+
+function HostTools({ meal: m }: { meal: Meal }) {
+  const { requests, person } = useReview()
   const { error, run } = useAction()
-  const host = m.hostId === user
-  const pending = requests.filter(p => p.meetingId === m.id && p.status === 'PENDING')
-  const closed = m.status === 'CLOSED'
+  const here = requests.filter(p => p.meetingId === m.id)
+  const people = here.filter(p => p.status !== 'CANCELLED').length
+  const name = (id: string) => person(id)?.nickname + '님'
   const decide = (id: string, status: 'CONFIRMED' | 'CANCELLED', done: string) =>
     run(() => meetings.setParticipantStatus(id, status), done, 'panel-' + m.id)
+  return <>
+    {here.filter(p => p.status === 'PENDING').map(p => <div key={p.id} className={s.note}>
+      <strong>{name(p.userId)}의 참여 신청</strong>
+      <p>{seats(m) ? '승인하면 채팅에 참여할 수 있어요.' : '정원이 가득 찼어요.'}</p>
+      <Confirm label="거절" action="거절 확인" question={name(p.userId) + '의 신청을 거절할까요?'}
+        onConfirm={() => decide(p.id, 'CANCELLED', name(p.userId) + '의 신청을 거절했어요.')}>
+        <button className={s.primary} disabled={!seats(m)}
+          onClick={() => decide(p.id, 'CONFIRMED', name(p.userId) + '의 참여를 승인했어요.')}>승인</button>
+      </Confirm>
+    </div>)}
+    {!here.some(p => p.status === 'PENDING') && <p>승인 대기 중인 신청이 없어요.</p>}
+    {here.filter(p => p.status === 'CONFIRMED').map(p => <div key={p.id} className={s.diner}>
+      <span>{person(p.userId)?.nickname} · 참여 확정</span>
+      <Confirm small label="내보내기" about={name(p.userId)} action="내보내기 확인"
+        question={name(p.userId) + '을 모임에서 내보낼까요? 채팅방에서도 나가고 자리가 다시 열려요.'}
+        onConfirm={() => decide(p.id, 'CANCELLED', name(p.userId) + '을 모임에서 내보냈어요.')} />
+    </div>)}
+    {here.filter(p => p.ended).map(p => <small key={p.id}>{person(p.userId)?.nickname} · {p.ended === 'declined' ? '신청 거절' : '내보냄'}</small>)}
+    <Confirm label="모임 취소" action="모임 취소하기" fields={people > 0 && <Reason />}
+      question={people ? '모임을 취소할까요? 신청자와 참여자 ' + people + '명에게 이유를 알려요. 되돌릴 수 없어요.' : '모임을 취소할까요? 모집이 바로 끝나고 되돌릴 수 없어요.'}
+      onConfirm={values => run(() => meetings.cancel(m.id, String(values.get('reason') ?? '')),
+        people ? '모임을 취소하고 ' + people + '명에게 알렸어요.' : '모임을 취소했어요.', 'panel-' + m.id)}>
+      <Go to={'/create?edit=' + m.id} id={'edit-' + m.id} className={s.secondary}>모집글 수정</Go>
+    </Confirm>
+    {error && <p role="alert">{error}</p>}
+  </>
+}
+
+function Manage({ meal: m }: { meal: Meal }) {
+  const { user, mine, unread } = useReview()
+  const host = m.hostId === user
+  const request = mine(m.id)
+  const closed = m.status === 'CLOSED'
+  const fresh = unread(m)
   return <section className={s.panel} data-meeting={m.id} id={'panel-' + m.id} tabIndex={-1} aria-label={m.title}>
     <Summary meal={m}><Status meal={m} /></Summary>
+    {!host && !request?.ended && <Changes meal={m} />}
+    {!closed && !request?.ended && <Clash at={Date.parse(m.meetAt)} except={m.id} />}
+    {m.cancelReason && <p>취소 이유 · {m.cancelReason}</p>}
+    {request?.ended && !closed && <p>{request.ended === 'declined' ? '호스트가 신청을 거절했어요.' : '호스트가 참여를 해제했어요.'} 다른 모임을 찾아보세요.</p>}
     <div className={s.line}><Capacity meal={m} />
       <Go to={'/meetings/' + m.id} id={'detail-' + m.id}>상세 보기<ChevronRight /></Go>
     </div>
-    {host && !closed && <>
-      {pending.map(p => {
-        const name = person(p.userId)?.nickname + '님'
-        return <div key={p.id} className={s.note}>
-          <strong>{name}의 참여 신청</strong>
-          <p>{seats(m) ? '승인하면 채팅에 참여할 수 있어요.' : '정원이 가득 찼어요.'}</p>
-          <Confirm label="거절" action="거절 확인" question={name + '의 신청을 거절할까요?'}
-            onConfirm={() => decide(p.id, 'CANCELLED', name + '의 신청을 거절했어요.')}>
-            <button className={s.primary} disabled={!seats(m)}
-              onClick={() => decide(p.id, 'CONFIRMED', name + '의 참여를 승인했어요.')}>승인</button>
-          </Confirm>
-        </div>
-      })}
-      {!pending.length && <p>승인 대기 중인 신청이 없어요.</p>}
-      {requests.filter(p => p.meetingId === m.id && (p.denied || p.status === 'CONFIRMED')).map(p =>
-        <small key={p.id}>{person(p.userId)?.nickname} · {p.denied ? '신청 거절' : '참여 확정'}</small>)}
-      <Go to={'/create?edit=' + m.id} id={'edit-' + m.id} className={s.secondary}>모집글 수정</Go>
-    </>}
-    {canChat(m) && <Go to={'/chat/' + m.id} id={'talk-' + m.id} className={s.primary}>
-      <MessageSquareText />{closed ? '지난 대화 보기' : '채팅방 열기'}
+    {host && !closed && <HostTools meal={m} />}
+    {canChat(m) && <Go to={'/chat/' + m.id} id={'talk-' + m.id} className={closed ? s.secondary : s.primary}>
+      <MessageSquareText />{closed ? '지난 대화 보기' : '채팅방 열기'}{fresh > 0 && <b className={s.fresh}>새 메시지 {fresh}</b>}
     </Go>}
-    {!host && mine(m.id)?.status === 'PENDING' && !closed && <p>호스트가 승인하면 채팅방이 열려요.</p>}
-    {!host && !mine(m.id)?.denied && <Cancel meal={m} />}
-    {error && <p role="alert">{error}</p>}
-  </section>
-}
-
-function Week({ date, list }: { date: string; list: Meal[] }) {
-  const start = new Date(date)
-  const weekday = (start.getDay() + 6) % 7
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(start)
-    d.setDate(start.getDate() + i - weekday)
-    return d
-  })
-  return <section className={s.panel}>
-    <div className={s.row}><h2>{start.getMonth() + 1}월 모임 일정</h2><small>선택한 주</small></div>
-    <div className={s.week}>{days.map((d, i) => <div key={i}>
-      <small>{'월화수목금토일'[i]}</small>
-      <b data-today={i === weekday}>{d.getDate()}</b>
-      {list.some(m => dateInput(new Date(m.meetAt)) === dateInput(d)) && <i role="img" aria-label="모임 있음" />}
-    </div>)}</div>
-    <small>{start.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</small>
+    {!host && request?.status === 'PENDING' && !closed && <p>호스트가 승인하면 채팅방이 열려요.</p>}
+    {!host && !request?.ended && <Cancel meal={m} />}
   </section>
 }
 
 export function Matches() {
-  const { meals, user, mine } = useReview()
+  const { meals, user, mine, requests } = useReview()
   const { get, change } = useQuery()
+  const loc = useLocation()
+  const navigate = useNavigate()
+  const jump = useRef('')
+  const hosting = meals.filter(m => m.hostId === user)
+  const joined = meals.filter(m => mine(m.id) && (mine(m.id)?.status !== 'CANCELLED' || mine(m.id)?.ended))
+  // Start where something needs an answer. Decided once, so the tab never moves while someone is working.
+  const [first] = useState(() => hosting.some(m => m.status !== 'CLOSED' && requests.some(p => p.meetingId === m.id && p.status === 'PENDING'))
+    || (hosting.length > 0 && !joined.length) ? 'host' : 'guest')
+  const picked = meals.find(m => m.id === get('selected'))
+  const hosted = (get('tab') || (picked ? (picked.hostId === user ? 'host' : 'guest') : first)) === 'host'
+  useEffect(() => {
+    const panel = jump.current && document.getElementById('panel-' + jump.current)
+    if (!panel) return
+    jump.current = ''
+    panel.scrollIntoView({ block: 'start' })
+    panel.focus({ preventScroll: true })
+  }, [loc])
   if (!user) return <><h1>내 모임</h1><Guest /></>
-  const hosted = get('tab') === 'host'
-  const list = meals.filter(m => hosted ? m.hostId === user : mine(m.id) &&
-    (mine(m.id)?.status !== 'CANCELLED' || mine(m.id)?.denied))
-  const selected = list.find(m => m.id === get('selected'))
-  const ordered = selected ? [selected, ...list.filter(m => m !== selected)] : list
+  function open(m: Meal) {
+    jump.current = m.id
+    change({ tab: m.hostId === user ? 'host' : 'guest', selected: m.id })
+  }
+  function talk(m: Meal) {
+    remember(loc, 'talk-' + m.id)
+    navigate('/chat/' + m.id, { state: { parent: loc.pathname } })
+  }
+  const list = hosted ? hosting : joined
+  const over = (m: Meal) => m.status === 'CLOSED' || !!mine(m.id)?.ended
+  const lift = (items: Meal[]) => [...items.filter(m => m === picked), ...items.filter(m => m !== picked)]
+  const past = lift(list.filter(over))
   return <>
     <div className={s.row}><h1>내 모임</h1><span className={s.badge}>{hosted ? '호스트 체험' : '참여자 체험'}</span></div>
+    <NewsList onOpen={open} onChat={talk} />
     <div className={s.matches}>
       <div className={s.stack}>
-        <Week date={ordered[0]?.meetAt ?? new Date().toISOString()} list={list} />
+        <Week onOpen={open} />
         <p className={s.note}>오른쪽 위 체험 모드에서 계정을 바꿀 수 있어요. 호스트는 만든 모임에서 신청을 확인해 주세요.</p>
       </div>
       <div className={s.stack}>
         <div className={s.segment}>
-          <button aria-pressed={!hosted} onClick={() => change({ tab: '', selected: '' })}>신청한 모임</button>
+          <button aria-pressed={!hosted} onClick={() => change({ tab: 'guest', selected: '' })}>신청한 모임</button>
           <button aria-pressed={hosted} onClick={() => change({ tab: 'host', selected: '' })}>만든 모임</button>
         </div>
-        {ordered.length ? ordered.map(m => <Manage meal={m} key={m.id} />) :
-          <Empty title="아직 모임이 없어요"><Go className={s.primary} to={hosted ? '/create' : '/explore'}>
-            {hosted ? '모임 만들기' : '모임 찾기'}</Go></Empty>}
+        {lift(list.filter(m => !over(m))).map(m => <Manage meal={m} key={m.id} />)}
+        {!list.length && <Empty title="아직 모임이 없어요"><Go className={s.primary} to={hosted ? '/create' : '/explore'}>
+          {hosted ? '모임 만들기' : '모임 찾기'}</Go></Empty>}
+        {past.length > 0 && <h2 className={s.past}>지난 내역</h2>}
+        {past.map(m => <Manage meal={m} key={m.id} />)}
       </div>
     </div>
   </>
@@ -129,6 +168,7 @@ function Conversation({ meal: m }: { meal: Meal }) {
   useLayoutEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [rows.length])
+  useEffect(() => { chat.markRead(m.id, user).catch(() => { /* The badge stays until the next visit. */ }) }, [m.id, user, rows.length])
   return <div className={s.room}>
     <div className={s.note}><MapPin />{m.location} · {m.confirmedCount + 1}명 확정</div>
     <div ref={log} className={s.log} role="log" aria-label="시연용 대화" tabIndex={0}>
@@ -140,7 +180,7 @@ function Conversation({ meal: m }: { meal: Meal }) {
         </time></div>
       </div>)}
     </div>
-    {m.status === 'CLOSED' ? <p>모임이 종료되어 대화만 볼 수 있어요.</p> :
+    {m.status === 'CLOSED' ? <p>{m.cancelReason != null ? '취소된 모임이라' : '모임이 종료되어'} 대화만 볼 수 있어요.</p> :
       <form className={s.composer} onSubmit={e => {
         e.preventDefault()
         if (!text.trim() || composing.current) return

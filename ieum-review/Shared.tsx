@@ -2,9 +2,10 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Bookmark, Check, ChevronRight, MapPin, X } from 'lucide-react'
 import { BRAND_ARTWORK, CATEGORY_ARTWORK } from '../src/components/ui/artworkSources'
-import { dateInput, day, type Meal } from './fixtures'
-import { bookmark, cost, resetDemo, seats, switchUser, useReview } from './review'
-import { recoverFocus, remember } from './navigation'
+import type { Meal } from './contracts'
+import { price, whenText } from './schedule'
+import { bookmarks, resetDemo, seats, switchUser, useReview } from './review'
+import { recoverFocus, remember, useMessage } from './navigation'
 import s from './Review.module.css'
 
 export function Go({ to, children, className, id, active, label }: {
@@ -19,18 +20,21 @@ export function Go({ to, children, className, id, active, label }: {
 }
 
 // Ask in place before an action that cannot be undone. Focus starts on the safe choice.
-export function Confirm({ label, question, action, onConfirm, children }: {
-  label: string; question: string; action: string; onConfirm: () => void; children?: ReactNode
+export function Confirm({ label, question, action, onConfirm, children, fields, small, about }: {
+  label: string; question: string; action: string; onConfirm: (values: FormData) => void
+  children?: ReactNode; fields?: ReactNode; small?: boolean; about?: string
 }) {
   const [open, setOpen] = useState<boolean>()
-  if (open) return <div className={s.confirm}>
+  if (open) return <form className={s.confirm} onSubmit={e => { e.preventDefault(); onConfirm(new FormData(e.currentTarget)) }}>
     <p role="alert">{question}</p>
+    {fields}
     <div className={s.pair}>
       <button type="button" autoFocus className={s.secondary} onClick={() => setOpen(false)}>돌아가기</button>
-      <button type="button" className={s.primary} onClick={onConfirm}>{action}</button>
+      <button type="submit" className={s.primary}>{action}</button>
     </div>
-  </div>
-  const trigger = <button type="button" autoFocus={open === false} className={s.secondary} onClick={() => setOpen(true)}>{label}</button>
+  </form>
+  const trigger = <button type="button" autoFocus={open === false} className={small ? s.small : s.secondary}
+    aria-label={about && about + ' ' + label} onClick={() => setOpen(true)}>{label}</button>
   return children ? <div className={s.pair}>{trigger}{children}</div> : trigger
 }
 
@@ -38,15 +42,18 @@ export function Identity({ login = false }: { login?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [visit, setVisit] = useState(0)
   const navigate = useNavigate()
+  const say = useMessage()
   const { user, profiles, person } = useReview()
   const name = person(user)?.nickname ?? '손님'
   function choose(id: string) {
     dialog.current?.close()
+    say('')
     switchUser(id)
     recoverFocus()
   }
   function restart() {
     dialog.current?.close()
+    say('')
     resetDemo()
     navigate('/')
   }
@@ -58,7 +65,7 @@ export function Identity({ login = false }: { login?: boolean }) {
     <dialog ref={dialog} className={s.dialog} aria-label="체험 계정 선택" onClose={() => setVisit(visit + 1)}>
       <div className={s.row}><h2>체험 계정 선택</h2>
         <button aria-label="닫기" onClick={() => dialog.current?.close()}><X /></button></div>
-      <p>가상 인물로 참여와 승인을 체험해 보세요. {user ? '계정을 바꾸면 저장한 모임이 비워져요.' : '지금 저장한 모임은 로그인해도 그대로예요.'}</p>
+      <p>가상 인물로 참여와 승인을 체험해 보세요. 저장한 모임은 계정마다 따로 보관돼요.</p>
       {profiles.map((p, i) => <button className={s.line} key={p.id} onClick={() => choose(p.id)}>
         {p.nickname} · {['참여자', '삼겹살 호스트', '닭갈비 호스트', '보쌈 호스트'][i]}
         {user === p.id ? <Check /> : <ChevronRight />}
@@ -93,13 +100,7 @@ export function Guest() {
   </Empty>
 }
 
-export function When({ meal }: { meal: Meal }) {
-  const date = new Date(meal.meetAt)
-  const offset = [day(0), day(1), day(2)].indexOf(dateInput(date))
-  const daytime = ['오늘', '내일', '모레'][offset] ?? date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
-  const hours = date.getHours()
-  return <time dateTime={meal.meetAt}>{daytime} {hours < 12 ? '오전' : '오후'} {hours % 12 || 12}시{date.getMinutes() ? ' ' + date.getMinutes() + '분' : ''}</time>
-}
+export function When({ meal }: { meal: Meal }) { return <time dateTime={meal.meetAt}>{whenText(meal.meetAt)}</time> }
 
 export function Status({ meal, personal = true }: { meal: Meal; personal?: boolean }) {
   const { user, mine } = useReview()
@@ -109,10 +110,11 @@ export function Status({ meal, personal = true }: { meal: Meal; personal?: boole
     if (user === meal.hostId) text = '내가 만든 모임'
     if (request?.status === 'PENDING') text = '승인 대기'
     if (request?.status === 'CONFIRMED') text = '참여 확정'
-    if (request?.denied) text = '신청 거절'
+    if (request?.ended) text = request.ended === 'declined' ? '신청 거절' : '참여 해제'
   }
+  if (meal.cancelReason != null) text = '모임 취소'
   return <span className={s.badge} data-tone={['승인 대기', '정원 마감'].includes(text) ? 'wait'
-    : ['모집 종료', '신청 거절'].includes(text) ? 'off' : 'open'}>{text}</span>
+    : ['모집 종료', '신청 거절', '참여 해제', '모임 취소'].includes(text) ? 'off' : 'open'}>{text}</span>
 }
 
 export function Capacity({ meal: m, available = false }: { meal: Meal; available?: boolean }) {
@@ -125,17 +127,22 @@ export function Capacity({ meal: m, available = false }: { meal: Meal; available
 }
 
 export function Save({ meal, inline = false }: { meal: Meal; inline?: boolean }) {
-  const { saved } = useReview()
+  const { saved, user } = useReview()
+  const say = useMessage()
   const marked = saved.includes(meal.id)
+  function toggle() {
+    bookmarks.set(user, meal.id, !marked).then(() => recoverFocus(), () => say('저장하지 못했어요. 다시 시도해 주세요.', 'error'))
+  }
   return <button className={inline ? s.inlineSave : s.save} aria-pressed={marked}
-    aria-label={meal.title + (marked ? ' 저장 해제' : ' 저장')} onClick={() => { bookmark(meal.id); recoverFocus() }}>
+    aria-label={meal.title + (marked ? ' 저장 해제' : ' 저장')} onClick={toggle}>
     <span><Bookmark fill={marked ? 'currentColor' : 'none'} /></span>{inline && (marked ? '저장됨' : '저장')}
   </button>
 }
 
 export function SavedLink() {
-  const { saved } = useReview()
-  return <Go to="/saved" id="saved-link" className={s.small}><Bookmark />저장한 모임 <b className={s.counter}>{saved.length}</b></Go>
+  const { saved, meals } = useReview()
+  const count = meals.filter(m => saved.includes(m.id)).length
+  return <Go to="/saved" id="saved-link" className={s.small}><Bookmark />저장한 모임 <b className={s.counter}>{count}</b></Go>
 }
 
 export function MealGrid({ list }: { list: Meal[] }) {
@@ -145,7 +152,7 @@ export function MealGrid({ list }: { list: Meal[] }) {
       <div className={s.cardCopy}>
         <h3>{m.title}</h3>
         <p><When meal={m} /> · {m.area}</p>
-        <div className={s.row}><strong>{m.estimatedCost != null && '1인 약 '}{cost(m)}</strong><Status meal={m} /></div>
+        <div className={s.row}><strong>{m.estimatedCost != null && '1인 약 '}{price(m.estimatedCost)}</strong><Status meal={m} /></div>
         <Capacity meal={m} available />
       </div>
     </Go>

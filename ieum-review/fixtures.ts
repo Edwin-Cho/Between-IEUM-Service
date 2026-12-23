@@ -1,4 +1,5 @@
-import type { Meeting, MeetingParticipant, MenuCategory, Message, Profile } from '../src/types/domain'
+import type { MenuCategory, Profile } from '../src/types/domain'
+import type { Meal, Request, Snapshot } from './contracts'
 
 export interface Venue {
   id: string
@@ -20,16 +21,6 @@ export const venues: Venue[] = [
   { id: 'moon', name: '월평 닭갈비', menu: '닭갈비', area: '월평동', station: '월평역', distance: 410 },
   { id: 'star', name: '별빛 반점', menu: '중식', area: '갈마동', station: '갈마역', distance: 190 },
 ]
-
-export type Meal = Meeting & { area: string; venue?: string }
-export type Request = MeetingParticipant & { denied?: boolean }
-export interface Snapshot {
-  user: string
-  profiles: Profile[]
-  meals: Meal[]
-  requests: Request[]
-  messages: Message[]
-}
 
 export function dateInput(date: Date) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
@@ -78,5 +69,6 @@ export function fixtures(): Snapshot {
   const messages = ['안녕하세요! 정해 둔 장소에서 만날까요?', '네, 좋아요! 먼저 도착하면 알려 드릴게요.', '감사해요. 그때 뵐게요!']
     .map((content, i) => ({ id: String(i), meetingId: 'chicken', senderId: i === 1 ? 'min' : 'sky',
       content, createdAt: new Date(Date.now() - (3 - i) * 60000).toISOString() }))
-  return { user: 'min', profiles, meals, requests, messages }
+  const reads = Object.fromEntries(['sky', 'min', 'da'].map(id => [id + '/chicken', createdAt]))
+  return { user: 'min', profiles, meals, requests, messages, notices: [], reads }
 }

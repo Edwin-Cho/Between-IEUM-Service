@@ -62,6 +62,7 @@
 .tabs svg { width: 21px; height: 21px }
 @media (max-width: 767px) {
   .tabs { position: fixed; bottom: 0; inset-inline: 0; border-top: var(--line); padding: 0 var(--space-2) env(safe-area-inset-bottom) }
+  .count { position: absolute; top: 6px; left: calc(50% + 6px) }
   .tabs a[aria-current]::after { content: ''; position: absolute; width: 16px; height: 2px; bottom: 5px; background: currentColor }
 }
 .app .primary, .app .secondary {
@@ -176,11 +177,36 @@
 .summary { display: flex; gap: var(--space-3); align-items: center; text-align: left }
 .summary img { width: clamp(70px, 22%, 100px); aspect-ratio: 1.08; object-fit: cover; border-radius: var(--radius-control) }
 .summary h3, .summary p { margin-top: var(--space-1) }
+.weekNav { display: flex; align-items: center; margin-right: calc(-1 * var(--space-2)) }
+.weekNav button { font-size: .85rem }
 .week, .segment, .metrics, .comparison { display: grid; gap: var(--space-3); grid-template-columns: repeat(2,minmax(0,1fr)) }
-.week { grid-template-columns: repeat(7,1fr); gap: 0; text-align: center }
+.week { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 0; margin-inline: calc(-1 * var(--space-3)) }
+.app .week button { flex-direction: column; gap: 0; min-width: 0; padding-block: var(--space-1) }
 .week b { display: block; width: 30px; height: 30px; line-height: 30px; margin: var(--space-1) auto; border-radius: 50% }
-.week b[data-today="true"] { background: var(--color-text); color: var(--paper) }
-.week i { display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--red); margin: auto }
+.week [aria-current] b { box-shadow: inset 0 0 0 1px var(--color-control-border) }
+.week [aria-pressed=true] b { background: var(--color-text); color: var(--paper); box-shadow: none }
+.week i { display: block; width: 5px; height: 5px; border-radius: 50%; margin: auto }
+.week i[data-on=true] { background: var(--red) }
+.dayList { display: grid; gap: var(--space-2) }
+.app .dayList .line, .app .news .line { padding-block: var(--space-2) 0; min-height: 52px }
+.dayList .line > span:first-child, .news .line > span:first-child { display: grid; min-width: 0 }
+.dayList .line .badge { flex: none }
+.news { background: var(--color-primary-soft); border-color: transparent; gap: var(--space-2) }
+.app .news :is(small, .small) { color: var(--color-text) }
+.app .news .line { border-top-color: var(--color-tint-coral) }
+.app .news h2 { font-size: 1.05rem; font-weight: var(--weight-semibold) }
+.count { background: var(--red); color: var(--paper); border-radius: var(--radius-pill); min-width: 18px; height: 18px; padding-inline: 5px; font-size: .7rem; line-height: 18px; text-align: center }
+.fresh { background: var(--paper); color: var(--red); border-radius: var(--radius-pill); padding: 0 var(--space-2); font-size: .77rem; margin-left: var(--space-1) }
+/* Live regions stay in the page while empty, without taking up a gap. */
+.panel > [role=status]:empty { margin-top: calc(-1 * var(--space-3)) }
+.app .clash { display: flex; gap: var(--space-2); background: var(--color-warning-bg); color: var(--color-warning-text); border-radius: var(--radius-control); padding: var(--space-3); font-size: .86rem }
+.clash svg { margin-top: 2px }
+.changes { margin: 0; display: grid; gap: var(--space-2); background: var(--color-primary-soft); border-radius: var(--radius-control); padding: var(--space-3); font-size: .88rem }
+.changes dd { margin: 0 }
+.diner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: .9rem }
+.diner .confirm { flex: 1 1 100% }
+.app .diner .small { color: var(--red) }
+.app .past { font-size: 1.05rem; margin-top: var(--space-2) }
 .segment { padding: var(--space-1); border-radius: var(--radius-control); background: var(--sand); gap: var(--space-1) }
 .segment button { color: var(--muted); font-weight: var(--weight-semibold) }
 .segment button[aria-pressed=true] { background: var(--paper); border-radius: var(--radius-control); box-shadow: var(--shadow-segmented); color: var(--color-text) }
@@ -306,7 +332,7 @@
   .hero .pair a { padding-inline: clamp(8px,1.3vw,20px) }
   .detail, .profile { grid-template-columns: minmax(0, 1.25fr) minmax(0,1fr) }
   .cover { aspect-ratio: 1.86 }
-  .matches { grid-template-columns: minmax(0,2fr) minmax(0,3fr) }
+  .matches { grid-template-columns: minmax(345px,2fr) minmax(0,3fr) }
   .nearby { grid-template-columns: minmax(0,1.6fr) minmax(0,1fr) }
   .metrics { grid-template-columns: repeat(4,minmax(0,1fr)) }
   .app .station { justify-self: start }

@@ -6,6 +6,7 @@ import '../src/styles/global.css'
 import { ToastProvider } from '../src/components/ui/Toast'
 import { canChat, useReview } from './review'
 import { useReturn } from './navigation'
+import { useNews } from './news'
 import { Empty, Go, Identity, When } from './Shared'
 import { Detail, Explore, Home } from './Discover'
 import { Nearby, Saved } from './Places'
@@ -29,6 +30,7 @@ export function Review() {
   const { pathname, state, search } = useLocation()
   const back = useReturn()
   const { user, meals, memoryOnly } = useReview()
+  const news = useNews().length
   const chat = pathname.startsWith('/chat/')
   const meal = chat && meals.find(m => m.id === pathname.split('/')[2] && canChat(m))
   const editing = pathname === '/create' && new URLSearchParams(search).has('edit')
@@ -51,7 +53,8 @@ export function Review() {
           {meal && <small><When meal={meal} /></small>}</div> :
           <nav className={s.tabs} aria-label="주요 메뉴">
             {tabs.map(([path, label, Icon]) => <Go key={path} to={path} id={'tab-' + label.replace(' ', '')} active={active === path}>
-              <Icon />{label}</Go>)}
+              <Icon />{label}{path === '/matches' && news > 0 && <><b className={s.count} aria-hidden="true">{news > 9 ? '9+' : news}</b>
+                <span className="visually-hidden">, 새 소식 {news}개</span></>}</Go>)}
           </nav>}
         <Identity />
       </div>

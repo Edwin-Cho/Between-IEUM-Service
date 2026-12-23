@@ -58,14 +58,24 @@ export function useQuery() {
   return { get: (key: string) => params.get(key) ?? '', change }
 }
 
+// One message at a time, so an earlier result is never read as the latest.
+const shown = { id: '' }
+export function useMessage() {
+  const toast = useToast()
+  return (message: string, tone: 'success' | 'error' = 'success') => {
+    if (shown.id) toast.dismiss(shown.id)
+    shown.id = message && toast.show({ message, tone })
+  }
+}
+
 export function useAction() {
   const [error, setError] = useState('')
-  const toast = useToast()
+  const say = useMessage()
   async function run(task: () => Promise<unknown>, done = '', focus?: string) {
     setError('')
     try {
       await task()
-      if (done) toast.show({ message: done, tone: 'success' })
+      if (done) say(done)
       recoverFocus(focus)
     }
     catch (e) { setError(e instanceof Error ? e.message : '다시 시도해 주세요.') }

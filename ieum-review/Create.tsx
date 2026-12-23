@@ -2,9 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { MENU_CATEGORIES, type MenuCategory } from '../src/types/domain'
 import { readDraft, saveDraft } from './drafts'
-import { dateInput, day, venues, type Meal, type Venue } from './fixtures'
+import type { Meal } from './contracts'
+import { dateInput, day, venues, type Venue } from './fixtures'
 import { meetings, useReview, type ReviewDraft } from './review'
 import { recoverFocus, useAction, useQuery } from './navigation'
+import { outdated } from './schedule'
+import { Clash } from './Agenda'
 import { Empty, Go, Guest } from './Shared'
 import s from './Review.module.css'
 
@@ -35,6 +38,7 @@ export function Create() {
 }
 
 function Editor({ draftKey, user, meal, place }: { draftKey: string; user: string; meal?: Meal; place?: Venue }) {
+  const { requests } = useReview()
   const [found] = useState(() => readDraft<FormValues>(draftKey))
   const [form, setForm] = useState(found ?? initial(meal, place))
   const [conflict, setConflict] = useState(!!place && !!found && found.venue !== place.id)
@@ -43,6 +47,10 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
   const navigate = useNavigate()
   const loc = useLocation()
   const venue = venues.find(v => v.id === form.venue)
+  const at = new Date(form.date + 'T' + form.time)
+  const people = meal ? requests.filter(p => p.meetingId === meal.id && p.status !== 'CANCELLED').length : 0
+  const affected = people > 0 && !!meal && Object.keys(outdated(meal, { location: form.location.trim(),
+    meetAt: isNaN(+at) ? meal.meetAt : at.toISOString(), estimatedCost: form.price === '' ? null : Number(form.price) })).length > 0
   function patch(change: Partial<FormValues>) {
     const next = { ...form, ...change }
     setForm(next)
@@ -61,7 +69,6 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
     e.preventDefault()
     if (conflict) return
     run(async () => {
-      const at = new Date(form.date + 'T' + form.time)
       if (!(at.getTime() > Date.now())) throw Error('현재보다 늦은 날짜와 시간을 선택해 주세요.')
       const draft: ReviewDraft = {
         title: form.title.trim(), menuCategory: form.menuCategory, area: form.area,
@@ -73,7 +80,7 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
       saveDraft(draftKey)
       if (meal && loc.state?.parent && window.history.state?.idx > 0) navigate(-1)
       else navigate('/matches?tab=host&selected=' + result.id, { replace: true })
-    }, meal ? '모집글을 수정했어요.' : '모임을 등록했어요.')
+    }, meal ? '모집글을 수정했어요.' + (affected ? ' 참여자 ' + people + '명에게 알렸어요.' : '') : '모임을 등록했어요.')
   }
   return <>
     <h1>{meal ? '모임 수정' : '모임 만들기'}</h1>
@@ -108,6 +115,7 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
           <label>날짜<input type="date" name="date" required min={day(0)} value={form.date} onChange={e => patch({ date: e.target.value })} /></label>
           <label>시간<input type="time" name="time" required value={form.time} onChange={e => patch({ time: e.target.value })} /></label>
         </div>
+        <Clash live at={+at} except={meal?.id} />
         <div className={s.pair}>
           <label>정원 (호스트 포함)<select name="capacity" value={form.maxParticipants} onChange={e => patch({ maxParticipants: +e.target.value })}>
             {[2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} disabled={n <= (meal?.confirmedCount ?? 0)}>{n}</option>)}</select></label>
@@ -124,6 +132,7 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
         <div className={s.row}>{form.maxParticipants}명 합계
           <h2 aria-live="polite">{form.price === '' ? '비용 미정' : (Number(form.price) * form.maxParticipants).toLocaleString('ko-KR') + '원'}</h2></div>
         <p>식사비는 현장에서 각자 정산해요.</p>
+        <p role="status">{affected && '저장하면 신청자와 참여자 ' + people + '명에게 바뀐 내용을 알려요.'}</p>
         {error && <p role="alert">{error}</p>}
         <button className={s.primary} type="submit" disabled={conflict}>{meal ? '수정 저장' : '모임 등록하기'}</button>
         <small>체험용 모임은 이 탭에서만 보여요. 실제 연락처는 입력하지 마세요.</small>
