@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, type Location } from 'react-router-dom'
+import { useToast } from '../src/components/ui/toastContext'
 
 const positions = new Map<string, { y: number; focus: string }>()
 // Direct hash changes may reuse the browser's default location key.
@@ -11,11 +12,19 @@ export function remember(loc: Location, focus: string) {
   positions.set(entry(loc), { y: window.scrollY, focus })
 }
 
+// An action often removes the button that had focus. Move to the result instead of losing the place.
+function catchFocus(id = '') {
+  if (document.activeElement && document.activeElement !== document.body) return
+  const target = document.getElementById(id) ?? document.querySelector<HTMLElement>('main')
+  target?.focus({ preventScroll: true })
+}
+export function recoverFocus(id?: string) { setTimeout(() => catchFocus(id)) }
+
 export function useReturn() {
   const loc = useLocation()
   const mode = useNavigationType()
   useLayoutEffect(() => {
-    if (mode === 'REPLACE' && loc.state?.filter) return
+    if (mode === 'REPLACE' && loc.state?.filter) return catchFocus()
     const position = mode === 'POP' && positions.get(entry(loc))
     const link = position && document.getElementById(position.focus)
     const target = link || document.querySelector<HTMLElement>('main')
@@ -51,9 +60,14 @@ export function useQuery() {
 
 export function useAction() {
   const [error, setError] = useState('')
-  async function run(task: () => Promise<unknown>) {
+  const toast = useToast()
+  async function run(task: () => Promise<unknown>, done = '', focus?: string) {
     setError('')
-    try { await task() }
+    try {
+      await task()
+      if (done) toast.show({ message: done, tone: 'success' })
+      recoverFocus(focus)
+    }
     catch (e) { setError(e instanceof Error ? e.message : '다시 시도해 주세요.') }
   }
   return { error, run }

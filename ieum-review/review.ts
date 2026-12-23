@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { AuthRepository, ChatRepository, MeetingRepository } from '../src/services/types'
 import type { MeetingDraft, ParticipantStatus, ProfileUpdate } from '../src/types/domain'
 import { useMeetingClock } from '../src/features/discovery/useMeetingClock'
+import { clearDrafts } from './drafts'
 import { fixtures, venues, type Meal, type Snapshot } from './fixtures'
 
 const storeKey = 'ieum.review.tab.v1'
@@ -23,19 +24,26 @@ function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
-const snapshot = () => data
+export const snapshot = () => data
 
 function commit(change: Partial<Snapshot>) {
   const { user, meals, requests, profiles, messages } = { ...data, ...change }
   let memoryOnly = false
   try { sessionStorage.setItem(storeKey, JSON.stringify({ user, meals, requests, profiles, messages })) }
   catch { memoryOnly = true }
-  data = { ...data, ...change, memoryOnly, saved: user === data.user ? data.saved : [] }
+  // A guest keeps bookmarks when logging in. Any other account change starts empty.
+  data = { ...data, ...change, memoryOnly, saved: user === data.user || !data.user ? data.saved : [] }
   listeners.forEach(listener => listener())
 }
 
 export function switchUser(user: string) {
   if (!user || data.profiles.some(p => p.id === user)) commit({ user })
+}
+
+export function resetDemo() {
+  clearDrafts()
+  data = { ...data, saved: [] }
+  commit({ ...fixtures(), user: data.user })
 }
 
 export function bookmark(id: string) {
@@ -113,7 +121,7 @@ export const meetings = {
     actor(userId)
     const m = lookup(meetingId)
     const prior = data.requests.find(p => p.meetingId === meetingId && p.userId === userId)
-    if (m.hostId === userId || m.status !== 'OPEN' || (prior && (prior.denied || prior.status !== 'CANCELLED')))
+    if (m.hostId === userId || m.status !== 'OPEN' || (prior && prior.status !== 'CANCELLED'))
       throw Error('참여 신청이 가능한 모임인지 확인해 주세요.')
     const request = { id: crypto.randomUUID(), meetingId, userId, joinedAt: new Date().toISOString(), status: 'PENDING' as const }
     commit({ requests: [request, ...data.requests.filter(p => p !== prior)] })
@@ -167,11 +175,16 @@ export const auth = {
   },
 } satisfies Pick<AuthRepository, 'updateProfile'>
 
+// Soonest first, with finished meals last. Matches the order promised by MeetingRepository.list.
+function byTime(a: Meal, b: Meal) {
+  return +(a.status === 'CLOSED') - +(b.status === 'CLOSED') || Date.parse(a.meetAt) - Date.parse(b.meetAt)
+}
+
 export function useReview() {
   const { user, profiles, meals, requests, saved, memoryOnly } = useSyncExternalStore(subscribe, snapshot)
   const now = useMeetingClock(meals)
   const person = (id: string) => profiles.find(p => p.id === id)
   const mine = (id: string) => requests.find(p => p.meetingId === id && p.userId === user)
   return { user, profiles, requests, saved, memoryOnly, person, mine,
-    meals: meals.map(m => current(m, now)), messages: readChat }
+    meals: meals.map(m => current(m, now)).sort(byTime), messages: readChat }
 }

@@ -1,7 +1,9 @@
+import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { CalendarCheck, CirclePlus, ChevronLeft, ChevronRight, House, Search, UserRound } from 'lucide-react'
 import '../src/styles/global.css'
+import { ToastProvider } from '../src/components/ui/Toast'
 import { canChat, useReview } from './review'
 import { useReturn } from './navigation'
 import { Empty, Go, Identity, When } from './Shared'
@@ -20,6 +22,8 @@ const titles: Record<string, string> = {
   ...Object.fromEntries(tabs.map(([path, label]) => [path, label])),
   '/saved': '저장한 모임', '/nearby': '주변 식당', '/insights': '인사이트',
 }
+// Page names that differ from the shorter menu and Back labels.
+const pages: Record<string, string> = { '/create': '모임 만들기', '/nearby': '주변 식당 지도', '/insights': '운영 인사이트' }
 
 export function Review() {
   const { pathname, state, search } = useLocation()
@@ -27,12 +31,18 @@ export function Review() {
   const { user, meals, memoryOnly } = useReview()
   const chat = pathname.startsWith('/chat/')
   const meal = chat && meals.find(m => m.id === pathname.split('/')[2] && canChat(m))
+  const editing = pathname === '/create' && new URLSearchParams(search).has('edit')
   const parent: string = state?.parent || ''
-  const fallback = chat || (pathname === '/create' && new URLSearchParams(search).has('edit')) ? '/matches' : pathname === '/insights' ? '/profile' : '/explore'
+  const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : '/explore'
   const child = !tabs.some(([path]) => path === pathname) || (pathname === '/create' && !!search)
   const active = !child ? pathname : parent === '/' ? '/' : parent === '/matches' ? '/matches' : fallback
+  const name = chat ? (meal ? meal.title + ' 채팅' : '모임 채팅')
+    : pathname.startsWith('/meetings/') ? meals.find(m => m.id === pathname.split('/')[2])?.title ?? '모임을 찾을 수 없어요'
+      : editing ? '모임 수정' : pages[pathname] ?? titles[pathname] ?? '페이지를 찾을 수 없어요'
+  useEffect(() => { document.title = name + ' · IEUM.' }, [name])
   return <div className={s.app} data-chat={chat}>
     <header className={s.header}>
+      <button className={s.skip} onClick={() => document.querySelector('main')?.focus()}>본문으로 건너뛰기</button>
       <div>
         {child ? <button id="back" className={s.back} onClick={() => back(fallback)}>
           <ChevronLeft />{titles[parent] ?? (parent.startsWith('/meetings/') ? '모임 상세' : titles[fallback])}
@@ -67,4 +77,4 @@ export function Review() {
 }
 
 history.scrollRestoration = 'manual'
-createRoot(document.getElementById('root')!).render(<HashRouter><Review /></HashRouter>)
+createRoot(document.getElementById('root')!).render(<HashRouter><ToastProvider><Review /></ToastProvider></HashRouter>)

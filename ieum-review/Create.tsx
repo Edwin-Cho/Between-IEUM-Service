@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { MENU_CATEGORIES, type MenuCategory } from '../src/types/domain'
+import { readDraft, saveDraft } from './drafts'
 import { dateInput, day, venues, type Meal, type Venue } from './fixtures'
 import { meetings, useReview, type ReviewDraft } from './review'
-import { useAction, useQuery } from './navigation'
+import { recoverFocus, useAction, useQuery } from './navigation'
 import { Empty, Go, Guest } from './Shared'
 import s from './Review.module.css'
 
@@ -18,7 +19,7 @@ function initial(meal?: Meal, place?: Venue) {
   }
 }
 type FormValues = ReturnType<typeof initial>
-const drafts = new Map<string, FormValues>()
+const same = (a: FormValues, b: FormValues) => JSON.stringify(a) === JSON.stringify(b)
 
 export function Create() {
   const { get } = useQuery()
@@ -29,13 +30,15 @@ export function Create() {
   if (!user) return <><h1>모임 만들기</h1><Guest /></>
   if (edit && (!meal || meal.hostId !== user || meal.status === 'CLOSED'))
     return <Empty title="직접 만든 예정 모임만 수정할 수 있어요"><Go to="/matches">내 모임</Go></Empty>
-  const draftKey = user + '/' + edit
+  const draftKey = 'meal/' + user + '/' + edit
   return <Editor key={draftKey + '/' + place?.id} draftKey={draftKey} user={user} meal={meal} place={place} />
 }
 
 function Editor({ draftKey, user, meal, place }: { draftKey: string; user: string; meal?: Meal; place?: Venue }) {
-  const [form, setForm] = useState(() => drafts.get(draftKey) ?? initial(meal, place))
-  const [conflict, setConflict] = useState(() => !!place && !!drafts.get(draftKey) && drafts.get(draftKey)?.venue !== place.id)
+  const [found] = useState(() => readDraft<FormValues>(draftKey))
+  const [form, setForm] = useState(found ?? initial(meal, place))
+  const [conflict, setConflict] = useState(!!place && !!found && found.venue !== place.id)
+  const [restored, setRestored] = useState(!!found && !conflict)
   const { run, error } = useAction()
   const navigate = useNavigate()
   const loc = useLocation()
@@ -43,7 +46,16 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
   function patch(change: Partial<FormValues>) {
     const next = { ...form, ...change }
     setForm(next)
-    drafts.set(draftKey, next)
+    saveDraft(draftKey, same(next, initial(meal, place)) ? undefined : next)
+  }
+  function settle(keep: boolean) {
+    if (!keep) {
+      setForm(initial(meal, place))
+      saveDraft(draftKey)
+    }
+    setConflict(false)
+    setRestored(false)
+    recoverFocus('meal-form')
   }
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -58,10 +70,10 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
         venue: form.venue,
       }
       const result = meal ? await meetings.update(meal.id, draft) : await meetings.create(user, draft)
-      drafts.delete(draftKey)
+      saveDraft(draftKey)
       if (meal && loc.state?.parent && window.history.state?.idx > 0) navigate(-1)
       else navigate('/matches?tab=host&selected=' + result.id, { replace: true })
-    })
+    }, meal ? '모집글을 수정했어요.' : '모임을 등록했어요.')
   }
   return <>
     <h1>{meal ? '모임 수정' : '모임 만들기'}</h1>
@@ -69,10 +81,15 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
     {conflict && <section className={s.panel} role="alert">
       <h2>작성 중인 모임이 있어요</h2>
       <p>기존 초안을 유지하거나 {place?.name} 정보로 새로 시작하세요.</p>
-      <div className={s.pair}><button className={s.secondary} onClick={() => setConflict(false)}>초안 유지</button>
-        <button className={s.primary} onClick={() => { patch(initial(undefined, place)); setConflict(false) }}>새로 시작</button></div>
+      <div className={s.pair}><button className={s.secondary} onClick={() => settle(true)}>초안 유지</button>
+        <button className={s.primary} onClick={() => settle(false)}>새로 시작</button></div>
     </section>}
-    <form className={s.detail} onSubmit={submit}>
+    {restored && <section className={s.panel} role="status">
+      <h2>{meal ? '저장하지 않은 수정 내용이에요' : '작성하던 내용을 불러왔어요'}</h2>
+      <p>{meal ? '아직 모집글에 반영되지 않았어요. 이어서 고치거나 저장된 내용으로 되돌리세요.' : '이어서 작성하거나 처음부터 새로 시작하세요.'}</p>
+      <button type="button" className={s.secondary} onClick={() => settle(false)}>{meal ? '저장된 내용으로 되돌리기' : '새로 작성하기'}</button>
+    </section>}
+    <form className={s.detail} id="meal-form" tabIndex={-1} aria-label={meal ? '모임 수정' : '모임 만들기'} onSubmit={submit}>
       <fieldset className={s.panel} disabled={conflict}>
         {venue && <div className={s.note}>선택한 식당 · {venue.name}
           <button type="button" onClick={() => patch({ venue: undefined })}>연결 해제</button></div>}

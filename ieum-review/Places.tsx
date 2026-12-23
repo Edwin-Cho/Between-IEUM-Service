@@ -34,12 +34,12 @@ export function Nearby() {
     </div>
     <div className={s.nearby}>
       <div>
-        <div className={list ? s.list : s.map} aria-label="가상 식당 위치">
+        <div className={list ? s.list : s.map} role="group" aria-label="가상 식당 위치">
           {!list && <><span className={s.park} /><span className={s.road} /><b>{station}</b></>}
           {shown.map(v => {
             const n = groups(v.id).length
             return <button key={v.id} id={'pin-' + v.id} data-slot={places.indexOf(v) + 1} aria-pressed={current?.id === v.id}
-              aria-label={v.name + ', 모임 ' + n + '개'} onClick={() => change({ pin: v.id })}>
+              aria-label={list ? undefined : v.name + ', ' + (n ? '모임 ' + n + '개' : '식당, 예정된 모임 없음')} onClick={() => change({ pin: v.id })}>
               {list && <span>{v.name} · 직선 {v.distance}m</span>}
               <span>{n ? <><Users />모임 {n}개</> : <><MapPin />식당</>}</span>
             </button>
@@ -71,7 +71,7 @@ export function Nearby() {
 function Compare({ meal: m }: { meal: Meal }) {
   return <article className={s.compare}>
     <img src={CATEGORY_ARTWORK[m.menuCategory]} alt="" /><Save meal={m} />
-    <div><Status meal={m} personal={false} /><h3>{m.title}</h3></div>
+    <div><Status meal={m} personal={false} /><h2>{m.title}</h2></div>
     <div><small>1인 예상 비용</small><strong>{cost(m)}</strong></div>
     <div><small>시작 시간</small><b><When meal={m} /></b></div>
     <div><small>동네</small><b>{m.area}</b></div>
@@ -82,7 +82,7 @@ function Compare({ meal: m }: { meal: Meal }) {
 
 export function Saved() {
   const { get, change } = useQuery()
-  const { meals, saved } = useReview()
+  const { meals, saved, user } = useReview()
   const sort = get('sort') || 'recent'
   // Look up the current projection so changes to seats and prices are immediately visible.
   const list = saved.flatMap(id => meals.filter(m => m.id === id))
@@ -101,6 +101,6 @@ export function Saved() {
       <section className={s.comparison}>{list.map(m => <Compare key={m.id} meal={m} />)}</section>
       <Go to="/explore" id="more">다른 모임도 찾아보기<ChevronRight /></Go>
     </>}
-    <small>새로고침하거나 계정을 바꾸면 저장한 목록이 사라져요. 참여 상태는 그대로예요.</small>
+    <small>{user ? '새로고침하거나 계정을 바꾸면 저장한 목록이 사라져요. 참여 상태는 그대로예요.' : '로그인해도 저장한 목록은 그대로예요. 새로고침하면 사라져요.'}</small>
   </>
 }

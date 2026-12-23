@@ -40,6 +40,7 @@
 .app main, .app footer, .header > div { width: var(--width); margin-inline: auto }
 .app main { padding-top: var(--space-6); display: grid; gap: var(--gap); grid-template-columns: minmax(0,1fr); outline: none }
 .app main > h1 + p { margin-top: calc(-1 * var(--space-2)) }
+.app main > .row + p { margin-top: calc(-1 * var(--space-3)) }
 .app main > .hero { margin-top: calc(-1 * var(--space-2)) }
 .app footer, .header > div, .row, .section, .line, .caption, .results {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
@@ -48,6 +49,9 @@
 .app footer { color: var(--muted); font-size: .82rem; border-top: var(--line); margin-top: var(--space-6); padding: var(--space-2) 0 }
 .header { position: sticky; top: 0; background: var(--color-bg); border-bottom: var(--line); z-index: 5; padding-top: env(safe-area-inset-top) }
 .header > div { min-height: 58px }
+.app .skip { position: absolute; z-index: 6; top: var(--space-1); left: var(--space-2); padding-inline: var(--space-4); background: var(--color-text); border-radius: var(--radius-control) }
+.app .skip, .app .skip:hover { color: var(--paper) }
+.app .skip:not(:focus) { transform: translateY(-200%) }
 .app .logo { font-size: 1.6rem; font-weight: var(--weight-wordmark); letter-spacing: -.065em; gap: 0 }
 .logo span { color: var(--color-primary) }
 .app .mode { color: var(--muted); font-size: .82rem; max-width: 52%; gap: var(--space-1) }
@@ -86,6 +90,12 @@
   min-width: 0;
   margin: 0;
 }
+/* Result messages stay clear of the account button, the tab bar and the message field. */
+.app + div { top: auto; bottom: calc(var(--bottom-inset) + var(--space-4)) }
+.app[data-chat=true] + div { top: calc(env(safe-area-inset-top) + 82px); bottom: auto }
+.confirm { display: grid; gap: var(--space-3); min-width: 0 }
+.confirm .pair { margin: 0 }
+.restart { display: grid; border-top: var(--line); padding-top: var(--space-3) }
 .panel, .empty { display: flex; flex-direction: column; gap: var(--space-3) }
 .panel > small:only-of-type { text-align: center }
 .empty { align-items: center; padding-block: var(--space-6); text-align: center }
@@ -156,6 +166,7 @@
 .app select.chip { padding-inline: var(--space-2); height: 44px }
 .app .chip[aria-pressed="true"] { background: var(--color-text); color: var(--paper) }
 .app .results :is(button,a) { font-size: .85rem; padding-inline: var(--space-1) }
+.results h2 { font-size: 1.05rem }
 .results .secondary { color: var(--red); min-height: 44px }
 .presets { grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-2) }
 .presets button { border-radius: var(--radius-control); padding-inline: 0 }
@@ -239,7 +250,7 @@
 .compare .save { left: auto; right: 0 }
 .compare > div { padding-block: var(--space-2); font-size: .92rem }
 .compare > div + div { border-top: var(--line) }
-.compare h3 { font-size: 1rem; margin-top: var(--space-2) }
+.compare h2 { font-size: 1rem; margin-top: var(--space-2) }
 .compare small { display: block }
 .compare strong { font-size: 1.13rem; color: var(--red) }
 .compare .secondary { padding-inline: var(--space-1) }
@@ -254,7 +265,7 @@
   .hero .pair { padding: 0 var(--space-2) var(--space-3); font-size: .86rem }
   .app .chip, .app .results :is(button,a) { font-size: .79rem; padding-inline: var(--space-2) }
   .app .results { gap: 2px }
-  .app .results h3 { font-size: .9rem }
+  .app .results h2 { font-size: .9rem }
   .app .results svg { width: 14px }
   .app .cardLink { grid-template-columns: 26% minmax(0,1fr); gap: var(--space-2) }
   .cardCopy h3 { font-size: 1rem }
@@ -270,8 +281,11 @@
   .app .compare .save { left: auto; right: var(--space-1) }
   .app .results .secondary { padding-inline: var(--space-3) }
   .filters { grid-template-columns: repeat(auto-fit,minmax(165px,1fr)) }
-  .comparison { grid-template-columns: repeat(auto-fit,minmax(215px,1fr)) }
-  .compare { max-width: 365px }
+  .comparison { grid-template-columns: repeat(auto-fill,minmax(236px,1fr)); column-gap: var(--space-5) }
+  .compare { padding: 0 var(--space-4) var(--space-4) }
+  .compare > img { width: calc(100% + 2 * var(--space-4)); margin-inline: calc(-1 * var(--space-4)) }
+  .compare > div + div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) }
+  .compare h2 { font-size: 1.12rem }
 }
 @media (min-width: 768px) {
   .app { --gap: var(--space-5) }

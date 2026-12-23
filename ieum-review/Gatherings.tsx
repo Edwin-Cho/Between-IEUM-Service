@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ChevronRight, MapPin, MessageSquareText } from 'lucide-react'
+import { readDraft, saveDraft } from './drafts'
 import { dateInput, type Meal } from './fixtures'
 import { canChat, chat, meetings, seats, useReview } from './review'
 import { useAction, useQuery } from './navigation'
-import { Capacity, Empty, Go, Guest, Status, Summary } from './Shared'
+import { Capacity, Confirm, Empty, Go, Guest, Status, Summary } from './Shared'
 import { Cancel } from './Discover'
 import s from './Review.module.css'
 
@@ -14,21 +15,26 @@ function Manage({ meal: m }: { meal: Meal }) {
   const host = m.hostId === user
   const pending = requests.filter(p => p.meetingId === m.id && p.status === 'PENDING')
   const closed = m.status === 'CLOSED'
-  return <section className={s.panel} data-meeting={m.id}>
+  const decide = (id: string, status: 'CONFIRMED' | 'CANCELLED', done: string) =>
+    run(() => meetings.setParticipantStatus(id, status), done, 'panel-' + m.id)
+  return <section className={s.panel} data-meeting={m.id} id={'panel-' + m.id} tabIndex={-1} aria-label={m.title}>
     <Summary meal={m}><Status meal={m} /></Summary>
     <div className={s.line}><Capacity meal={m} />
       <Go to={'/meetings/' + m.id} id={'detail-' + m.id}>상세 보기<ChevronRight /></Go>
     </div>
     {host && !closed && <>
-      {pending.map(p => <div key={p.id} className={s.note}>
-        <strong>{person(p.userId)?.nickname}님의 참여 신청</strong>
-        <p>{seats(m) ? '승인하면 채팅에 참여할 수 있어요.' : '정원이 가득 찼어요.'}</p>
-        <div className={s.pair}>
-          <button className={s.secondary} onClick={() => run(() => meetings.setParticipantStatus(p.id, 'CANCELLED'))}>거절</button>
-          <button className={s.primary} disabled={!seats(m)}
-            onClick={() => run(() => meetings.setParticipantStatus(p.id, 'CONFIRMED'))}>승인</button>
+      {pending.map(p => {
+        const name = person(p.userId)?.nickname + '님'
+        return <div key={p.id} className={s.note}>
+          <strong>{name}의 참여 신청</strong>
+          <p>{seats(m) ? '승인하면 채팅에 참여할 수 있어요.' : '정원이 가득 찼어요.'}</p>
+          <Confirm label="거절" action="거절 확인" question={name + '의 신청을 거절할까요?'}
+            onConfirm={() => decide(p.id, 'CANCELLED', name + '의 신청을 거절했어요.')}>
+            <button className={s.primary} disabled={!seats(m)}
+              onClick={() => decide(p.id, 'CONFIRMED', name + '의 참여를 승인했어요.')}>승인</button>
+          </Confirm>
         </div>
-      </div>)}
+      })}
       {!pending.length && <p>승인 대기 중인 신청이 없어요.</p>}
       {requests.filter(p => p.meetingId === m.id && (p.denied || p.status === 'CONFIRMED')).map(p =>
         <small key={p.id}>{person(p.userId)?.nickname} · {p.denied ? '신청 거절' : '참여 확정'}</small>)}
@@ -56,7 +62,7 @@ function Week({ date, list }: { date: string; list: Meal[] }) {
     <div className={s.week}>{days.map((d, i) => <div key={i}>
       <small>{'월화수목금토일'[i]}</small>
       <b data-today={i === weekday}>{d.getDate()}</b>
-      {list.some(m => dateInput(new Date(m.meetAt)) === dateInput(d)) && <i aria-label="모임 있음" />}
+      {list.some(m => dateInput(new Date(m.meetAt)) === dateInput(d)) && <i role="img" aria-label="모임 있음" />}
     </div>)}</div>
     <small>{start.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</small>
   </section>
@@ -104,11 +110,22 @@ export function Chat() {
 function Conversation({ meal: m }: { meal: Meal }) {
   const { user, messages, person } = useReview()
   const rows = messages(m.id)
-  const [text, setText] = useState('')
+  const draftKey = 'chat/' + user + '/' + m.id
+  const [text, setText] = useState(() => readDraft<string>(draftKey) ?? '')
   const composing = useRef(false)
   const input = useRef<HTMLInputElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const { run, error } = useAction()
+  function write(value: string) {
+    setText(value)
+    saveDraft(draftKey, value)
+  }
+  // Add the reply to whatever is already typed, within the same limit as the field.
+  function insert(reply: string) {
+    const next = (text.trim() ? text.trimEnd() + ' ' : '') + reply
+    if (next.length <= 500) write(next)
+    input.current?.focus()
+  }
   useLayoutEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [rows.length])
@@ -129,16 +146,16 @@ function Conversation({ meal: m }: { meal: Meal }) {
         if (!text.trim() || composing.current) return
         run(async () => {
           await chat.sendMessage(m.id, user, text)
-          setText('')
+          write('')
           input.current?.focus()
         })
       }}>
         <div className={s.wrap}>{['안녕하세요!', '먼저 도착했어요'].map(reply =>
           <button type="button" className={s.chip} key={reply}
-            onClick={() => { setText(reply); input.current?.focus() }}>{reply}</button>)}</div>
+            onClick={() => insert(reply)}>{reply}</button>)}</div>
         <div className={s.inline}>
           <input value={text} ref={input} maxLength={500} name="message" autoComplete="off" aria-label="메시지 입력" placeholder="메시지 입력"
-            onChange={e => setText(e.target.value)}
+            onChange={e => write(e.target.value)}
             onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }}
             onKeyDown={e => {
               if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229 || composing.current)) e.preventDefault()

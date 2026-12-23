@@ -18,9 +18,9 @@ function Editor({ profile, done }: { profile: Person; done: () => void }) {
         preferredArea: String(fields.get('area')).trim(), preferredCategories: MENU_CATEGORIES.filter(c => fields.getAll('menu').includes(c)),
       })
       done()
-    })
+    }, '프로필을 저장했어요.')
   }}>
-    <label>체험 닉네임<input name="nickname" maxLength={12} required defaultValue={profile.nickname} /></label>
+    <label>체험 닉네임<input name="nickname" autoFocus maxLength={12} required defaultValue={profile.nickname} /></label>
     <label>한 줄 소개<textarea name="bio" maxLength={120} defaultValue={profile.bio} /></label>
     <label>활동 지역<input name="area" maxLength={20} required defaultValue={profile.preferredArea} /></label>
     <fieldset className={s.wrap}><legend>선호 메뉴</legend>{MENU_CATEGORIES.map(c =>
@@ -34,7 +34,7 @@ function Editor({ profile, done }: { profile: Person; done: () => void }) {
 
 export function Profile() {
   const { user, person, meals } = useReview()
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<boolean>()
   const p = person(user)
   const next = meals.filter(m => m.status !== 'CLOSED' && canChat(m)).sort((a, b) => a.meetAt.localeCompare(b.meetAt))[0]
   return <>
@@ -45,7 +45,7 @@ export function Profile() {
           <div className={s.banner}><img src={BRAND_ARTWORK.hero.src} alt="" /></div>
           <div className={s.bio}>
             <b className={s.avatar}>{p.nickname.slice(0, 1)}</b>
-            <div className={s.row}><h2>{p.nickname}</h2><button onClick={() => setEditing(true)}><Pencil />프로필 수정</button></div>
+            <div className={s.row}><h2>{p.nickname}</h2><button autoFocus={editing === false} onClick={() => setEditing(true)}><Pencil />프로필 수정</button></div>
             <p>{p.bio}</p>
             <div className={s.wrap}>{[p.preferredArea, ...p.preferredCategories].map((v, i) => <span key={i}>{v}</span>)}</div>
           </div>

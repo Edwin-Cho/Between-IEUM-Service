@@ -1,10 +1,10 @@
-import { useRef, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Bookmark, Check, ChevronRight, MapPin, X } from 'lucide-react'
 import { BRAND_ARTWORK, CATEGORY_ARTWORK } from '../src/components/ui/artworkSources'
 import { dateInput, day, type Meal } from './fixtures'
-import { bookmark, cost, seats, switchUser, useReview } from './review'
-import { remember } from './navigation'
+import { bookmark, cost, resetDemo, seats, switchUser, useReview } from './review'
+import { recoverFocus, remember } from './navigation'
 import s from './Review.module.css'
 
 export function Go({ to, children, className, id, active, label }: {
@@ -18,27 +18,54 @@ export function Go({ to, children, className, id, active, label }: {
   </Link>
 }
 
+// Ask in place before an action that cannot be undone. Focus starts on the safe choice.
+export function Confirm({ label, question, action, onConfirm, children }: {
+  label: string; question: string; action: string; onConfirm: () => void; children?: ReactNode
+}) {
+  const [open, setOpen] = useState<boolean>()
+  if (open) return <div className={s.confirm}>
+    <p role="alert">{question}</p>
+    <div className={s.pair}>
+      <button type="button" autoFocus className={s.secondary} onClick={() => setOpen(false)}>돌아가기</button>
+      <button type="button" className={s.primary} onClick={onConfirm}>{action}</button>
+    </div>
+  </div>
+  const trigger = <button type="button" autoFocus={open === false} className={s.secondary} onClick={() => setOpen(true)}>{label}</button>
+  return children ? <div className={s.pair}>{trigger}{children}</div> : trigger
+}
+
 export function Identity({ login = false }: { login?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [visit, setVisit] = useState(0)
+  const navigate = useNavigate()
   const { user, profiles, person } = useReview()
+  const name = person(user)?.nickname ?? '손님'
   function choose(id: string) {
     dialog.current?.close()
     switchUser(id)
+    recoverFocus()
+  }
+  function restart() {
+    dialog.current?.close()
+    resetDemo()
+    navigate('/')
   }
   return <>
     <button type="button" className={login ? s.primary : s.mode}
-      aria-label={login ? '체험 로그인' : '체험 계정 전환'} onClick={() => dialog.current?.showModal()}>
-      {login ? '체험 로그인' : <><MapPin />{person(user)?.nickname ?? '손님'} · 체험 모드</>}
+      aria-label={login ? undefined : name + ' · 체험 모드, 계정 전환'} onClick={() => dialog.current?.showModal()}>
+      {login ? '체험 로그인' : <><MapPin />{name} · 체험 모드</>}
     </button>
-    <dialog ref={dialog} className={s.dialog} aria-label="체험 계정 선택">
+    <dialog ref={dialog} className={s.dialog} aria-label="체험 계정 선택" onClose={() => setVisit(visit + 1)}>
       <div className={s.row}><h2>체험 계정 선택</h2>
         <button aria-label="닫기" onClick={() => dialog.current?.close()}><X /></button></div>
-      <p>가상 인물로 참여와 승인을 체험해 보세요. 계정을 바꾸면 저장한 모임이 비워져요.</p>
+      <p>가상 인물로 참여와 승인을 체험해 보세요. {user ? '계정을 바꾸면 저장한 모임이 비워져요.' : '지금 저장한 모임은 로그인해도 그대로예요.'}</p>
       {profiles.map((p, i) => <button className={s.line} key={p.id} onClick={() => choose(p.id)}>
         {p.nickname} · {['참여자', '삼겹살 호스트', '닭갈비 호스트', '보쌈 호스트'][i]}
         {user === p.id ? <Check /> : <ChevronRight />}
       </button>)}
       {user && <button className={s.line} onClick={() => choose('')}>체험 로그아웃<ChevronRight /></button>}
+      <div className={s.restart}><Confirm key={visit} label="체험 처음부터 다시 시작" action="다시 시작" onConfirm={restart}
+        question="만든 모임, 신청, 대화, 작성 중인 글과 저장한 모임이 처음 상태로 돌아가요." /></div>
     </dialog>
   </>
 }
@@ -48,6 +75,16 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
     <img src={BRAND_ARTWORK.empty.src} alt="" width="86" height="86" />
     <h2>{title}</h2>{children}
   </section>
+}
+
+// Sample meals have real dates, so a tab left open for days runs out of them.
+export function Expired() {
+  const { meals } = useReview()
+  if (meals.some(m => m.status !== 'CLOSED')) return null
+  return <Empty title="체험 모임의 날짜가 모두 지났어요">
+    <p>새 날짜로 다시 시작할 수 있어요. 지금까지의 체험 기록은 지워져요.</p>
+    <button className={s.primary} onClick={() => { resetDemo(); recoverFocus() }}>새 날짜로 다시 시작</button>
+  </Empty>
 }
 
 export function Guest() {
@@ -91,7 +128,7 @@ export function Save({ meal, inline = false }: { meal: Meal; inline?: boolean })
   const { saved } = useReview()
   const marked = saved.includes(meal.id)
   return <button className={inline ? s.inlineSave : s.save} aria-pressed={marked}
-    aria-label={meal.title + (marked ? ' 저장 해제' : ' 저장')} onClick={() => bookmark(meal.id)}>
+    aria-label={meal.title + (marked ? ' 저장 해제' : ' 저장')} onClick={() => { bookmark(meal.id); recoverFocus() }}>
     <span><Bookmark fill={marked ? 'currentColor' : 'none'} /></span>{inline && (marked ? '저장됨' : '저장')}
   </button>
 }
