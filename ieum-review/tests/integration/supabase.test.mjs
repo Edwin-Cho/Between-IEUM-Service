@@ -157,6 +157,18 @@ test('the privacy rules also hold through the real API', { skip }, async () => {
   assert.equal((await look({ client: visitor }, id)).confirmed_count, 1)
 })
 
+test('usage events are checked when they come through the real API', { skip }, async () => {
+  const visitor = browser(), session = crypto.randomUUID()
+  const counts = async () => ok(await visitor.rpc('get_analytics_summary')).eventCounts
+  const track = (event_name, properties = {}) => visitor.from('analytics_events').insert({ session_id: session, event_name, properties }).then(ok)
+  const before = await counts()
+  await track('page_view')
+  await track('chat_message_sent', { meetingId: crypto.randomUUID() }) // Visitors cannot send messages.
+  const now = await counts()
+  assert.equal(now.page_view, (before.page_view ?? 0) + 1)
+  assert.equal(now.chat_message_sent ?? 0, before.chat_message_sent ?? 0)
+})
+
 test('this app’s data layer runs on it', { skip }, async () => {
   const [{ createSupabaseRepositories }, { createServerStore }, { createSupabaseExtras }] = await Promise.all(
     ['src/services/supabase/supabaseRepositories.ts', 'ieum-review/server.ts', 'ieum-review/supabase.ts'].map(load))
