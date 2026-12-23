@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChartColumn, ChevronRight, Pencil } from 'lucide-react'
 import { BRAND_ARTWORK } from '../src/components/ui/artworkSources'
 import { MENU_CATEGORIES, type Profile as Person } from '../src/types/domain'
-import { auth, canChat, switchUser, useReview } from './review'
+import { account, auth, canChat, signOut, useReview } from './review'
 import { useAction } from './navigation'
 import { Go, Guest, SavedLink, Status, Summary } from './Shared'
 import s from './Review.module.css'
@@ -20,12 +20,12 @@ function Editor({ profile, done }: { profile: Person; done: () => void }) {
       done()
     }, '프로필을 저장했어요.')
   }}>
-    <label>체험 닉네임<input name="nickname" autoFocus maxLength={12} required defaultValue={profile.nickname} /></label>
+    <label>{account ? '닉네임' : '체험 닉네임'}<input name="nickname" autoFocus maxLength={12} required defaultValue={profile.nickname} /></label>
     <label>한 줄 소개<textarea name="bio" maxLength={120} defaultValue={profile.bio} /></label>
     <label>활동 지역<input name="area" maxLength={20} required defaultValue={profile.preferredArea} /></label>
     <fieldset className={s.wrap}><legend>선호 메뉴</legend>{MENU_CATEGORIES.map(c =>
       <label className={s.check} key={c}><input type="checkbox" name="menu" value={c} defaultChecked={profile.preferredCategories.includes(c)} />{c}</label>)}</fieldset>
-    <small>실제 개인정보 대신 가상의 정보를 사용해 주세요.</small>
+    {!account && <small>실제 개인정보 대신 가상의 정보를 사용해 주세요.</small>}
     {error && <p role="alert">{error}</p>}
     <div className={s.pair}><button type="button" className={s.secondary} onClick={done}>취소</button>
       <button type="submit" className={s.primary}>프로필 저장</button></div>
@@ -35,6 +35,7 @@ function Editor({ profile, done }: { profile: Person; done: () => void }) {
 export function Profile() {
   const { user, person, meals } = useReview()
   const [editing, setEditing] = useState<boolean>()
+  const { run, error } = useAction()
   const p = person(user)
   const next = meals.filter(m => m.status !== 'CLOSED' && canChat(m)).sort((a, b) => a.meetAt.localeCompare(b.meetAt))[0]
   return <>
@@ -59,7 +60,8 @@ export function Profile() {
         <section className={s.panel}>
           <SavedLink />
           <Go className={s.line} id="stats" to="/insights"><span className={s.inline}><ChartColumn />운영 인사이트</span><ChevronRight /></Go>
-          {p && <button className={s.line} onClick={() => switchUser('')}>체험 로그아웃<ChevronRight /></button>}
+          {p && <button className={s.line} onClick={() => run(signOut)}>{account ? '로그아웃' : '체험 로그아웃'}<ChevronRight /></button>}
+          {error && <p role="alert">{error}</p>}
         </section>
       </div>
     </div>

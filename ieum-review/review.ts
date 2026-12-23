@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { useMeetingClock } from '../src/features/discovery/useMeetingClock'
 import type { Meal, Store } from './contracts'
-import { mock } from './mock'
+import { mock, switchUser } from './mock'
 import { current, isActive, memberOf } from './rules'
 
 export { resetDemo, switchUser } from './mock'
@@ -9,11 +9,16 @@ export { seats, type ReviewDraft } from './rules'
 
 // The one place that decides where data comes from. The demo is the default.
 let store = mock
-export let { auth, bookmarks, chat, meetings, notices } = mock
+// `account` and `safety` exist only when the store offers them. The demo has pretend people instead of accounts.
+export let { auth, bookmarks, chat, meetings, notices, account, safety } = mock
+export async function signOut() {
+  if (account) await account.signOut()
+  else switchUser('')
+}
 /** Use another store. Call it before the first screen renders. */
 export function connect(next: Store) {
   store = next
-  ;({ auth, bookmarks, chat, meetings, notices } = next)
+  ;({ auth, bookmarks, chat, meetings, notices, account, safety } = next)
 }
 export const snapshot = () => store.snapshot()
 export const reload = () => store.reload()
