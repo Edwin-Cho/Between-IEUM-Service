@@ -43,6 +43,23 @@ describe('seven reported bugs', { concurrency: 6 }, () => {
     await done(page)
   })
 
+  test('a question in the demo stays with its person, and says that it reaches nobody', async () => {
+    const page = await open()
+    await go(page, '/profile')
+    await page.getByRole('main').getByRole('link', { name: '문의하기' }).click()
+    await page.getByText('운영자에게 전달되지는 않아요').waitFor()
+    await page.locator('select[name=topic]').selectOption('bug')
+    await page.locator('textarea[name=content]').fill('지도가 안 보여요')
+    await button(page, '문의 보내기').click()
+    await page.getByRole('listitem').getByText('지도가 안 보여요').waitFor()
+    await page.reload()
+    await page.getByRole('listitem').getByText('지도가 안 보여요').waitFor()
+    await as(page, '하늘')
+    await page.getByRole('heading', { name: '문의하기' }).waitFor()
+    assert.equal(await page.getByRole('listitem').count(), 0)
+    await done(page)
+  })
+
   test('2. declining asks first, and the diner can apply again', async () => {
     const page = await open(DESKTOP)
     await go(page, '/meetings/pork')

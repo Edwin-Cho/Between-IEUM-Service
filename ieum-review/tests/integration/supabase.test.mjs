@@ -170,6 +170,16 @@ test('the privacy rules also hold through the real API', { skip }, async () => {
   assert.equal((await look({ client: visitor }, id)).confirmed_count, 1)
 })
 
+test('questions through the real API: a visitor needs the number, and nobody reads the table', { skip }, async () => {
+  const visitor = browser(), [me, other] = everyone, code = async query => (await query).error?.code
+  const guest = ok(await visitor.rpc('send_inquiry', { p_topic: 'account', p_content: '코드가 안 와요' }))
+  const mine = ok(await me.client.rpc('send_inquiry', { p_topic: 'other', p_content: '질문이에요' }))
+  const read = async (client, ids = []) => ok(await client.rpc('get_inquiries', { p_ids: ids })).map(q => q.id)
+  assert.deepEqual([await read(visitor), await read(visitor, [guest, mine]), await read(me.client), await read(other.client, [mine])], [[], [guest], [mine], []])
+  for (const client of [visitor, me.client]) assert.equal(await code(client.from('inquiries').select('content')), '42501')
+  assert.deepEqual(ok(await me.client.from('inquiries').select('id').eq('state', 'answered')), [])
+})
+
 test('usage events are checked when they come through the real API', { skip }, async () => {
   const visitor = browser(), session = crypto.randomUUID()
   const counts = async () => ok(await visitor.rpc('get_analytics_summary')).eventCounts

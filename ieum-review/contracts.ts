@@ -42,6 +42,8 @@ export interface Snapshot {
   problem: { text: string; retry?: boolean } | null
   /** The viewer has not agreed to the current terms yet. Never set in the demo. */
   mustAgree?: boolean
+  /** Answers to own questions that were not seen yet */
+  answers?: number
   /** Live connection of each open chat room. Empty when messages need no connection. */
   rooms: Record<string, ChatConnectionStatus>
 }
@@ -82,6 +84,20 @@ export interface Report {
   /** Without a person or message, the report is about the meal and its host. */
   userId?: string
   messageId?: string
+}
+/** A question to the people who run IEUM. The answer appears in the app, never by email. */
+export interface Inquiry {
+  id: string
+  topic: 'account' | 'privacy' | 'appeal' | 'bug' | 'other'
+  content: string
+  createdAt: string
+  answer?: string
+  answeredAt?: string
+}
+export interface HelpRepository {
+  /** Newest first. Visitors see what was sent from this browser. Whoever lists has seen the answers. */
+  list(): Promise<Inquiry[]>
+  send(topic: Inquiry['topic'], content: string): Promise<void>
 }
 export interface SafetyRepository {
   blocked(): Promise<string[]>
@@ -148,6 +164,7 @@ export interface Store {
     /** The person left the reset form. If their code was already accepted, they are signed in with the old password unchanged. */
     leaveReset(): void
   }
+  help: HelpRepository
   /** The list itself is `blocked` in the snapshot. */
   safety?: Omit<SafetyRepository, 'blocked'>
 }

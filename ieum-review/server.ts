@@ -5,7 +5,7 @@ import type { AuthRepository, ChatConnectionStatus, ChatRepository, Repositories
 import type { Meeting, MeetingDraft, Message, Profile } from '../src/types/domain'
 import { device } from './bookmarks'
 import { clearDrafts } from './drafts'
-import type { AccountRepository, BookmarkRepository, HostRepository, NoticeRepository, Request, Meal, SafetyRepository, Snapshot, Store } from './contracts'
+import type { AccountRepository, BookmarkRepository, HelpRepository, HostRepository, NoticeRepository, Request, Meal, SafetyRepository, Snapshot, Store } from './contracts'
 import { checkCancel, checkDecision, checkDraft, checkEdit, checkMessage, current, isActive, type ReviewDraft } from './rules'
 
 type Team = Pick<Repositories, 'auth' | 'meetings' | 'chat'> & Partial<Pick<Repositories, 'analytics'>>
@@ -39,6 +39,10 @@ export interface Extras {
   readChat(meetingId: string, lastMessageId?: string): Promise<void>
   bookmarks: BookmarkRepository
   safety?: SafetyRepository
+  help: HelpRepository & {
+    /** How many answers this person has not seen */
+    news(): Promise<number>
+  }
   account?: AccountRepository
 }
 
@@ -55,6 +59,7 @@ export const basic = (team: Team): Extras => ({
   notices: { async markRead() {} },
   async readChat() {},
   bookmarks: { async set(userId, id, saved) { device.set(userId, id, saved) } },
+  help: { list: async () => [], send: () => Promise.reject(Error('아직 문의를 받을 수 없어요.')), news: async () => 0 },
 })
 
 const empty: Snapshot = { user: '', profiles: [], meals: [], requests: [], messages: [], notices: [], saved: [], blocked: [], unread: {},
@@ -114,7 +119,8 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       }
       const { user } = view
       if (user) await adopt(user)
-      const [all, extra, blocked = [], agreed] = await Promise.all([team.meetings.list(), extras.load(user), user ? extras.safety?.blocked() : undefined,
+      const [all, extra, blocked = [], answers, agreed] = await Promise.all([team.meetings.list(), extras.load(user), user ? extras.safety?.blocked() : undefined,
+        user ? extras.help.news() : 0,
         !user || !extras.account || agreedBy === user || agreeing.then(() => extras.account!.agreed())])
       // One date that no browser can read must not take the whole page down.
       const readable = all.filter(m => !Number.isNaN(Date.parse(m.meetAt)))
@@ -124,7 +130,7 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       if (agreed) agreedBy = user
       loadedAt = Date.now()
       update({ meals: readable.map(m => toMeal({ ...m, confirmedCount: extra.seats?.[m.id] ?? m.confirmedCount }, extra.cancelled[m.id])),
-        requests: extra.requests, notices: extra.notices, blocked, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready', mustAgree: !agreed,
+        requests: extra.requests, notices: extra.notices, blocked, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready', mustAgree: !agreed, answers,
         problem: expired ? { text: '로그아웃됐어요. 계속하려면 다시 로그인해 주세요.' } : null })
     } catch (e) {
       if (own !== turn) return latest
@@ -366,6 +372,14 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
         try { await extras.account!.remove(password) } catch (e) { leaving = false; throw e }
         clearDrafts()
       },
+    },
+    help: {
+      async list() {
+        const rows = await extras.help.list()
+        if (view.answers) update({ answers: 0 })
+        return rows
+      },
+      send: (topic, content) => extras.help.send(topic, content),
     },
     insights: team.analytics,
     safety: extras.safety && {

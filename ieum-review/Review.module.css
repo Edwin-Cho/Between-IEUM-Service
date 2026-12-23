@@ -184,6 +184,12 @@
 .legal .records { list-style: none; padding: 0 }
 .records li { display: grid; gap: var(--space-1); padding-block: var(--space-2); border-top: var(--line) }
 .records span { color: var(--muted); font-size: .9rem }
+.help { display: grid; gap: var(--space-4); width: min(100%, 560px); margin-inline: auto; grid-template-columns: minmax(0,1fr) }
+.help > h1 + p { margin-top: calc(-1 * var(--space-2)) }
+.inquiries { list-style: none; margin: 0; padding: 0 }
+.inquiries li { display: grid; gap: var(--space-2); padding-block: var(--space-3); border-top: var(--line) }
+.app .inquiries :is(p, blockquote) { margin: 0; color: inherit; white-space: pre-line; overflow-wrap: anywhere }
+.inquiries blockquote { padding: var(--space-3); background: var(--sand); border-radius: var(--radius-control) }
 .password { position: relative }
 .leave { display: grid; gap: var(--space-2); justify-items: start }
 .leave form { width: 100% }

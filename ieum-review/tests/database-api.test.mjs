@@ -222,7 +222,33 @@ test('this app: one load is a handful of requests, however many people and meals
   await store.reload()
   // Whether someone agreed is not asked again.
   // The team's list still counts seats itself. That one request disappears with the patch.
-  assert.deepEqual(web.calls.sort(), ['GET blocks', 'GET meeting_participants', 'GET meeting_participants', 'GET meetings', 'GET meetings', 'POST rpc/get_my_activity'])
+  assert.deepEqual(web.calls.sort(), ['GET blocks', 'GET inquiries', 'GET meeting_participants', 'GET meeting_participants', 'GET meetings', 'GET meetings', 'POST rpc/get_my_activity'])
+})
+
+test('this app: a question gets its answer in the app, with and without a login', async () => {
+  localStorage.removeItem('ieum.review.asked.v1')
+  const user = await d.person(), mine = await open(user), guest = await open()
+  const answer = (text, reply) => d.admin('update inquiries set answer = $2 where content = $1', [text, reply])
+  await mine.store.help.send('bug', '지도가 안 보여요')
+  assert.equal(localStorage.getItem('ieum.review.asked.v1'), null, 'an account needs no note on this device')
+  await answer('지도가 안 보여요', '고쳤어요')
+  await mine.store.reload()
+  assert.equal(mine.view().answers, 1)
+  assert.deepEqual((await mine.store.help.list()).map(q => [q.topic, q.content, q.answer]), [['bug', '지도가 안 보여요', '고쳤어요']])
+  assert.equal(mine.view().answers, 0)
+  await mine.store.reload()
+  assert.equal(mine.view().answers, 0)
+
+  await guest.store.help.send('account', '로그인이 안 돼요')
+  assert.deepEqual((await guest.store.help.list()).map(q => [q.content, q.answer]), [['로그인이 안 돼요', undefined]])
+  await answer('로그인이 안 돼요', '비밀번호를 새로 만들어 주세요')
+  assert.equal((await guest.store.help.list())[0].answer, '비밀번호를 새로 만들어 주세요')
+  web.down = true
+  await assert.rejects(guest.store.help.list(), /인터넷 연결/)
+  web.down = false
+  assert.equal(JSON.parse(localStorage.getItem('ieum.review.asked.v1')).length, 1, 'a failure forgets nothing')
+  await d.admin('delete from inquiries')
+  assert.deepEqual([await guest.store.help.list(), localStorage.getItem('ieum.review.asked.v1')], [[], '[]'])
 })
 
 test('this app: the agreement belongs to the address that ticked the boxes, and to nobody else', async () => {

@@ -10,7 +10,7 @@ export { seats, type ReviewDraft } from './rules'
 // The one place that decides where data comes from. The demo is the default.
 let store = mock
 // `account` and `safety` exist only when the store offers them. The demo has pretend people instead of accounts.
-export let { auth, bookmarks, chat, meetings, notices, account, safety, insights } = mock
+export let { auth, bookmarks, chat, help, meetings, notices, account, safety, insights } = mock
 /** Exists only in a build with a map key. The demo draws its own map of invented restaurants. */
 export let maps: MapProvider | undefined
 export async function signOut() {
@@ -21,7 +21,7 @@ export async function signOut() {
 export function connect(next: Store, map?: MapProvider) {
   store = next
   maps = map
-  ;({ auth, bookmarks, chat, meetings, notices, account, safety, insights } = next)
+  ;({ auth, bookmarks, chat, help, meetings, notices, account, safety, insights } = next)
 }
 /** Counts a visit for the insights. Never fails and never holds anything up. Does nothing in the demo. */
 export function track(...[name, properties]: Parameters<NonNullable<typeof insights>['track']>) {

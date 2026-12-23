@@ -79,6 +79,7 @@ for (const [open, order, back] of [[true, names, [...names].reverse()], [false, 
   await d.as(user, `select report_problem($1, 'unsafe')`, [id])
   await d.as(host, 'select cancel_meeting($1, $2)', [id, '취소해요'])
   await d.as(host, "select agree_to_terms('2026-12-23')")
+  for (const who of [host, null]) await d.as(who, "select send_inquiry('other', '질문이에요')")
   const kept = [await rows(d, people), await rows(d, meals), await rows(d, 'select * from messages')]
 
   // Out of order it refuses as a whole.

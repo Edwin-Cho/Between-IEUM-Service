@@ -159,6 +159,20 @@ test('two people, two browsers: from sign-up to a cancelled meal', { timeout: 60
   await done(host); await done(guest)
 })
 
+test('a visitor asks a question and finds the answer in the same browser only', async () => {
+  const page = await visit('/help'), other = await visit('/help')
+  await page.locator('main [name=topic]').selectOption('account')
+  await fill(page, { content: '로그인 코드가 안 와요' })
+  await submit(page)
+  await page.getByText('답변 기다리는 중').waitFor()
+  await d.admin("update inquiries set answer = '스팸함을 확인해 주세요' where content = '로그인 코드가 안 와요'")
+  await refresh(page)
+  await page.getByText('스팸함을 확인해 주세요').waitFor()
+  await refresh(other)
+  assert.equal(await other.getByText('로그인 코드가 안 와요').count(), 0)
+  await done(page); await done(other)
+})
+
 test('blocking holds in the database, and the other person is not told', { timeout: 30_000 }, async () => {
   const [host, guest] = await d.admin(`select id from auth.users where email in ('person3@ieum-test.invalid', 'person4@ieum-test.invalid') order by email`).then(rows => rows.map(r => r.id))
   const id = await d.meeting(host, { title: '저녁 전골' })

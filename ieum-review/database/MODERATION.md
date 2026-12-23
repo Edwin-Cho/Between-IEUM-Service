@@ -1,3 +1,19 @@
+# Reports and questions
+
+## Answering questions
+
+People write under 문의하기, with or without a login. IEUM has no public email address, so this is the only way to reach you. Look once every working day:
+
+1. Supabase dashboard → Table Editor → `inquiries`, filter `state` = `open`.
+2. Write the reply into `answer` and save. Nothing else needs to be filled in.
+3. The person sees it on the same page. Someone with an account also sees "새 답변" in their profile. A correction counts as new.
+
+- Nobody is told by email that a question arrived or was answered.
+- `privacy` questions have a legal limit of ten days. `appeal` questions go to the person who did **not** decide about the report.
+- Never ask for a password. A visitor cannot prove who they are, so change nothing about an account because a visitor asks for it.
+- One person can send five questions a day, all visitors together thirty an hour. Someone could use up the visitors' limit on purpose. People with a login can still write then.
+- Questions are deleted 90 days after the answer. An open one stays, so answer every one.
+
 # Before reporting is offered to real people
 
 `05_safety.sql` stores reports. It does not handle them. Offering a report button that nobody reads is worse than none, so these come first.

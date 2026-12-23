@@ -3,7 +3,7 @@
 // Later: connect(createServerStore(team, createSupabaseExtras(client)))
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { placeOf } from '../src/features/discovery/format'
-import type { Notice, Request } from './contracts'
+import type { Inquiry, Notice, Request } from './contracts'
 import { TERMS } from './terms'
 import type { Extras } from './server'
 
@@ -13,6 +13,7 @@ interface RequestRow { id: string; meeting_id: string; user_id: string; status: 
 interface NoticeRow { id: string; user_id: string; meeting_id: string; kind: Notice['kind']; actor_id: string | null
   before: Notice['before'] | null; created_at: string; read_at: string | null }
 interface MessageRow { id: string; meeting_id: string; sender_id: string; content: string; created_at: string }
+interface InquiryRow { id: string; topic: Inquiry['topic']; content: string; answer: string | null; created_at: string; answered_at: string | null }
 interface Activity { notices: NoticeRow[]; reasons: Record<string, string>; saved: string[]; unread: Record<string, number> }
 
 const nothing: Activity = { notices: [], reasons: {}, saved: [], unread: {} }
@@ -23,6 +24,17 @@ function explain(e: Failure, text: string) {
   if (e.code === '42501') return '이 작업을 할 권한이 없어요.'
   if (e.code?.startsWith('PGRST30')) return '로그인이 만료됐어요. 다시 로그인해 주세요.'
   return offline(e) ? '인터넷 연결을 확인하고 다시 시도해 주세요.' : text
+}
+/** Numbers of the questions sent from this browser without a login. Whoever knows such a number can read the answer. */
+const visitor = {
+  key: 'ieum.review.asked.v1',
+  read(): string[] {
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem(visitor.key) ?? '[]')
+      return Array.isArray(ids) ? ids.filter(id => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)) : []
+    } catch { return [] }
+  },
+  save(ids: string[]) { try { localStorage.setItem(visitor.key, JSON.stringify(ids.slice(0, 20))) } catch { /* The question was sent anyway. */ } },
 }
 async function ask<T>(query: PromiseLike<{ data: unknown; error: Failure | null }>, text = later) {
   const { data, error } = await query
@@ -133,6 +145,21 @@ export function createSupabaseExtras(client: SupabaseClient): Extras {
       unblock: id => ask(client.from('blocks').delete().eq('blocked_id', id), '차단을 풀지 못했어요.'),
       report: r => ask(client.rpc('report_problem', { p_meeting_id: r.meetingId, p_reason: r.reason, p_details: r.details ?? '',
         p_user: r.userId ?? null, p_message_id: r.messageId ?? null }), '신고를 보내지 못했어요.'),
+    },
+
+    help: {
+      news: async () => (await ask<unknown[]>(client.from('inquiries').select('id').eq('state', 'answered'))).length,
+      async list() {
+        const ids = visitor.read()
+        const rows = await ask<InquiryRow[]>(client.rpc('get_inquiries', { p_ids: ids }), '보낸 문의를 불러오지 못했어요.')
+        if (ids.length) visitor.save(ids.filter(id => rows.some(row => row.id === id))) // The others are past their period.
+        return rows.map(r => ({ id: r.id, topic: r.topic, content: r.content, createdAt: r.created_at, answer: r.answer ?? undefined, answeredAt: r.answered_at ?? undefined }))
+      },
+      async send(topic, content) {
+        const { data } = await client.auth.getSession()
+        const id = await ask<string>(client.rpc('send_inquiry', { p_topic: topic, p_content: content }), '문의를 보내지 못했어요. ' + later)
+        if (!data.session) visitor.save([id, ...visitor.read()])
+      },
     },
 
     account: {

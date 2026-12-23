@@ -13,7 +13,7 @@ function start(): Sample {
     const source = sessionStorage.getItem(storeKey)
     if (source) {
       const state: Sample = JSON.parse(source)
-      if ([state.meals, state.profiles, state.requests, state.messages, state.notices].every(Array.isArray) && state.reads) return { ...state, blocks: state.blocks ?? [] }
+      if ([state.meals, state.profiles, state.requests, state.messages, state.notices].every(Array.isArray) && state.reads) return { ...state, blocks: state.blocks ?? [], asked: state.asked ?? {} }
     }
   } catch { /* Storage may be unavailable in a private tab. */ }
   return fixtures()
@@ -233,6 +233,13 @@ const safety: Store['safety'] = {
   },
 }
 
+const help: Store['help'] = {
+  async list() { return data.asked[data.user] ?? [] },
+  async send(topic, content) {
+    commit({ asked: { ...data.asked, [data.user]: [{ id: newId(), topic, content, createdAt: new Date().toISOString() }, ...data.asked[data.user] ?? []] } })
+  },
+}
+
 export const mock: Store = {
   snapshot: () => view,
   subscribe(listener) {
@@ -243,6 +250,7 @@ export const mock: Store = {
   openRoom: () => () => {},
   meetings,
   chat,
+  help,
   safety,
   notices: {
     async markRead(userId, ids) {

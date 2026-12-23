@@ -1,5 +1,5 @@
 import type { MenuCategory, Profile } from '../src/types/domain'
-import type { Meal, Request, Snapshot } from './contracts'
+import type { Inquiry, Meal, Request, Snapshot } from './contracts'
 
 /** Everything the demo stores in one tab, for all four sample people. */
 export type Sample = Pick<Snapshot, 'user' | 'profiles' | 'meals' | 'requests' | 'messages' | 'notices'> & {
@@ -7,6 +7,8 @@ export type Sample = Pick<Snapshot, 'user' | 'profiles' | 'meals' | 'requests' |
   reads: Record<string, string>
   /** Who blocked whom, as `blocker/blocked` */
   blocks: string[]
+  /** Questions by person. Nobody answers them in the demo. */
+  asked: Record<string, Inquiry[]>
 }
 
 export interface Venue {
@@ -78,5 +80,5 @@ export function fixtures(): Sample {
     .map((content, i) => ({ id: String(i), meetingId: 'chicken', senderId: i === 1 ? 'min' : 'sky',
       content, createdAt: new Date(Date.now() - (3 - i) * 60000).toISOString() }))
   const reads = Object.fromEntries(['sky', 'min', 'da'].map(id => [id + '/chicken', createdAt]))
-  return { user: 'min', profiles, meals, requests, messages, notices: [], reads, blocks: [] }
+  return { user: 'min', profiles, meals, requests, messages, notices: [], reads, blocks: [], asked: {} }
 }

@@ -10,7 +10,7 @@ import { basic, createServerStore } from '../server'
 const query = new URLSearchParams(location.search)
 const team = createMockRepositories()
 /** `fail` makes the next account call fail with that text. `calls` lists what the screens asked for, `wait` holds the answers back. */
-const control = window.control = { team, down: query.has('down'), link: null, fail: '', calls: [], wait: null, agreed: !query.has('unagreed') }
+const control = window.control = { team, down: query.has('down'), link: null, fail: '', calls: [], wait: null, agreed: !query.has('unagreed'), asked: [], news: 0 }
 const list = () => control.down ? Promise.reject(Error('모임 목록을 불러오지 못했어요.')) : team.meetings.list()
 const subscribe = (id, onMessage, onStatus) => {
   control.link = onStatus
@@ -61,6 +61,14 @@ const account = {
     await team.auth.signOut()
   },
 }
+const help = {
+  async list() { await call('list'); return [...control.asked] },
+  async send(topic, content) {
+    await call('send', topic, content)
+    control.asked.unshift({ id: String(control.asked.length), topic, content, createdAt: new Date().toISOString() })
+  },
+  news: async () => control.news,
+}
 const auth = {
   ...team.auth,
   async signIn(email, password) {
@@ -76,7 +84,7 @@ const auth = {
   },
 }
 
-if (query.has('accounts')) connect(createServerStore({ ...parts, auth }, { ...basic(team), account }), query.has('maps') ? createKakaoMaps('0'.repeat(32)) : undefined)
+if (query.has('accounts')) connect(createServerStore({ ...parts, auth }, { ...basic(team), account, help }), query.has('maps') ? createKakaoMaps('0'.repeat(32)) : undefined)
 else {
   await team.auth.signInDemo()
   connect(createServerStore(parts))

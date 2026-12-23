@@ -10,7 +10,7 @@ SQL for the 12 findings of the Supabase audit. **Nothing here is applied automat
 | `04_analytics` | 10 | Checks, trims and limits usage events | Search places and referrers are no longer stored |
 | `05_safety` | none (new features) | Block, report, and limits against flooding. Needs 02 | None |
 | `06_leaving` | none (new feature) | Deleting an account: guests of coming meals are told, past meals stay for the others without the person. Needs all others | None. Meant to apply as well when an account is deleted in the Supabase dashboard, which nobody has tried yet |
-| `07_terms` | none (new feature) | Remembers who confirmed the minimum age and agreed to which version of the terms. Every night it deletes closed reports after 90 days, and request history and usage events after 180 days. Needs all others | None. Visits on Insights older than 180 days are no longer counted |
+| `07_terms` | none (new feature) | Remembers who confirmed the minimum age and agreed to which version of the terms. Takes questions to the people who run IEUM and shows their answers in the app. Every night it deletes closed reports and answered questions after 90 days, and request history and usage events after 180 days. Needs all others | None. Visits on Insights older than 180 days are no longer counted |
 
 Finding 1 is `team/1-previews.patch`: pull request previews always use sample data. Both patches fit all current branches: `git apply --ignore-whitespace ieum-review/database/team/1-previews.patch`. Findings 11 and 12 are in `../supabase.ts`, `../server.ts` and `team/2-adapter.patch`.
 
@@ -64,7 +64,7 @@ Run the file with the same name in `rollback/`, newest first: `07`, `06`, `05`, 
 
 | Undoing | Loses | Stays changed |
 |---|---|---|
-| `07` | Who agreed to which terms. Old records are no longer deleted | `pg_cron` stays installed |
+| `07` | Who agreed to which terms, and all questions with their answers. Old records are no longer deleted | `pg_cron` stays installed |
 | `06` | What people who left still shared: past meals they hosted, their seats in past meals | |
 | `05` | Blocks and reports | |
 | `04` | | |

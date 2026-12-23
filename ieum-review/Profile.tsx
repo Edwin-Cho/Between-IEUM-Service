@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChartColumn, ChevronRight, Pencil } from 'lucide-react'
+import { ChartColumn, ChevronRight, MessageCircleQuestion, Pencil } from 'lucide-react'
 import { BRAND_ARTWORK } from '../src/components/ui/artworkSources'
 import { MENU_CATEGORIES, type AnalyticsSummary, type Profile as Person } from '../src/types/domain'
 import { account, auth, canChat, insights, signOut, useReview } from './review'
@@ -59,7 +59,7 @@ function Leave() {
 }
 
 export function Profile() {
-  const { user, person, meals } = useReview()
+  const { user, person, meals, answers } = useReview()
   const [editing, setEditing] = useState<boolean>()
   const { run, error } = useAction()
   const p = person(user)
@@ -86,6 +86,7 @@ export function Profile() {
         <section className={s.panel}>
           <SavedLink />
           <Go className={s.line} id="stats" to="/insights"><span className={s.inline}><ChartColumn />운영 인사이트</span><ChevronRight /></Go>
+          <Go className={s.line} id="ask" to="/help"><span className={s.inline}><MessageCircleQuestion />문의하기{!!answers && <b className={s.counter}>새 답변 {answers}</b>}</span><ChevronRight /></Go>
           {p && <button className={s.line} onClick={() => run(signOut)}>{account ? '로그아웃' : '체험 로그아웃'}<ChevronRight /></button>}
           {error && <p role="alert">{error}</p>}
         </section>

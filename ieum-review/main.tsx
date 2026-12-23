@@ -14,6 +14,7 @@ import { Detail, Explore, Home } from './Discover'
 import { Nearby, Saved } from './Places'
 import { Create } from './Create'
 import { Chat, Matches } from './Gatherings'
+import { Help } from './Help'
 import { Insights, Profile } from './Profile'
 import s from './Review.module.css'
 
@@ -24,13 +25,13 @@ const tabs = [
 const titles: Record<string, string> = {
   ...Object.fromEntries(tabs.map(([path, label]) => [path, label])),
   '/saved': '저장한 모임', '/nearby': '주변 식당', '/insights': '인사이트', '/login': '로그인',
-  '/terms': '이용약관', '/privacy': '개인정보 처리방침',
+  '/help': '문의하기', '/terms': '이용약관', '/privacy': '개인정보 처리방침',
 }
 // Page names that differ from the shorter menu and Back labels.
 const pages: Record<string, string> = { '/create': '모임 만들기', '/nearby': '주변 식당 지도', '/insights': '운영 인사이트' }
 
-/** Open without an agreement: the texts themselves, and the profile, where an account can be deleted. */
-const open = ['/terms', '/privacy', '/profile']
+/** Open without an agreement: the texts themselves, questions, and the profile, where an account can be deleted. */
+const open = ['/terms', '/privacy', '/help', '/profile']
 
 export function Review() {
   const { pathname, state, search } = useLocation()
@@ -41,7 +42,7 @@ export function Review() {
   const meal = chat && meals.find(m => m.id === pathname.split('/')[2] && canChat(m))
   const editing = pathname === '/create' && new URLSearchParams(search).has('edit')
   const parent: string = state?.parent || ''
-  const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : ['/login', '/terms', '/privacy'].includes(pathname) ? '/' : '/explore'
+  const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : ['/login', '/help', '/terms', '/privacy'].includes(pathname) ? '/' : '/explore'
   const child = !tabs.some(([path]) => path === pathname) || (pathname === '/create' && !!search)
   const active = !child ? pathname : parent === '/' ? '/' : parent === '/matches' ? '/matches' : fallback
   const name = phase !== 'ready' && !chat ? '이음' : chat ? (meal ? meal.title + ' 채팅' : '모임 채팅')
@@ -83,6 +84,7 @@ export function Review() {
         <Route path="/insights" element={<Insights />} />
         <Route path="/nearby" element={<Nearby />} />
         <Route path="/saved" element={<Saved />} />
+        <Route path="/help" element={<Help />} />
         {account && <><Route path="/login" element={<Account />} />
           <Route path="/terms" element={<Legal about="terms" />} />
           <Route path="/privacy" element={<Legal about="privacy" />} /></>}
@@ -91,6 +93,7 @@ export function Review() {
     </main>
     {!chat && <footer><span>IEUM.{!account && ' · 체험 모드'}</span><div>
       {account && <><Go to="/terms">이용약관</Go><Go to="/privacy"><b>개인정보 처리방침</b></Go></>}
+      <Go to="/help">문의하기</Go>
       <Go id="footer-insights" to="/insights">운영 인사이트<ChevronRight /></Go></div></footer>}
   </div>
 }

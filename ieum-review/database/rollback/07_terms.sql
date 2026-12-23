@@ -1,4 +1,4 @@
--- Undo proposal 07. Deletes the record of who agreed to which terms. Export it first. Old records are kept from now on.
+-- Undo proposal 07. Deletes the record of who agreed to which terms, and all questions with their answers. Export both first. Old records are kept from now on.
 begin;
 
 do $$
@@ -11,6 +11,10 @@ $$;
 drop function private.purge_old_records();
 drop trigger close_report on public.reports;
 drop function private.close_report();
+drop function public.get_inquiries(uuid[]);
+drop function public.send_inquiry(text, text);
+drop table public.inquiries;
+drop function private.answer_inquiry();
 drop function public.agree_to_terms(date);
 drop table public.agreements;
 
