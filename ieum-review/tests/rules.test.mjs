@@ -80,7 +80,7 @@ test('only the host and confirmed diners can read or write chat', async () => {
 })
 
 test('bookmarks belong to one account, and guest bookmarks join it at login', async () => {
-  const saved = user => review.snapshot().bookmarks[user] ?? []
+  const saved = user => JSON.parse(localStorage.getItem('ieum.review.bookmarks.v1'))[user] ?? []
   await review.bookmarks.set('min', 'bossam', true)
   review.switchUser('')
   await review.bookmarks.set('', 'pork', true)
@@ -101,7 +101,8 @@ test('restarting restores the samples, keeps the account and clears drafts', asy
   review.resetDemo()
   assert.equal(review.snapshot().user, 'min')
   assert.equal(requestOf('pork', 'min'), undefined)
-  assert.deepEqual(review.snapshot().bookmarks, {})
+  assert.deepEqual(review.snapshot().saved, [])
+  assert.equal(localStorage.getItem('ieum.review.bookmarks.v1'), '{}')
   assert.equal(drafts.readDraft('chat/min/pork'), undefined)
   assert.ok(review.snapshot().meals.every(m => Date.parse(m.meetAt) > Date.now()))
 })

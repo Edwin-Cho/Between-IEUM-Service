@@ -12,7 +12,7 @@ let browser
 before(async () => { browser = await chromium.launch() })
 after(() => browser?.close())
 
-export async function open(viewport = PHONE, clock) {
+export async function open(viewport = PHONE, clock = false, address = url, ready = 'h1') {
   const context = await browser.newContext({ viewport, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })
   context.setDefaultTimeout(4000)
   const page = await context.newPage()
@@ -20,8 +20,8 @@ export async function open(viewport = PHONE, clock) {
   page.problems = []
   page.on('pageerror', e => page.problems.push(e.message))
   page.on('console', m => { if (m.type() === 'error') page.problems.push(m.text()) })
-  await page.goto(url)
-  await page.locator('h1').first().waitFor()
+  await page.goto(address)
+  await page.locator(ready).first().waitFor()
   return page
 }
 export const go = (page, hash) => page.evaluate(h => { location.hash = h }, hash)
