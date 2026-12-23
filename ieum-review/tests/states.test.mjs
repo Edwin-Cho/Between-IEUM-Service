@@ -43,6 +43,7 @@ describe('server states', { concurrency: 4 }, () => {
   test('a later failure keeps the page and offers a retry', async () => {
     const page = await open(undefined, false, page0, screen)
     await go(page, '/explore')
+    await page.getByRole('heading', { name: '모임 찾기', level: 1 }).waitFor()
     const cards = page.locator('article')
     await cards.first().waitFor()
     const count = await cards.count()
