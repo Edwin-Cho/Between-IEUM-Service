@@ -351,3 +351,6 @@
   .room { grid-template-rows: minmax(110px,1fr) auto }
   .header > div { min-height: 50px }
 }
+
+.problem { align-items: center; background: var(--sand); border-radius: var(--radius-card); display: flex; font-size: .86rem; gap: var(--space-3); justify-content: space-between; padding: var(--space-2) var(--space-4) }
+.loading { padding-block: var(--space-12); text-align: center }

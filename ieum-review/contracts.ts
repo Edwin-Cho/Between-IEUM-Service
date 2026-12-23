@@ -1,6 +1,6 @@
 // What this app needs beyond the team's contract in src/services/types.ts.
-// Screens read one Snapshot through useReview() and write through these async methods and the team's own.
-// A server version replaces review.ts behind the same shapes. Screens and components stay as they are.
+// Screens read one Snapshot through useReview() and write through a Store. mock.ts and server.ts both provide one.
+import type { AuthRepository, ChatConnectionStatus, ChatRepository, MeetingRepository } from '../src/services/types'
 import type { Meeting, MeetingParticipant, Message, Profile } from '../src/types/domain'
 
 /** A cancelled meal stays CLOSED, which the team's code and database already treat as final. */
@@ -23,6 +23,7 @@ export interface Notice {
   readAt: string | null
 }
 
+/** What the screens show. A store replaces the whole object on every change. */
 export interface Snapshot {
   user: string
   profiles: Profile[]
@@ -30,8 +31,15 @@ export interface Snapshot {
   requests: Request[]
   messages: Message[]
   notices: Notice[]
-  /** Last read message time by `user/meeting` */
-  reads: Record<string, string>
+  /** Bookmarked meals of this viewer, newest first */
+  saved: string[]
+  /** Unread messages of this viewer, by meeting */
+  unread: Record<string, number>
+  /** 'failed' means there is nothing to show yet. A later failure keeps the old content and sets `problem`. */
+  phase: 'loading' | 'ready' | 'failed'
+  problem: { text: string; retry?: boolean } | null
+  /** Live connection of each open chat room. Empty when messages need no connection. */
+  rooms: Record<string, ChatConnectionStatus>
 }
 
 export interface HostRepository {
@@ -47,4 +55,18 @@ export interface ChatReadRepository {
 export interface BookmarkRepository {
   /** An empty userId is a guest on this device. Logging in moves guest bookmarks into the account. */
   set(userId: string, meetingId: string, saved: boolean): Promise<void>
+}
+
+export interface Store {
+  snapshot(): Snapshot
+  subscribe(listener: () => void): () => void
+  /** Never rejects. A failure is reported in the snapshot. */
+  reload(): Promise<void>
+  /** Keeps one chat room up to date until the returned function is called. */
+  openRoom(meetingId: string): () => void
+  auth: Pick<AuthRepository, 'updateProfile'>
+  meetings: HostRepository & Pick<MeetingRepository, 'create' | 'getById' | 'update' | 'requestJoin' | 'cancelJoin' | 'setParticipantStatus'>
+  chat: ChatReadRepository & Pick<ChatRepository, 'listMessages' | 'sendMessage'>
+  notices: NoticeRepository
+  bookmarks: BookmarkRepository
 }

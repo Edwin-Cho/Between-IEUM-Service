@@ -4,8 +4,8 @@ import { HashRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { CalendarCheck, CirclePlus, ChevronLeft, ChevronRight, House, Search, UserRound } from 'lucide-react'
 import '../src/styles/global.css'
 import { ToastProvider } from '../src/components/ui/Toast'
-import { canChat, useReview } from './review'
-import { useReturn } from './navigation'
+import { canChat, reload, useReview } from './review'
+import { recoverFocus, useReturn } from './navigation'
 import { useNews } from './news'
 import { Empty, Go, Identity, When } from './Shared'
 import { Detail, Explore, Home } from './Discover'
@@ -29,7 +29,7 @@ const pages: Record<string, string> = { '/create': '모임 만들기', '/nearby'
 export function Review() {
   const { pathname, state, search } = useLocation()
   const back = useReturn()
-  const { user, meals, memoryOnly } = useReview()
+  const { user, meals, phase, problem } = useReview()
   const news = useNews().length
   const chat = pathname.startsWith('/chat/')
   const meal = chat && meals.find(m => m.id === pathname.split('/')[2] && canChat(m))
@@ -38,10 +38,11 @@ export function Review() {
   const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : '/explore'
   const child = !tabs.some(([path]) => path === pathname) || (pathname === '/create' && !!search)
   const active = !child ? pathname : parent === '/' ? '/' : parent === '/matches' ? '/matches' : fallback
-  const name = chat ? (meal ? meal.title + ' 채팅' : '모임 채팅')
+  const name = phase !== 'ready' && !chat ? '이음' : chat ? (meal ? meal.title + ' 채팅' : '모임 채팅')
     : pathname.startsWith('/meetings/') ? meals.find(m => m.id === pathname.split('/')[2])?.title ?? '모임을 찾을 수 없어요'
       : editing ? '모임 수정' : pages[pathname] ?? titles[pathname] ?? '페이지를 찾을 수 없어요'
-  useEffect(() => { document.title = name + ' · IEUM.' }, [name])
+  useEffect(() => { document.title = (phase === 'ready' ? name + ' · ' : '') + 'IEUM.' }, [name, phase])
+  const again = <button className={phase === 'failed' ? s.primary : s.small} onClick={() => reload().then(() => recoverFocus())}>다시 시도</button>
   return <div className={s.app} data-chat={chat}>
     <header className={s.header}>
       <button className={s.skip} onClick={() => document.querySelector('main')?.focus()}>본문으로 건너뛰기</button>
@@ -60,8 +61,11 @@ export function Review() {
       </div>
     </header>
     <main key={user || 'guest'} tabIndex={-1}>
-      {memoryOnly && <p role="alert">저장 공간을 사용할 수 없어 새로고침하면 체험 내용이 사라져요.</p>}
-      <Routes>
+      {problem && phase === 'ready' && <div className={s.problem} role="alert">{problem.text}{problem.retry && again}</div>}
+      {phase !== 'ready' && !chat && <h1 className="visually-hidden">{name}</h1>}
+      {phase === 'loading' && <p className={s.loading} role="status">불러오는 중이에요.</p>}
+      {phase === 'failed' && <Empty title="내용을 불러오지 못했어요"><p role="alert">{problem?.text}</p>{again}</Empty>}
+      {phase === 'ready' && <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/meetings/:id" element={<Detail />} />
@@ -73,7 +77,7 @@ export function Review() {
         <Route path="/nearby" element={<Nearby />} />
         <Route path="/saved" element={<Saved />} />
         <Route path="*" element={<Empty title="페이지를 찾을 수 없어요"><Go to="/">홈으로</Go></Empty>} />
-      </Routes>
+      </Routes>}
     </main>
     {!chat && <footer><span>IEUM. · 체험 모드</span><Go id="footer-insights" to="/insights">운영 인사이트<ChevronRight /></Go></footer>}
   </div>

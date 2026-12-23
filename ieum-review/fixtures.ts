@@ -1,6 +1,12 @@
 import type { MenuCategory, Profile } from '../src/types/domain'
 import type { Meal, Request, Snapshot } from './contracts'
 
+/** Everything the demo stores in one tab, for all four sample people. */
+export type Sample = Pick<Snapshot, 'user' | 'profiles' | 'meals' | 'requests' | 'messages' | 'notices'> & {
+  /** Last read message time by `user/meeting` */
+  reads: Record<string, string>
+}
+
 export interface Venue {
   id: string
   name: string
@@ -32,7 +38,7 @@ export function day(offset: number) {
   return dateInput(date)
 }
 
-export function fixtures(): Snapshot {
+export function fixtures(): Sample {
   const createdAt = new Date().toISOString()
   const profiles = ['민지', '지우', '하늘', '다온'].map((nickname, i): Profile => ({
     id: ['min', 'ji', 'sky', 'da'][i], nickname, bio: ['맛있는 저녁과 가벼운 대화를 좋아해요.', '퇴근 후 맛집을 찾아다녀요.',

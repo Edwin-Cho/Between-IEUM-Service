@@ -3,8 +3,8 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronRight, MapPin, MessageSquareText } from 'lucide-react'
 import type { Meal } from './contracts'
 import { readDraft, saveDraft } from './drafts'
-import { canChat, chat, meetings, seats, useReview } from './review'
-import { remember, useAction, useQuery } from './navigation'
+import { canChat, chat, meetings, openRoom, seats, useReview } from './review'
+import { recoverFocus, remember, useAction, useQuery } from './navigation'
 import { Changes, Clash, NewsList, Week } from './Agenda'
 import { Capacity, Confirm, Empty, Go, Guest, Status, Summary } from './Shared'
 import { Cancel } from './Discover'
@@ -147,7 +147,8 @@ export function Chat() {
 }
 
 function Conversation({ meal: m }: { meal: Meal }) {
-  const { user, messages, person } = useReview()
+  const { user, messages, person, rooms } = useReview()
+  const [attempt, setAttempt] = useState(0)
   const rows = messages(m.id)
   const draftKey = 'chat/' + user + '/' + m.id
   const [text, setText] = useState(() => readDraft<string>(draftKey) ?? '')
@@ -168,6 +169,7 @@ function Conversation({ meal: m }: { meal: Meal }) {
   useLayoutEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [rows.length])
+  useEffect(() => openRoom(m.id), [m.id, attempt])
   useEffect(() => { chat.markRead(m.id, user).catch(() => { /* The badge stays until the next visit. */ }) }, [m.id, user, rows.length])
   return <div className={s.room}>
     <div className={s.note}><MapPin />{m.location} · {m.confirmedCount + 1}명 확정</div>
@@ -180,6 +182,8 @@ function Conversation({ meal: m }: { meal: Meal }) {
         </time></div>
       </div>)}
     </div>
+    {rooms[m.id] === 'closed' && <div className={s.problem} role="alert">대화 연결이 끊겼어요.
+      <button type="button" className={s.small} onClick={() => { setAttempt(attempt + 1); recoverFocus() }}>다시 연결</button></div>}
     {m.status === 'CLOSED' ? <p>{m.cancelReason != null ? '취소된 모임이라' : '모임이 종료되어'} 대화만 볼 수 있어요.</p> :
       <form className={s.composer} onSubmit={e => {
         e.preventDefault()
