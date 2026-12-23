@@ -403,3 +403,7 @@
 
 .problem { align-items: center; background: var(--sand); border-radius: var(--radius-card); display: flex; font-size: .86rem; gap: var(--space-3); justify-content: space-between; padding: var(--space-2) var(--space-4) }
 .loading { padding-block: var(--space-12); text-align: center }
+/* iPhones zoom the whole page into a field with smaller text. Only they know this property. */
+@supports (-webkit-touch-callout: none) {
+  .app.app :is(input, select, textarea) { font-size: 16px }
+}

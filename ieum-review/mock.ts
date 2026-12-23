@@ -19,6 +19,9 @@ function start(): Sample {
   return fixtures()
 }
 
+/** crypto.randomUUID is missing on a plain http address, such as this computer seen from a phone on the same Wi-Fi. */
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+
 let data = start()
 let memoryOnly = false
 let view = show()
@@ -94,7 +97,7 @@ function tell(people: string[], meetingId: string, kind: Notice['kind'], changes
     const seen = stale.find(n => n.userId === userId && n.kind === 'changed')?.before
     const before = changes && outdated({ ...changes.before, ...seen }, changes.after)
     if (before && !Object.keys(before).length) return []
-    return [{ id: crypto.randomUUID(), userId, meetingId, kind, actorId: data.user, before, createdAt, readAt: null }]
+    return [{ id: newId(), userId, meetingId, kind, actorId: data.user, before, createdAt, readAt: null }]
   })
   return [...fresh, ...from.filter(n => !stale.includes(n))]
 }
@@ -124,7 +127,7 @@ const meetings: Store['meetings'] = {
   async create(hostId, draft) {
     actor(hostId)
     checkDraft(draft)
-    const meal: Meal = { ...draft, hostId, id: crypto.randomUUID(), createdAt: new Date().toISOString(),
+    const meal: Meal = { ...draft, hostId, id: newId(), createdAt: new Date().toISOString(),
       status: 'OPEN', confirmedCount: 0, ...place(draft) }
     commit({ meals: [meal, ...data.meals] })
     return meal
@@ -144,7 +147,7 @@ const meetings: Store['meetings'] = {
     if (m.hostId === userId || m.status !== 'OPEN' || (prior && prior.status !== 'CANCELLED'))
       throw Error('참여 신청이 가능한 모임인지 확인해 주세요.')
     if (apart(userId, m.hostId)) throw Error('지금은 신청할 수 없는 모임이에요.')
-    const request = { id: crypto.randomUUID(), meetingId, userId, joinedAt: new Date().toISOString(), status: 'PENDING' as const }
+    const request = { id: newId(), meetingId, userId, joinedAt: new Date().toISOString(), status: 'PENDING' as const }
     commit({ requests: [request, ...data.requests.filter(p => p !== prior)],
       notices: markSeen(n => n.userId === userId && n.meetingId === meetingId) })
     return request
@@ -191,7 +194,7 @@ const chat: Store['chat'] = {
     actor(senderId)
     readChat(meetingId)
     checkMessage(lookup(meetingId), content)
-    const message = { meetingId, senderId, content: content.trim(), id: crypto.randomUUID(), createdAt: new Date().toISOString() }
+    const message = { meetingId, senderId, content: content.trim(), id: newId(), createdAt: new Date().toISOString() }
     commit({ messages: [...data.messages, message] })
     return message
   },

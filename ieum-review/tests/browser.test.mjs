@@ -28,6 +28,21 @@ describe('seven reported bugs', { concurrency: 6 }, () => {
     await done(page)
   })
 
+  test('a plain http address, such as this computer seen from a phone, can still apply and chat', async () => {
+    const page = await open()
+    // Browsers offer randomUUID on secure addresses only.
+    await page.evaluate(() => { delete Crypto.prototype.randomUUID })
+    await go(page, '/meetings/pork')
+    await button(page, '참여 신청').click()
+    await page.getByText('호스트의 승인을 기다리고 있어요.').waitFor()
+    await go(page, '/chat/chicken')
+    await page.locator('input[name=message]').fill('폰에서 보낸 말')
+    await page.locator('input[name=message]').press('Enter')
+    await page.getByRole('log').getByText('폰에서 보낸 말').waitFor()
+    assert.equal(await page.evaluate(() => typeof crypto.randomUUID), 'undefined', 'the page was not reloaded')
+    await done(page)
+  })
+
   test('2. declining asks first, and the diner can apply again', async () => {
     const page = await open(DESKTOP)
     await go(page, '/meetings/pork')
