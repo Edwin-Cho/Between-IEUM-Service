@@ -1,6 +1,7 @@
 // Loading, failure, offline and reconnect, on the real screens with the server store.
 // Starts its own local page. Needs an existing Playwright, see helpers.mjs.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -13,11 +14,14 @@ let vite, page0
 before(async () => {
   vite = await createServer({
     root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, logLevel: 'error', plugins: [react()],
-    cacheDir: join(tmpdir(), 'ieum-review-test'),
+    // One cache for each copy of the project. A cache from another copy is rebuilt during the first page load, which then takes too long.
+    cacheDir: join(tmpdir(), 'ieum-review-test-' + createHash('sha256').update(import.meta.url).digest('hex').slice(0, 8)),
     server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] } },
     optimizeDeps: { entries: ['tests/server-page.html'], include: ['react', 'react-dom/client', 'react-router-dom', 'lucide-react'] },
   })
   await vite.listen()
+  await vite.warmupRequest('/tests/server-page.js')
+  await vite.waitForRequestsIdle()
   page0 = 'http://127.0.0.1:' + vite.httpServer.address().port + '/tests/server-page.html'
 })
 after(() => vite.close())
