@@ -33,6 +33,8 @@ export interface Snapshot {
   notices: Notice[]
   /** Bookmarked meals of this viewer, newest first */
   saved: string[]
+  /** People this viewer blocked. Nobody sees who blocked them. */
+  blocked: string[]
   /** Unread messages of this viewer, by meeting */
   unread: Record<string, number>
   /** 'failed' means there is nothing to show yet. A later failure keeps the old content and sets `problem`. */
@@ -101,5 +103,6 @@ export interface Store {
     /** The person left the reset form. If their code was already accepted, they are signed in with the old password unchanged. */
     leaveReset(): void
   }
-  safety?: SafetyRepository
+  /** The list itself is `blocked` in the snapshot. */
+  safety?: Omit<SafetyRepository, 'blocked'>
 }

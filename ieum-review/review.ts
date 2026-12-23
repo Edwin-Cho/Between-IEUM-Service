@@ -40,6 +40,8 @@ export function useReview() {
   const mine = (id: string) => requests.find(p => p.meetingId === id && p.userId === user)
   const joined = (id: string) => !!mine(id) && isActive(mine(id)!)
   return { ...state, meals, person, mine,
+    /** Meals to discover. Those of blocked people still open from a direct link. */
+    shown: meals.filter(m => !state.blocked.includes(m.hostId)),
     messages: (id: string) => messages.filter(row => row.meetingId === id),
     notices: notices.filter(n => n.userId === user),
     /** Everything on the viewer's own calendar, hosted or joined, except cancelled meals */

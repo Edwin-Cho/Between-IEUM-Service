@@ -9,7 +9,7 @@ import { Capacity, Empty, Go, Save, Status, When } from './Shared'
 import s from './Review.module.css'
 
 export function Nearby() {
-  const { meals } = useReview()
+  const { shown: meals } = useReview()
   const { get, change } = useQuery()
   const list = get('view') === 'list'
   const filtered = get('only') === '1'

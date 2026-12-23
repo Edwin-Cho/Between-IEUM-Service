@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronRight, MapPin, MessageSquareText } from 'lucide-react'
+import { ChevronRight, Ellipsis, MapPin, MessageSquareText } from 'lucide-react'
+import type { Message } from '../src/types/domain'
 import type { Meal } from './contracts'
 import { readDraft, saveDraft } from './drafts'
-import { account, canChat, chat, meetings, openRoom, seats, useReview } from './review'
+import { account, canChat, chat, meetings, openRoom, safety, seats, useReview } from './review'
 import { recoverFocus, remember, useAction, useQuery } from './navigation'
 import { Changes, Clash, NewsList, Week } from './Agenda'
 import { Capacity, Confirm, Empty, Go, Guest, Status, Summary } from './Shared'
 import { Cancel } from './Discover'
+import { Care, CareDialog, Company } from './Safety'
 import s from './Review.module.css'
 
 function Reason() {
@@ -30,7 +32,7 @@ function HostTools({ meal: m }: { meal: Meal }) {
     run(() => meetings.setParticipantStatus(id, status), done, 'panel-' + m.id)
   return <>
     {here.filter(p => p.status === 'PENDING').map(p => <div key={p.id} className={s.note}>
-      <strong>{name(p.userId)}의 참여 신청</strong>
+      <div className={s.row}><strong>{name(p.userId)}의 참여 신청</strong><Care meal={m} id={p.userId} /></div>
       <p>{seats(m) ? '승인하면 채팅에 참여할 수 있어요.' : '정원이 가득 찼어요.'}</p>
       <Confirm label="거절" action="거절 확인" question={name(p.userId) + '의 신청을 거절할까요?'}
         onConfirm={() => decide(p.id, 'CANCELLED', name(p.userId) + '의 신청을 거절했어요.')}>
@@ -41,11 +43,13 @@ function HostTools({ meal: m }: { meal: Meal }) {
     {!here.some(p => p.status === 'PENDING') && <p>승인 대기 중인 신청이 없어요.</p>}
     {here.filter(p => p.status === 'CONFIRMED').map(p => <div key={p.id} className={s.diner}>
       <span>{person(p.userId)?.nickname} · 참여 확정</span>
+      <Care meal={m} id={p.userId} />
       <Confirm small label="내보내기" about={name(p.userId)} action="내보내기 확인"
         question={name(p.userId) + '을 모임에서 내보낼까요? 채팅방에서도 나가고 자리가 다시 열려요.'}
         onConfirm={() => decide(p.id, 'CANCELLED', name(p.userId) + '을 모임에서 내보냈어요.')} />
     </div>)}
-    {here.filter(p => p.ended).map(p => <small key={p.id}>{person(p.userId)?.nickname} · {p.ended === 'declined' ? '신청 거절' : '내보냄'}</small>)}
+    {here.filter(p => p.ended).map(p => <div key={p.id} className={s.diner}>
+      <small>{person(p.userId)?.nickname} · {p.ended === 'declined' ? '신청 거절' : '내보냄'}</small><Care meal={m} id={p.userId} /></div>)}
     <Confirm label="모임 취소" action="모임 취소하기" fields={people > 0 && <Reason />}
       question={people ? '모임을 취소할까요? 신청자와 참여자 ' + people + '명에게 이유를 알려요. 되돌릴 수 없어요.' : '모임을 취소할까요? 모집이 바로 끝나고 되돌릴 수 없어요.'}
       onConfirm={values => run(() => meetings.cancel(m.id, String(values.get('reason') ?? '')),
@@ -75,6 +79,7 @@ function Manage({ meal: m }: { meal: Meal }) {
     {canChat(m) && <Go to={'/chat/' + m.id} id={'talk-' + m.id} className={closed ? s.secondary : s.primary}>
       <MessageSquareText />{closed ? '지난 대화 보기' : '채팅방 열기'}{fresh > 0 && <b className={s.fresh}>새 메시지 {fresh}</b>}
     </Go>}
+    {canChat(m) && (closed || !host) && <Company meal={m} />}
     {!host && request?.status === 'PENDING' && !closed && <p>호스트가 승인하면 채팅방이 열려요.</p>}
     {!host && !request?.ended && <Cancel meal={m} />}
   </section>
@@ -149,6 +154,7 @@ export function Chat() {
 function Conversation({ meal: m }: { meal: Meal }) {
   const { user, messages, person, rooms } = useReview()
   const [attempt, setAttempt] = useState(0)
+  const [about, setAbout] = useState<Message>()
   const rows = messages(m.id)
   const draftKey = 'chat/' + user + '/' + m.id
   const [text, setText] = useState(() => readDraft<string>(draftKey) ?? '')
@@ -179,9 +185,11 @@ function Conversation({ meal: m }: { meal: Meal }) {
         {user !== row.senderId && <small>{person(row.senderId)?.nickname}{m.hostId === row.senderId && ' · 호스트'}</small>}
         <div><span>{row.content}</span><time dateTime={row.createdAt}>
           {new Date(row.createdAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}
-        </time></div>
+        </time>{safety && user !== row.senderId && <button type="button" className={s.care} aria-label={person(row.senderId)?.nickname + '님의 메시지 신고·차단'}
+          onClick={() => setAbout(row)}><Ellipsis /></button>}</div>
       </div>)}
     </div>
+    {about && <CareDialog meal={m} id={about.senderId} messageId={about.id} onClose={() => setAbout(undefined)} />}
     {rooms[m.id] === 'closed' && <div className={s.problem} role="alert">대화 연결이 끊겼어요.
       <button type="button" className={s.small} onClick={() => { setAttempt(attempt + 1); recoverFocus() }}>다시 연결</button></div>}
     {m.status === 'CLOSED' ? <p>{m.cancelReason != null ? '취소된 모임이라' : '모임이 종료되어'} 대화만 볼 수 있어요.</p> :

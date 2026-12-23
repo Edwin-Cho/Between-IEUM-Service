@@ -54,7 +54,7 @@ export const basic = (team: Team): Extras => ({
   bookmarks: { async set(userId, id, saved) { device.set(userId, id, saved) } },
 })
 
-const empty: Snapshot = { user: '', profiles: [], meals: [], requests: [], messages: [], notices: [], saved: [], unread: {},
+const empty: Snapshot = { user: '', profiles: [], meals: [], requests: [], messages: [], notices: [], saved: [], blocked: [], unread: {},
   phase: 'loading', problem: null, rooms: {} }
 
 const stranger = (id: string): Profile =>
@@ -105,13 +105,13 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       }
       const { user } = view
       if (user) await adopt(user)
-      const [all, extra] = await Promise.all([team.meetings.list(), extras.load(user)])
-      const met = await meet(user, [...all.map(m => m.hostId), ...extra.requests.map(p => p.userId), ...view.messages.map(row => row.senderId)])
+      const [all, extra, blocked = []] = await Promise.all([team.meetings.list(), extras.load(user), user ? extras.safety?.blocked() : undefined])
+      const met = await meet(user, [...all.map(m => m.hostId), ...extra.requests.map(p => p.userId), ...view.messages.map(row => row.senderId), ...blocked])
       if (own !== turn) return latest
       met()
       loadedAt = Date.now()
       update({ meals: all.map(m => toMeal({ ...m, confirmedCount: extra.seats?.[m.id] ?? m.confirmedCount }, extra.cancelled[m.id])),
-        requests: extra.requests, notices: extra.notices, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready',
+        requests: extra.requests, notices: extra.notices, blocked, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready',
         problem: expired ? { text: '로그아웃됐어요. 계속하려면 다시 로그인해 주세요.' } : null })
     } catch (e) {
       if (own !== turn) return latest
@@ -326,6 +326,10 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
         try { await team.auth.signOut() } catch (e) { leaving = false; throw e }
       },
     },
-    safety: extras.safety && { ...extras.safety, block: id => write(() => extras.safety!.block(id)) },
+    safety: extras.safety && {
+      report: report => extras.safety!.report(report),
+      block: id => write(() => extras.safety!.block(id)),
+      unblock: id => write(() => extras.safety!.unblock(id)),
+    },
   }
 }

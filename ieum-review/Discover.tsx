@@ -7,19 +7,20 @@ import { validDateKey } from '../src/features/discovery/format'
 import { compareMeetings } from '../src/features/discovery/sort'
 import type { Meal } from './contracts'
 import { dateInput, day, venues } from './fixtures'
-import { account, canChat, meetings, useReview } from './review'
+import { account, canChat, meetings, safety, useReview } from './review'
 import { price as money } from './schedule'
 import { useAction, useQuery, useBack } from './navigation'
 import { Clash } from './Agenda'
+import { Care } from './Safety'
 import { Capacity, Confirm, Empty, Expired, Go, Identity, MealGrid, Save, SavedLink, Status, When } from './Shared'
 import s from './Review.module.css'
 
 const STATUSES: Record<MeetingStatus, string> = { OPEN: '모집 중', FULL: '정원 마감', CLOSED: '모집 종료' }
 
 export function Home() {
-  const { meals, user, mine } = useReview()
+  const { meals, shown, user, mine } = useReview()
   const expired = meals.every(m => m.status === 'CLOSED')
-  const open = meals.filter(m => m.status === 'OPEN' && m.hostId !== user &&
+  const open = shown.filter(m => m.status === 'OPEN' && m.hostId !== user &&
     (!mine(m.id) || (mine(m.id)?.status === 'CANCELLED' && !mine(m.id)?.ended)))
   return <>
     <section className={s.hero}>
@@ -38,7 +39,7 @@ export function Home() {
 }
 
 export function Explore() {
-  const { meals } = useReview()
+  const { shown: meals } = useReview()
   const { get, change } = useQuery()
   const areas = [...new Set(meals.map(m => m.area))].sort()
   // A shared link may carry outdated or mistyped values. Apply only the ones that make sense.
@@ -104,7 +105,7 @@ export function Cancel({ meal }: { meal: Meal }) {
 }
 
 function Join({ meal: m }: { meal: Meal }) {
-  const { user, mine } = useReview()
+  const { user, mine, blocked, person } = useReview()
   const p = mine(m.id)
   const { error, run } = useAction()
   if (m.cancelReason != null) return <p>호스트가 모임을 취소했어요.{m.cancelReason && ' 이유 · ' + m.cancelReason}</p>
@@ -117,6 +118,11 @@ function Join({ meal: m }: { meal: Meal }) {
     <Go to={'/matches?tab=guest&selected=' + m.id} id="participation" className={s.primary}>내 모임에서 보기</Go>
     {p?.status === 'PENDING' && <p>호스트의 승인을 기다리고 있어요.</p>}
     <Cancel meal={m} />
+  </>
+  if (blocked.includes(m.hostId)) return <>
+    <p>차단한 {person(m.hostId)?.nickname}님의 모임이에요. 신청하려면 먼저 차단을 풀어 주세요.</p>
+    <button className={s.secondary} onClick={() => run(() => safety!.unblock(m.hostId), '차단을 풀었어요.', 'panel-' + m.id)}>차단 풀기</button>
+    {error && <p role="alert">{error}</p>}
   </>
   if (m.status === 'FULL') return <button disabled className={s.secondary}>정원 마감</button>
   if (!user) return <><Identity login /><p>로그인 후 참여 신청을 눌러 주세요.</p></>
@@ -156,7 +162,8 @@ export function Detail() {
         <Join meal={m} />
       </section>
       <section className={s.panel}>
-        <div className={s.inline}><b className={s.avatar}>{host?.slice(0, 1)}</b><div><strong>{host}</strong><p>호스트 · {m.area}</p></div></div>
+        <div className={s.row}><div className={s.inline}><b className={s.avatar}>{host?.slice(0, 1)}</b><div><strong>{host}</strong><p>호스트 · {m.area}</p></div></div>
+          <Care meal={m} id={m.hostId} /></div>
         <p>{m.description || '함께 맛있는 식사해요.'}</p>
       </section>
       <p className={s.note}>식사비는 현장에서 각자 정산해요. 모임은 공개된 식당에서 진행해 주세요.</p>

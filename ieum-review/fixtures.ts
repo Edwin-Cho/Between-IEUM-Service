@@ -5,6 +5,8 @@ import type { Meal, Request, Snapshot } from './contracts'
 export type Sample = Pick<Snapshot, 'user' | 'profiles' | 'meals' | 'requests' | 'messages' | 'notices'> & {
   /** Last read message time by `user/meeting` */
   reads: Record<string, string>
+  /** Who blocked whom, as `blocker/blocked` */
+  blocks: string[]
 }
 
 export interface Venue {
@@ -76,5 +78,5 @@ export function fixtures(): Sample {
     .map((content, i) => ({ id: String(i), meetingId: 'chicken', senderId: i === 1 ? 'min' : 'sky',
       content, createdAt: new Date(Date.now() - (3 - i) * 60000).toISOString() }))
   const reads = Object.fromEntries(['sky', 'min', 'da'].map(id => [id + '/chicken', createdAt]))
-  return { user: 'min', profiles, meals, requests, messages, notices: [], reads }
+  return { user: 'min', profiles, meals, requests, messages, notices: [], reads, blocks: [] }
 }

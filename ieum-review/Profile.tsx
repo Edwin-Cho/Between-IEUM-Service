@@ -5,6 +5,7 @@ import { MENU_CATEGORIES, type Profile as Person } from '../src/types/domain'
 import { account, auth, canChat, signOut, useReview } from './review'
 import { useAction } from './navigation'
 import { Go, Guest, SavedLink, Status, Summary } from './Shared'
+import { Blocked } from './Safety'
 import s from './Review.module.css'
 
 function Editor({ profile, done }: { profile: Person; done: () => void }) {
@@ -63,6 +64,7 @@ export function Profile() {
           {p && <button className={s.line} onClick={() => run(signOut)}>{account ? '로그아웃' : '체험 로그아웃'}<ChevronRight /></button>}
           {error && <p role="alert">{error}</p>}
         </section>
+        <Blocked />
       </div>
     </div>
   </>

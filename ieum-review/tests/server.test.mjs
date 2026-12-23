@@ -151,6 +151,26 @@ function control() {
   return { state, source: { ...team, meetings: { ...team.meetings, list } } }
 }
 
+test('the block list comes with every load, and changes at once', async () => {
+  await as(demo)
+  const other = users.find(u => u.id !== demo).id
+  let list = [], asked = 0
+  const safety = { blocked: async () => { asked++; return list }, block: async id => { list = [id] }, unblock: async () => { list = [] }, report: async () => {} }
+  const store = await open(team, { ...basic(team), safety })
+  await settled(store, demo)
+  assert.deepEqual(store.snapshot().blocked, [])
+  await store.safety.block(other)
+  assert.deepEqual(store.snapshot().blocked, [other])
+  assert.notEqual(store.snapshot().profiles.find(p => p.id === other).nickname, '이웃')
+  await store.safety.unblock(other)
+  assert.deepEqual(store.snapshot().blocked, [])
+  await team.auth.signOut()
+  await settled(store, '')
+  const before = asked
+  await store.reload()
+  assert.equal(asked, before, 'a guest has no list to ask for')
+})
+
 test('a failed start can be retried, and a later failure keeps the content', async () => {
   const { state, source } = control()
   state.down = true

@@ -13,7 +13,7 @@ function start(): Sample {
     const source = sessionStorage.getItem(storeKey)
     if (source) {
       const state: Sample = JSON.parse(source)
-      if ([state.meals, state.profiles, state.requests, state.messages, state.notices].every(Array.isArray) && state.reads) return state
+      if ([state.meals, state.profiles, state.requests, state.messages, state.notices].every(Array.isArray) && state.reads) return { ...state, blocks: state.blocks ?? [] }
     }
   } catch { /* Storage may be unavailable in a private tab. */ }
   return fixtures()
@@ -25,12 +25,13 @@ let view = show()
 const listeners = new Set<() => void>()
 
 function show(): Snapshot {
-  const { reads, ...shared } = data
+  const { reads, blocks, ...shared } = data
   const unread: Record<string, number> = {}
   for (const row of data.messages)
     if (row.senderId !== data.user && row.createdAt > (reads[data.user + '/' + row.meetingId] ?? ''))
       unread[row.meetingId] = (unread[row.meetingId] ?? 0) + 1
-  return { ...shared, meals: data.meals.map(counted), saved: device.of(data.user), unread, rooms: {}, phase: 'ready',
+  return { ...shared, meals: data.meals.map(counted), saved: device.of(data.user), unread,
+    blocked: blocks.filter(pair => pair.startsWith(data.user + '/')).map(pair => pair.split('/')[1]), rooms: {}, phase: 'ready',
     problem: memoryOnly ? { text: '저장 공간을 사용할 수 없어 새로고침하면 체험 내용이 사라져요.' } : null }
 }
 function refresh() {
@@ -107,6 +108,9 @@ function place(draft: MeetingDraft) {
   return { area: area || '둔산동', venue: venues.find(v => v.id === venue && v.area === area)?.id }
 }
 
+/** A block works in both directions, whoever set it. */
+const apart = (a: string, b: string) => data.blocks.some(pair => pair === a + '/' + b || pair === b + '/' + a)
+
 function readChat(id: string) {
   if (!memberOf(data, lookup(id))) throw Error('확정된 참여자만 대화할 수 있어요.')
   return data.messages.filter(row => row.meetingId === id)
@@ -139,6 +143,7 @@ const meetings: Store['meetings'] = {
     const prior = data.requests.find(p => p.meetingId === meetingId && p.userId === userId)
     if (m.hostId === userId || m.status !== 'OPEN' || (prior && prior.status !== 'CANCELLED'))
       throw Error('참여 신청이 가능한 모임인지 확인해 주세요.')
+    if (apart(userId, m.hostId)) throw Error('지금은 신청할 수 없는 모임이에요.')
     const request = { id: crypto.randomUUID(), meetingId, userId, joinedAt: new Date().toISOString(), status: 'PENDING' as const }
     commit({ requests: [request, ...data.requests.filter(p => p !== prior)],
       notices: markSeen(n => n.userId === userId && n.meetingId === meetingId) })
@@ -198,6 +203,33 @@ const chat: Store['chat'] = {
   },
 }
 
+// The same rules as the proposed database functions. A report goes nowhere, and the screen says so.
+const safety: Store['safety'] = {
+  async block(id) {
+    const { user } = data
+    if (!user || id === user || !data.profiles.some(p => p.id === id)) throw Error('차단할 수 없는 사람이에요.')
+    if (data.blocks.includes(user + '/' + id)) return
+    let { requests, notices } = data
+    for (const p of data.requests) {
+      const m = lookup(p.meetingId)
+      if (p.status !== 'PENDING' || m.status === 'CLOSED') continue
+      const declined = m.hostId === user && p.userId === id
+      if (!declined && !(m.hostId === id && p.userId === user)) continue
+      requests = requests.map(row => row === p ? { ...p, status: 'CANCELLED', ended: declined ? 'declined' : undefined } : row)
+      if (declined) notices = tell([id], m.id, 'declined', undefined, notices)
+    }
+    commit({ blocks: [user + '/' + id, ...data.blocks], requests, notices })
+  },
+  async unblock(id) { commit({ blocks: data.blocks.filter(pair => pair !== data.user + '/' + id) }) },
+  async report({ meetingId, userId, messageId }) {
+    const m = lookup(meetingId)
+    const about = messageId ? readChat(meetingId).find(row => row.id === messageId)?.senderId : userId ?? m.hostId
+    const known = about === m.hostId || messageId || data.requests.some(p => p.meetingId === meetingId && p.userId === about
+      && (m.hostId === data.user || (p.status === 'CONFIRMED' && memberOf(data, m))))
+    if (!data.user || !about || about === data.user || !known) throw Error('신고할 수 없는 대상이에요.')
+  },
+}
+
 export const mock: Store = {
   snapshot: () => view,
   subscribe(listener) {
@@ -208,6 +240,7 @@ export const mock: Store = {
   openRoom: () => () => {},
   meetings,
   chat,
+  safety,
   notices: {
     async markRead(userId, ids) {
       actor(userId)
