@@ -4,7 +4,7 @@ import { MENU_CATEGORIES, type MenuCategory } from '../src/types/domain'
 import { readDraft, saveDraft } from './drafts'
 import type { Meal } from './contracts'
 import { dateInput, day, venues, type Venue } from './fixtures'
-import { meetings, useReview, type ReviewDraft } from './review'
+import { account, meetings, useReview, type ReviewDraft } from './review'
 import { recoverFocus, useAction, useQuery } from './navigation'
 import { outdated } from './schedule'
 import { Clash } from './Agenda'
@@ -135,7 +135,7 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
         <p role="status">{affected && '저장하면 신청자와 참여자 ' + people + '명에게 바뀐 내용을 알려요.'}</p>
         {error && <p role="alert">{error}</p>}
         <button className={s.primary} type="submit" disabled={conflict}>{meal ? '수정 저장' : '모임 등록하기'}</button>
-        <small>체험용 모임은 이 탭에서만 보여요. 실제 연락처는 입력하지 마세요.</small>
+        <small>{account ? '모집글은 누구나 볼 수 있어요. 연락처나 집 주소는 적지 마세요.' : '체험용 모임은 이 탭에서만 보여요. 실제 연락처는 입력하지 마세요.'}</small>
       </section>
     </form>
   </>

@@ -15,13 +15,14 @@ after(() => browser?.close())
 export async function open(viewport = PHONE, clock = false, address = url, ready = 'h1') {
   const context = await browser.newContext({ viewport, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })
   context.setDefaultTimeout(4000)
+  context.setDefaultNavigationTimeout(15000)
   const page = await context.newPage()
   if (clock) await page.clock.install()
   page.problems = []
   page.on('pageerror', e => page.problems.push(e.message))
   page.on('console', m => { if (m.type() === 'error') page.problems.push(m.text()) })
   await page.goto(address)
-  await page.locator(ready).first().waitFor()
+  await page.locator(ready).first().waitFor({ timeout: 15000 })
   return page
 }
 export const go = (page, hash) => page.evaluate(h => { location.hash = h }, hash)

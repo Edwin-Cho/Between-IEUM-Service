@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronRight, MapPin, MessageSquareText } from 'lucide-react'
 import type { Meal } from './contracts'
 import { readDraft, saveDraft } from './drafts'
-import { canChat, chat, meetings, openRoom, seats, useReview } from './review'
+import { account, canChat, chat, meetings, openRoom, seats, useReview } from './review'
 import { recoverFocus, remember, useAction, useQuery } from './navigation'
 import { Changes, Clash, NewsList, Week } from './Agenda'
 import { Capacity, Confirm, Empty, Go, Guest, Status, Summary } from './Shared'
@@ -114,12 +114,12 @@ export function Matches() {
   const lift = (items: Meal[]) => [...items.filter(m => m === picked), ...items.filter(m => m !== picked)]
   const past = lift(list.filter(over))
   return <>
-    <div className={s.row}><h1>내 모임</h1><span className={s.badge}>{hosted ? '호스트 체험' : '참여자 체험'}</span></div>
+    <div className={s.row}><h1>내 모임</h1><span className={s.badge}>{(hosted ? '호스트' : '참여자') + (account ? '' : ' 체험')}</span></div>
     <NewsList onOpen={open} onChat={talk} />
     <div className={s.matches}>
       <div className={s.stack}>
         <Week onOpen={open} />
-        <p className={s.note}>오른쪽 위 체험 모드에서 계정을 바꿀 수 있어요. 호스트는 만든 모임에서 신청을 확인해 주세요.</p>
+        <p className={s.note}>{!account && '오른쪽 위 체험 모드에서 계정을 바꿀 수 있어요. '}호스트는 만든 모임에서 신청을 확인해 주세요.</p>
       </div>
       <div className={s.stack}>
         <div className={s.segment}>
@@ -173,8 +173,8 @@ function Conversation({ meal: m }: { meal: Meal }) {
   useEffect(() => { chat.markRead(m.id, user).catch(() => { /* The badge stays until the next visit. */ }) }, [m.id, user, rows.length])
   return <div className={s.room}>
     <div className={s.note}><MapPin />{m.location} · {m.confirmedCount + 1}명 확정</div>
-    <div ref={log} className={s.log} role="log" aria-label="시연용 대화" tabIndex={0}>
-      <small>이 탭에서만 볼 수 있는 체험용 대화예요.</small>
+    <div ref={log} className={s.log} role="log" aria-label={account ? '대화' : '시연용 대화'} tabIndex={0}>
+      {!account && <small>이 탭에서만 볼 수 있는 체험용 대화예요.</small>}
       {rows.map(row => <div key={row.id} data-self={user === row.senderId}>
         {user !== row.senderId && <small>{person(row.senderId)?.nickname}{m.hostId === row.senderId && ' · 호스트'}</small>}
         <div><span>{row.content}</span><time dateTime={row.createdAt}>

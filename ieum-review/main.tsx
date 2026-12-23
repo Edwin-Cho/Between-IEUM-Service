@@ -4,10 +4,11 @@ import { HashRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { CalendarCheck, CirclePlus, ChevronLeft, ChevronRight, House, Search, UserRound } from 'lucide-react'
 import '../src/styles/global.css'
 import { ToastProvider } from '../src/components/ui/Toast'
-import { canChat, reload, useReview } from './review'
+import { account, canChat, reload, useReview } from './review'
 import { recoverFocus, useReturn } from './navigation'
 import { useNews } from './news'
 import { Empty, Go, Identity, When } from './Shared'
+import { Account } from './Account'
 import { Detail, Explore, Home } from './Discover'
 import { Nearby, Saved } from './Places'
 import { Create } from './Create'
@@ -21,7 +22,7 @@ const tabs = [
 ] as const
 const titles: Record<string, string> = {
   ...Object.fromEntries(tabs.map(([path, label]) => [path, label])),
-  '/saved': '저장한 모임', '/nearby': '주변 식당', '/insights': '인사이트',
+  '/saved': '저장한 모임', '/nearby': '주변 식당', '/insights': '인사이트', '/login': '로그인',
 }
 // Page names that differ from the shorter menu and Back labels.
 const pages: Record<string, string> = { '/create': '모임 만들기', '/nearby': '주변 식당 지도', '/insights': '운영 인사이트' }
@@ -35,7 +36,7 @@ export function Review() {
   const meal = chat && meals.find(m => m.id === pathname.split('/')[2] && canChat(m))
   const editing = pathname === '/create' && new URLSearchParams(search).has('edit')
   const parent: string = state?.parent || ''
-  const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : '/explore'
+  const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : pathname === '/login' ? '/' : '/explore'
   const child = !tabs.some(([path]) => path === pathname) || (pathname === '/create' && !!search)
   const active = !child ? pathname : parent === '/' ? '/' : parent === '/matches' ? '/matches' : fallback
   const name = phase !== 'ready' && !chat ? '이음' : chat ? (meal ? meal.title + ' 채팅' : '모임 채팅')
@@ -76,10 +77,11 @@ export function Review() {
         <Route path="/insights" element={<Insights />} />
         <Route path="/nearby" element={<Nearby />} />
         <Route path="/saved" element={<Saved />} />
+        {account && <Route path="/login" element={<Account />} />}
         <Route path="*" element={<Empty title="페이지를 찾을 수 없어요"><Go to="/">홈으로</Go></Empty>} />
       </Routes>}
     </main>
-    {!chat && <footer><span>IEUM. · 체험 모드</span><Go id="footer-insights" to="/insights">운영 인사이트<ChevronRight /></Go></footer>}
+    {!chat && <footer><span>IEUM.{!account && ' · 체험 모드'}</span><Go id="footer-insights" to="/insights">운영 인사이트<ChevronRight /></Go></footer>}
   </div>
 }
 

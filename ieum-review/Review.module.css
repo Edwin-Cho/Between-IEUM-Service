@@ -156,6 +156,13 @@
 .app textarea { height: auto; resize: vertical }
 .app input[type="date"], .app input[type="time"] { padding-inline: var(--space-2); font-size: .91rem }
 .app :is(input,textarea)::placeholder { color: var(--muted) }
+.account { display: grid; gap: var(--space-3); width: min(100%, 420px); margin-inline: auto; grid-template-columns: minmax(0,1fr) }
+.account > p:empty { margin-top: calc(-1 * var(--space-3)) }
+.account > .wrap { justify-content: center }
+.password { position: relative }
+.app .password input { padding-right: 116px }
+.password button { position: absolute; right: var(--space-3); bottom: 2px; font-size: .82rem; color: var(--muted) }
+.app .password button[aria-pressed=true] { color: var(--red) }
 .search, .station { position: relative }
 .search svg, .station svg { position: absolute; top: 50%; transform: translateY(-50%); left: var(--space-3); color: var(--muted); pointer-events: none }
 .app .search input, .app .station select { padding-left: 38px }

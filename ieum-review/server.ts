@@ -79,6 +79,8 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
   /** The person asked to sign out, so it needs no explanation. */
   let leaving = false
   let expired = false
+  /** A reset code signs the person in before the new password is saved. That login waits here, so the form stays open. */
+  let held: { user?: string } | undefined
   let loadedAt = 0
   let activeAt = Date.now()
   let version: string | undefined
@@ -187,7 +189,15 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
 
   // Leave the callback before asking for data. The Supabase client can stall on calls made inside it.
   // It also says "nobody" when a saved login could not be checked, so before the first check only a person counts.
-  team.auth.onAuthChange(me => { setTimeout(() => { if (me || known) become(me?.id ?? '') }) })
+  team.auth.onAuthChange(me => { setTimeout(() => {
+    if (held && me) held.user = me.id
+    else if (me || known) become(me?.id ?? '')
+  }) })
+  function release() {
+    const user = held?.user
+    held = undefined
+    if (user) become(user)
+  }
   device.subscribe(() => { if (!view.user) update({ saved: device.of('') }) })
   globalThis.addEventListener?.('online', () => { void load() })
   globalThis.addEventListener?.('offline', () => {
@@ -292,7 +302,25 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
     account: extras.account && {
       ...extras.account,
       signIn: (email, password) => team.auth.signIn(email, password),
-      signUp: (email, password, nickname) => team.auth.signUp(email, password, nickname),
+      async signUp(email, password, nickname) {
+        try { await team.auth.signUp(email, password, nickname) } catch (e) {
+          // The team reports the normal next step as an error.
+          if (e instanceof Error && e.message.startsWith('가입 확인 메일')) return false
+          throw e
+        }
+        return true
+      },
+      async resetPassword(email, code, password) {
+        held ??= {}
+        try { await extras.account!.resetPassword(email, code, password) } catch (e) {
+          await new Promise(resolve => setTimeout(resolve)) // The login of an accepted code arrives one step later.
+          if (!held?.user) held = undefined
+          throw e
+        }
+        await new Promise(resolve => setTimeout(resolve))
+        release()
+      },
+      leaveReset: release,
       async signOut() {
         leaving = true
         try { await team.auth.signOut() } catch (e) { leaving = false; throw e }

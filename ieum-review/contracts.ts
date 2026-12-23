@@ -94,7 +94,12 @@ export interface Store {
   chat: ChatReadRepository & Pick<ChatRepository, 'listMessages' | 'sendMessage'>
   notices: NoticeRepository
   bookmarks: BookmarkRepository
-  /** Absent in the demo. Their screens come with login (step 3) and safety (step 6). */
-  account?: AccountRepository & Pick<AuthRepository, 'signIn' | 'signUp' | 'signOut'>
+  /** Absent in the demo, which has pretend people instead. */
+  account?: AccountRepository & Pick<AuthRepository, 'signIn' | 'signOut'> & {
+    /** False when the address has to be confirmed with a code first */
+    signUp(email: string, password: string, nickname: string): Promise<boolean>
+    /** The person left the reset form. If their code was already accepted, they are signed in with the old password unchanged. */
+    leaveReset(): void
+  }
   safety?: SafetyRepository
 }

@@ -7,7 +7,7 @@ import { validDateKey } from '../src/features/discovery/format'
 import { compareMeetings } from '../src/features/discovery/sort'
 import type { Meal } from './contracts'
 import { dateInput, day, venues } from './fixtures'
-import { canChat, meetings, useReview } from './review'
+import { account, canChat, meetings, useReview } from './review'
 import { price as money } from './schedule'
 import { useAction, useQuery, useBack } from './navigation'
 import { Clash } from './Agenda'
@@ -31,7 +31,7 @@ export function Home() {
       </div>
     </section>
     <div className={s.section}><h2>참여할 수 있는 모임</h2><Go to="/explore" id="all">전체 보기<ChevronRight /></Go></div>
-    {open.length ? <MealGrid list={open.slice(0, 3)} /> : expired ? <Expired /> : <p>지금 신청할 수 있는 모임이 없어요.</p>}
+    {open.length ? <MealGrid list={open.slice(0, 3)} /> : expired && !account ? <Expired /> : <p>지금 신청할 수 있는 모임이 없어요.</p>}
     <div className={s.section}><h2>원하는 모임이 없나요?</h2><Go to="/create" id="create">직접 만들기<ChevronRight /></Go></div>
     <p className={s.note}>참여를 신청하면 모임장이 확인해요. 승인이 끝나면 ‘내 모임’에서 함께 먹을 사람들과 채팅할 수 있어요.</p>
   </>

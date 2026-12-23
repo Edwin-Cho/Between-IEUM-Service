@@ -1,10 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Bookmark, Check, ChevronRight, MapPin, X } from 'lucide-react'
+import { Bookmark, Check, ChevronRight, MapPin, UserRound, X } from 'lucide-react'
 import { BRAND_ARTWORK, CATEGORY_ARTWORK } from '../src/components/ui/artworkSources'
 import type { Meal } from './contracts'
 import { price, whenText } from './schedule'
-import { bookmarks, resetDemo, seats, switchUser, useReview } from './review'
+import { account, bookmarks, resetDemo, seats, switchUser, useReview } from './review'
 import { recoverFocus, remember, useMessage } from './navigation'
 import s from './Review.module.css'
 
@@ -38,7 +38,17 @@ export function Confirm({ label, question, action, onConfirm, children, fields, 
   return children ? <div className={s.pair}>{trigger}{children}</div> : trigger
 }
 
+/** The way to log in, and to the own profile. In the demo it chooses a pretend person instead. */
 export function Identity({ login = false }: { login?: boolean }) {
+  const { user, person } = useReview()
+  const { pathname } = useLocation()
+  if (!account) return <Pretend login={login} />
+  if (pathname === '/login') return null
+  return user ? <Go to="/profile" id="me" className={s.mode} label={person(user)?.nickname + ' · 내 프로필'}><UserRound />{person(user)?.nickname}</Go>
+    : <Go to="/login" id={login ? 'login' : 'enter'} className={login ? s.primary : s.mode}>{!login && <UserRound />}로그인</Go>
+}
+
+function Pretend({ login }: { login: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [visit, setVisit] = useState(0)
   const navigate = useNavigate()
@@ -87,7 +97,7 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
 // Sample meals have real dates, so a tab left open for days runs out of them.
 export function Expired() {
   const { meals } = useReview()
-  if (meals.some(m => m.status !== 'CLOSED')) return null
+  if (account || meals.some(m => m.status !== 'CLOSED')) return null
   return <Empty title="체험 모임의 날짜가 모두 지났어요">
     <p>새 날짜로 다시 시작할 수 있어요. 지금까지의 체험 기록은 지워져요.</p>
     <button className={s.primary} onClick={() => { resetDemo(); recoverFocus() }}>새 날짜로 다시 시작</button>
@@ -96,7 +106,7 @@ export function Expired() {
 
 export function Guest() {
   return <Empty title="함께할 사람을 만나 보세요">
-    <p>체험 모드에서는 실제 계정이 필요 없어요.</p><Identity login />
+    <p>{account ? '로그인하면 모임에 참여하고 직접 만들 수 있어요.' : '체험 모드에서는 실제 계정이 필요 없어요.'}</p><Identity login />
   </Empty>
 }
 
