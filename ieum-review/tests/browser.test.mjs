@@ -1,41 +1,6 @@
-// Screen regressions against a running preview. Uses an existing Playwright. Nothing is downloaded.
-//   IEUM_PLAYWRIGHT=<folder containing playwright> IEUM_URL=http://127.0.0.1:43190/ node --test ieum-review/tests/browser.test.mjs
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { after, before, describe, test } from 'node:test'
-
-const { chromium } = createRequire(import.meta.url)(process.env.IEUM_PLAYWRIGHT || 'playwright')
-const url = process.env.IEUM_URL || 'http://127.0.0.1:43190/'
-assert.ok(['127.0.0.1', 'localhost'].includes(new URL(url).hostname), 'Use a local preview only')
-const PHONE = { width: 390, height: 844 }, DESKTOP = { width: 1440, height: 900 }
-let browser
-before(async () => { browser = await chromium.launch() })
-after(() => browser?.close())
-
-async function open(viewport = PHONE, clock) {
-  const context = await browser.newContext({ viewport, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })
-  context.setDefaultTimeout(4000)
-  const page = await context.newPage()
-  if (clock) await page.clock.install()
-  page.problems = []
-  page.on('pageerror', e => page.problems.push(e.message))
-  page.on('console', m => { if (m.type() === 'error') page.problems.push(m.text()) })
-  await page.goto(url)
-  await page.locator('h1').first().waitFor()
-  return page
-}
-const go = (page, hash) => page.evaluate(h => { location.hash = h }, hash)
-const button = (scope, name) => scope.getByRole('button', { name, exact: true })
-async function as(page, name) {
-  await page.locator('header').getByRole('button', { name: /계정 전환/ }).click()
-  await page.locator('dialog[open]').getByRole('button', { name: name ? new RegExp('^' + name) : '체험 로그아웃' }).click()
-  await page.locator('header').getByText((name || '손님') + ' · 체험 모드').waitFor()
-}
-const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 4000 })
-// Focus must land on something meaningful, never fall back to the document body.
-const focused = page => until(page, () => document.activeElement && document.activeElement !== document.body)
-async function pressed(page, locator) { await locator.focus(); await page.keyboard.press('Enter') }
-async function done(page) { assert.deepEqual(page.problems, []); await page.context().close() }
+import { describe, test } from 'node:test'
+import { DESKTOP, PHONE, as, button, done, focused, go, open, pressed, until } from './helpers.mjs'
 
 describe('seven reported bugs', { concurrency: 6 }, () => {
   test('1. a quick reply is added to typed text, and the draft survives leaving and reloading', async () => {
@@ -123,7 +88,7 @@ describe('seven reported bugs', { concurrency: 6 }, () => {
     await done(page)
   })
 
-  test('4. guest bookmarks stay after login and clear for a different account', async () => {
+  test('4. guest bookmarks stay after login and are not shown to a different account', async () => {
     const page = await open()
     await as(page, '')
     await go(page, '/explore')
@@ -132,6 +97,8 @@ describe('seven reported bugs', { concurrency: 6 }, () => {
     assert.equal(await page.locator('#saved-link b').innerText(), '1')
     await as(page, '지우')
     assert.equal(await page.locator('#saved-link b').innerText(), '0')
+    await as(page, '민지')
+    assert.equal(await page.locator('#saved-link b').innerText(), '1')
     await done(page)
   })
 
