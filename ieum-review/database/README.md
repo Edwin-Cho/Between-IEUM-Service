@@ -30,6 +30,14 @@ Finding 1 is `team/1-previews.patch`: pull request previews always use sample da
 - Deleting an account while its meal is being approved can make one of the two fail with a deadlock error (`40P01`). Nothing is half done, and trying again works.
 - `private.participation_log` grows with every change. Decide how long to keep it before release.
 
+## A weakness in the live schema today
+
+Any signed-in person can save a meal dated `infinity` or in the year 290000 with one direct API call. The team's date functions throw on such a date, and their app has no error boundary, so the list would go blank for everyone. Found on a local copy of `001`, not tried on the shared project. `01` closes it. To close only this one now, after checking that no such meal exists:
+
+```sql
+alter table public.meetings add constraint meetings_meet_at_check check (meet_at < '2100-01-01') not valid;
+```
+
 ## Applying them (team decision, with a backup)
 
 1. Export the database. The free plan has no automatic backups.
@@ -66,8 +74,11 @@ PGlite lives outside the repository. Set `IEUM_PGLITE` to the folder that contai
 node --test ieum-review/tests/database-rules.test.mjs      rules and access, as visitor and as members
 node --test ieum-review/tests/database-upgrade.test.mjs    existing data, rollback, and the original problems
 node --test ieum-review/tests/database-api.test.mjs        the team's adapter and this app's data layer on top
+node --test ieum-review/tests/live.test.mjs                the live build in two browsers, from sign-up to a cancelled meal
 ```
 
 They use one connection, a copied login function and probably a newer PostgreSQL than Supabase runs. They say nothing about simultaneous actions, real login or live chat. `tests/integration/supabase.test.mjs` checks those on a separate test project that `build-test-project.mjs` prepares. It refuses every other project.
+
+The screens themselves run on the test project with `node node_modules/vite/bin/vite.js build --config ieum-review/live.config.mjs --outDir <folder outside the repository>`. That page refuses every project without the test mark.
 
 Still by hand on the test project, because they send email: sign-up confirmation, resend and password reset. Both email templates must contain `{{ .Token }}`. Since June 2026, new free projects can only edit templates with their own mail service.
