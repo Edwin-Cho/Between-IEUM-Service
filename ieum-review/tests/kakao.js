@@ -35,7 +35,9 @@
   class Bounds { points = []; extend(p) { this.points.push(p) } }
   class Map_ {
     overlays = new Set()
-    constructor(box, options) { this.box = box; this.options = options; this.center = options.center; this.level = options.level; pretend.maps.push(this); box.style.position = 'relative'; box.style.overflow = 'hidden' }
+    constructor(box, options) { this.box = box; this.options = options; this.center = options.center; this.level = options.level; pretend.maps.push(this); box.style.position = 'relative'; box.style.overflow = 'hidden'
+      // Kakao's own mark, as the real page draws it. It must stay in view.
+      box.insertAdjacentHTML('beforeend', '<div style="position:absolute;z-index:1;margin:0 6px;height:19px;left:0;bottom:0"><div style="margin:0 4px;float:left"><a target="_blank" href="http://map.kakao.com/" style="float:left;width:32px;height:10px"><img alt="Kakao 맵으로 이동(새창열림)" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" style="float:left;width:32px;height:10px"></a></div></div>') }
     getCenter() { return this.center } getLevel() { return this.level }
     setLevel(level) { const old = this.level; this.level = Math.max(1, Math.min(14, level)); this.place(); if (old !== this.level) this.zoom_changed?.() }
     setBounds({ points }, top = 32, right = 32, bottom = 32, left = 32) {
@@ -63,8 +65,10 @@
     },
     Geocoder: class { addressSearch(text, done, options) { answer('address ' + text, regions.filter(([name]) => text.split(' ').every(word => name.includes(word))).map(([address_name, y, x]) => ({ address_name, address_type: 'REGION', x: String(x), y: String(y) })), done, options) } },
   }
-  window.kakao = { maps: { load: ready => setTimeout(() => {
-    Object.assign(window.kakao.maps, { LatLng, LatLngBounds: Bounds, Map: Map_, CustomOverlay: Overlay, services, event: { addListener: (map, name, call) => { map[name] = call } } })
+  // The real one fills the object that is already there.
+  const { maps } = window.kakao ??= { maps: {} }
+  maps.load = ready => setTimeout(() => {
+    Object.assign(maps, { LatLng, LatLngBounds: Bounds, Map: Map_, CustomOverlay: Overlay, services, event: { addListener: (map, name, call) => { map[name] = call } } })
     ready()
-  }, 20) } }
+  }, 20)
 }

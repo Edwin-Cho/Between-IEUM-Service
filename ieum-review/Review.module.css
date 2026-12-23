@@ -292,6 +292,8 @@
 .realMap { isolation: isolate; position: relative; border-radius: var(--radius-card); border: var(--line); overflow: hidden; background: var(--color-hero) }
 .realMap > [role=group] { width: 100%; height: clamp(240px, 34vh, 300px) }
 .realMap img { max-width: none }
+/* Kakao's own mark. The size for our links would push it out of view. */
+.app .realMap a { display: block; min-width: 0; min-height: 0; padding: 0 }
 .app .realMap button { min-width: 44px; min-height: 44px }
 .pinned { position: relative }
 .app .pin { padding: 0 var(--space-1) }
@@ -308,7 +310,7 @@
 .zoom { position: absolute; z-index: 2; right: var(--space-2); top: var(--space-2); display: grid; gap: var(--space-1) }
 .app :is(.zoom button, .here) { background: var(--paper); border: 1px solid var(--color-control-border); border-radius: var(--radius-control) }
 .app .here { position: absolute; z-index: 2; left: 50%; bottom: var(--space-4); transform: translateX(-50%); padding-inline: var(--space-4); border-radius: var(--radius-pill); font-size: .86rem; white-space: nowrap }
-.around { display: grid; grid-template-columns: minmax(0,36rem) auto; gap: var(--space-2) }
+.around { display: grid; grid-template-columns: minmax(0,36rem) max-content; gap: var(--space-2) }
 .places { display: grid; gap: var(--space-3); min-width: 0 }
 .places .caption { margin-top: 0; align-items: center }
 .places .list button[aria-pressed=true] { background: var(--red); color: var(--paper) }

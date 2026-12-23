@@ -89,7 +89,7 @@ All of them pass on Supabase running in Docker (PostgreSQL 17). Supabase's onlin
 
 The screens themselves run on the test project with `node node_modules/vite/bin/vite.js build --config ieum-review/live.config.mjs --outDir <folder outside the repository>`. That page refuses every project without the test mark.
 
-The restaurant map appears only when `test-project.env` also has `IEUM_KAKAO_KEY`, the JavaScript key of a Kakao app with 카카오맵 switched on and this page's address registered. Without it the map page says that it is being prepared, and the page cannot reach Kakao at all. Never use a REST or admin key there. The map is tested with a stand-in (`tests/map.test.mjs`), not yet with a real key.
+The restaurant map appears only when `test-project.env` also has `IEUM_KAKAO_KEY`, the JavaScript key of a Kakao app with 카카오맵 switched on and this page's address registered. Without it the map page says that it is being prepared, and the page cannot reach Kakao at all. Never use a REST or admin key there. The key works only on the registered address, so serve the page there (`http://localhost:43191` for the test app). The tests use a stand-in (`tests/map.test.mjs`). With the real key the map was checked once in Chromium on a computer on 23 December 2026, not yet on phones or on a public address.
 
 Run the suites on a new, empty test database. Each run makes many applications, and IEUM allows 60 an hour for one person.
 

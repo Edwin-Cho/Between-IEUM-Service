@@ -172,10 +172,15 @@ test('blocking holds in the database, and the other person is not told', { timeo
 
 test('the restaurant map runs under the rules of the live page', { timeout: 30_000 }, async () => {
   const page = await visit(), asked = []
-  await page.route('https://dapi.kakao.com/**', route => { asked.push(route.request().url()); return route.fulfill({ path: root + 'tests/kakao.js', contentType: 'text/javascript' }) })
+  // Like the real one: a small first part, which gets the rest with the page's own http or https.
+  const first = "window.kakao = { maps: { load(ready) { const rest = document.createElement('script'); rest.src = location.protocol + '//t1.kakaocdn.net/kakao.js'; rest.onload = () => kakao.maps.load(ready); document.head.append(rest) } } }"
+  await page.route(/kakao(cdn)?\.(com|net)\//, route => {
+    asked.push(route.request().url())
+    return route.fulfill({ contentType: 'text/javascript', ...asked.length === 1 ? { body: first } : { path: root + 'tests/kakao.js' } })
+  })
   await go(page, '/nearby?near=망원동')
   await page.getByText('가까운 식당 15곳').waitFor()
-  assert.deepEqual(asked, ['https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey=' + kakao])
+  assert.deepEqual(asked, ['https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey=' + kakao, 'https://t1.kakaocdn.net/kakao.js'])
   await page.getByRole('main').getByRole('link', { name: '이 식당에서 모임 만들기' }).click()
   await page.getByRole('main').getByRole('link', { name: '로그인' }).click()
   await fill(page, { email: 'person5@ieum-test.invalid', password: 'rehearsal' })

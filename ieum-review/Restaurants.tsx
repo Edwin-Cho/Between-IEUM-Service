@@ -51,6 +51,8 @@ function Canvas({ maps, found, pins, current, rescale, pick, here, fail }: { map
   const [map, setMap] = useState<Drawing>()
   const [moved, setMoved] = useState(false)
   const { spot, list } = found
+  const [shown, setShown] = useState(spot)
+  if (shown !== spot) { setShown(spot); setMoved(false) }
   const start = useRef({ maps, spot, rescale, fail })
   useEffect(() => {
     let open = true
@@ -93,8 +95,8 @@ export function Restaurants({ maps }: { maps: MapProvider }) {
   const [problem, setProblem] = useState<{ text: string; retry: () => void }>()
   const [scale, setScale] = useState(2)
   const turn = useRef(0)
-  // While the next search runs, the earlier restaurants stay.
-  const found = busy || kept?.term === term ? kept : undefined
+  // While the next search runs, the earlier restaurants stay, and with them the map.
+  const found = term && (kept?.term === term || !problem) ? kept : undefined
   const current = found?.list.find(r => r.id === get('pin')) ?? found?.list[0]
   const pins = bundle(found?.list ?? [], 36 * scale)
   const others = !listed && current ? pins.find(pin => pin.includes(current))!.filter(r => r !== current) : []
@@ -110,7 +112,7 @@ export function Restaurants({ maps }: { maps: MapProvider }) {
       const next = await task()
       if (own === turn.current) setFound(last = next)
     } catch (e) {
-      if (own === turn.current) setProblem({ text: e instanceof Error ? e.message : '잠시 후 다시 시도해 주세요.', retry: () => { void run(task) } })
+      if (own === turn.current) setProblem({ text: e instanceof Error && !(e instanceof TypeError) ? e.message : '식당을 찾지 못했어요. 잠시 후 다시 시도해 주세요.', retry: () => { void run(task) } })
     } finally { if (own === turn.current) setBusy(false) }
   }
   const around = async (spot: Spot, spots: Spot[]) => ({ term, spots, spot, page: 1, ...await maps.restaurants(spot, 1) })
@@ -127,7 +129,8 @@ export function Restaurants({ maps }: { maps: MapProvider }) {
   useEffect(() => {
     const latest = turn
     if (term && last?.term !== term) begin.current()
-    return () => { latest.current++ } // An answer for a page that is gone counts for nothing.
+    // An answer for a place that the person left counts for nothing.
+    return () => { latest.current++; setBusy(false); setProblem(undefined) }
   }, [term])
 
   function submit(e: FormEvent<HTMLFormElement>) {

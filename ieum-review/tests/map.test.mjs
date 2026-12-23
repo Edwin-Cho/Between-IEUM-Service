@@ -129,6 +129,34 @@ describe('map', { concurrency: 3 }, () => {
     await done(page)
   })
 
+  test('returning to the earlier place while the next search runs or has failed leaves no trace of the other', async () => {
+    const page = await visit('/nearby?near=망원동')
+    await count(page, 15)
+    for (const [setting, sign] of [[{ slow: 700 }, '식당을 찾고 있어요.'], [{ slow: 0, fail: 'ERROR' }, '식당을 찾지 못했어요.']]) {
+      await page.evaluate(next => { Object.assign(window.pretend, next) }, setting)
+      await find(page, '시청역')
+      await page.getByText(sign).first().waitFor()
+      await find(page, '망원동')
+      await count(page, 15)
+      await page.waitForTimeout(800)
+      assert.deepEqual([await page.getByText(sign).count(), await page.getByRole('main').getByRole('alert').count(), await button(page, '더 보기').isEnabled(), await page.getByText('서울 마포구 망원동에서 직선').count()], [0, 0, true, 1], sign)
+    }
+    await done(page)
+  })
+
+  test('one map stays for every search, with Kakao’s own mark in view', async () => {
+    const page = await visit('/nearby?near=망원동')
+    await count(page, 15)
+    await page.evaluate(() => { window.pretend.maps[0].drag(.01, .01) })
+    await button(page, '이 지역에서 찾기').waitFor()
+    await find(page, '둔산동')
+    await page.getByText('대전 서구 둔산동에서 직선').waitFor()
+    assert.deepEqual([await page.evaluate(() => window.pretend.maps.length), await button(page, '이 지역에서 찾기').count()], [1, 0])
+    const [mark, frame] = await Promise.all([map(page).locator('a img').boundingBox(), map(page).boundingBox()])
+    assert.ok(mark.height > 5 && mark.y >= frame.y && mark.y + mark.height <= frame.y + frame.height, JSON.stringify([mark, frame]))
+    await done(page)
+  })
+
   test('nothing found: an unknown word, and a place without restaurants', async () => {
     const page = await visit('/nearby?near=없는곳')
     await page.getByText('‘없는곳’ 위치를 찾지 못했어요').waitFor()
