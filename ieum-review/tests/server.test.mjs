@@ -124,7 +124,7 @@ test('shows notices, endings, reasons and unread counts once a backend offers th
   await as(demo)
   const calls = []
   const note = { id: 'n1', userId: demo, meetingId: 'meeting-6', kind: 'removed', actorId: 'user-jiwoo', createdAt: '', readAt: null }
-  const store = await open(team, { ...basic,
+  const store = await open(team, { ...basic(team),
     load: async user => ({ requests: [{ id: 'own', meetingId: 'meeting-6', userId: user, status: 'CANCELLED', joinedAt: '', ended: 'removed' }],
       cancelled: { 'meeting-8': '식당 사정이 생겼어요' }, notices: [note], saved: ['meeting-1'], unread: { 'meeting-3': 2 } }),
     host: { cancel: async (...args) => { calls.push(args) } } })
@@ -196,6 +196,52 @@ test('a slow answer for one account never reaches the next one', async () => {
   assert.equal(store.snapshot().user, '')
   assert.deepEqual(store.snapshot().requests, [])
   assert.equal(store.snapshot().phase, 'ready')
+})
+
+test('a login that cannot be checked is not a logout, and losing one is explained', async () => {
+  await as(demo)
+  let offline = true, event
+  const source = { ...team, auth: { ...team.auth, onAuthChange: callback => { event = callback; return () => {} },
+    getCurrentUser: async () => { if (offline) throw Error('로그인 상태를 확인하지 못했어요.'); return team.auth.getCurrentUser() } } }
+  const store = await open(source)
+  event(null) // What the Supabase client says when a saved login could not be refreshed
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(store.snapshot().phase, 'failed')
+  offline = false
+  await store.reload()
+  assert.equal(store.snapshot().user, demo)
+  event(null)
+  await settled(store, '')
+  assert.match(store.snapshot().problem.text, /다시 로그인/)
+  event({ id: demo, email: '' })
+  await settled(store, demo)
+  assert.equal(store.snapshot().problem, null)
+})
+
+test('asks for news once a minute while in use, and loads only when there is some', async t => {
+  await as(demo)
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() })
+  let version = 'a', asked = 0, loads = 0, fail = false
+  const store = await open(team, { ...basic(team), load: user => { loads++; return basic(team).load(user) },
+    version: async () => { asked++; if (fail) throw Error('offline'); return version } })
+  const minutes = async n => { for (let i = 0; i < n; i++) { t.mock.timers.tick(60_000); await new Promise(resolve => setTimeout(resolve, 5)) } }
+  await minutes(1)
+  const start = loads
+  await minutes(2)
+  assert.deepEqual([asked, loads], [3, start])
+  version = 'b'
+  await minutes(1)
+  assert.equal(loads, start + 1)
+  fail = true
+  await minutes(1)
+  assert.equal(store.snapshot().problem, null)
+  await minutes(20)
+  assert.ok(asked <= 10, 'stops after ten minutes without use')
+  await team.auth.signOut()
+  await settled(store, '')
+  const last = asked
+  await minutes(1)
+  assert.equal(asked, last)
 })
 
 test('a chat room merges live messages once, and reads again after a lost connection', async () => {

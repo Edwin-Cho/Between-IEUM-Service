@@ -40,15 +40,16 @@ const supabase = open => `
   ${open ? `alter default privileges for role migrator in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges for role migrator in schema public grant all on functions to anon, authenticated, service_role;` : ''}`
 
-export async function start({ proposals = names, open = true } = {}) {
+/** `empty` leaves out the team's tables too, like a project that was just created. */
+export async function start({ proposals = names, open = true, empty = false } = {}) {
   const db = new PGlite({ extensions: { pgcrypto } })
   await db.exec(supabase(open))
   const migrate = async sql => {
     await db.exec('set role migrator')
     try { await db.exec(sql) } catch (e) { await db.exec('rollback'); throw e } finally { await db.exec('reset role') }
   }
-  for (const sql of await original()) await migrate(sql)
-  for (const name of proposals) await migrate(await read('proposals/' + name))
+  if (!empty) for (const sql of await original()) await migrate(sql)
+  if (!empty) for (const name of proposals) await migrate(await read('proposals/' + name))
 
   const admin = async (sql, values) => (await db.query(sql, values)).rows
   /** Run one statement the way the API does: as `authenticated` for a person, as `anon` for null. */

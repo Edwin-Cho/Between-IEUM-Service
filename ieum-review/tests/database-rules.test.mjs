@@ -22,7 +22,7 @@ test('finding 2: approvals stop at the last seat, and no path can store an overf
   const other = await d.meeting(host, { seats: 2 })
   const [a, b] = [await d.guest(other, host, 'PENDING'), await d.guest(other, host, 'PENDING')]
   await d.move(host, other, a, 'CONFIRMED')
-  await refused(d.move(host, other, b, 'CONFIRMED'), /정원/)
+  await refused(d.move(host, other, b, 'CONFIRMED'), /정원이 가득 찼어요/)
   assert.equal((await d.request(other, b)).status, 'PENDING')
   // Even an administrator with the rules switched off meets the constraint.
   await admin('alter table meetings disable trigger user')
@@ -225,6 +225,8 @@ test('finding 10: usage events are checked, trimmed and limited, and never raise
   assert.deepEqual((await stored('s1'))[0].properties, { path: '/meetings/:id' })
   await track(null, 's2', 'filter_applied', { menuCategory: '전골', location: '우리 집 앞', hasQuery: true, date: null, status: 'x'.repeat(101) })
   assert.deepEqual((await stored('s2'))[0].properties, { menuCategory: '전골', hasQuery: true, date: null })
+  await track(null, 's5', 'page_view', {}, host); await track(user, 's5', 'page_view', {}, host)
+  assert.deepEqual((await stored('s5')).map(r => r.user_id), [null, user], 'nobody can count as someone else')
   // Claims about the database have to be true.
   await track(null, 's3', 'chat_message_sent', { meetingId: id }); await track(user, 's3', 'join_requested', { meetingId: id })
   await track(user, 's3', 'meeting_created', { meetingId: id }); await track(host, 's3', 'chat_message_sent', { meetingId: 'not-an-id' })

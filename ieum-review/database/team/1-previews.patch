@@ -1,0 +1,18 @@
+diff --git a/.github/workflows/azure-static-web-apps.yml b/.github/workflows/azure-static-web-apps.yml
+index 0729da6..7913135 100644
+--- a/.github/workflows/azure-static-web-apps.yml
++++ b/.github/workflows/azure-static-web-apps.yml
+@@ -37,9 +37,10 @@ jobs:
+       - name: Build
+         run: npm run build
+         env:
+-          VITE_DATA_SOURCE: ${{ vars.VITE_DATA_SOURCE || 'mock' }}
+-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
++          # PR Preview 는 항상 Mock 으로 빌드해 운영 데이터베이스에 닿지 않게 합니다.
++          VITE_DATA_SOURCE: ${{ github.event_name == 'push' && vars.VITE_DATA_SOURCE || 'mock' }}
++          VITE_SUPABASE_URL: ${{ github.event_name == 'push' && secrets.VITE_SUPABASE_URL || '' }}
++          VITE_SUPABASE_ANON_KEY: ${{ github.event_name == 'push' && secrets.VITE_SUPABASE_ANON_KEY || '' }}
+ 
+       - name: Skip notice (no Azure token yet)
+         if: env.HAS_SWA_TOKEN != 'true'

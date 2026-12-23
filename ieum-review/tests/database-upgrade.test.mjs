@@ -54,7 +54,10 @@ test('the original schema really has the problems from the audit', () => using({
   assert.equal((await admin('select 1 from messages')).length, 0, '6: the chat went with it')
 }))
 
-for (const open of [true, false]) test(`upgrade and rollback on sample data (${open ? 'open' : 'closed'} default rights)`, () => using({ proposals: [], open }, async d => {
+// By number, and in the order that database/README.md recommends for the live project.
+const live = ['01', '03', '04', '02', '05'].map(n => names.find(name => name.startsWith(n)))
+for (const [open, order, back] of [[true, names, [...names].reverse()], [false, live, ['05', '04', '02', '03', '01'].map(n => names.find(name => name.startsWith(n)))]])
+  test(`upgrade and rollback on sample data (${open ? 'by number, open' : 'as recommended, closed'} default rights)`, () => using({ proposals: [], open }, async d => {
   await d.migrate(await seed())
   // Seed people have no login name of their own. Give one an email-derived nickname, as the original trigger did.
   const [someone] = await d.admin('select id, nickname from profiles order by id limit 1')
@@ -62,7 +65,7 @@ for (const open of [true, false]) test(`upgrade and rollback on sample data (${o
   await d.admin(`update profiles set nickname = 'kim.private' where id = $1`, [someone.id])
   const before = await catalog(d), [p, m] = [await rows(d, people), await rows(d, meals)]
 
-  for (const name of names) await d.migrate(await read('proposals/' + name))
+  for (const name of order) await d.migrate(await read('proposals/' + name))
   assert.deepEqual([await rows(d, people), await rows(d, meals)], [p, m], 'requests and meetings are unchanged')
   assert.deepEqual(await d.admin(`select id from meetings m where confirmed_count <> (select count(*) from meeting_participants where meeting_id = m.id and status = 'CONFIRMED')`), [])
   assert.deepEqual(await d.admin(`select nickname from profiles where id = $1`, [someone.id]), [{ nickname: '이음러' }])
@@ -82,7 +85,7 @@ for (const open of [true, false]) test(`upgrade and rollback on sample data (${o
   await assert.rejects(read('rollback/01_integrity.sql').then(d.migrate))
   assert.deepEqual(await catalog(d), full)
 
-  for (const name of [...names].reverse()) await d.migrate(await read('rollback/' + name))
+  for (const name of back) await d.migrate(await read('rollback/' + name))
   const now = await catalog(d)
   if (open) {
     // Older projects gave visitors rights the team never asked for. Those do not come back.
@@ -93,7 +96,7 @@ for (const open of [true, false]) test(`upgrade and rollback on sample data (${o
   assert.deepEqual([await rows(d, people), await rows(d, meals), await rows(d, 'select * from messages')], kept)
   assert.equal((await d.row(id)).status, 'CLOSED')
   // And forward again.
-  for (const name of names) await d.migrate(await read('proposals/' + name))
+  for (const name of order) await d.migrate(await read('proposals/' + name))
 }))
 
 test('the team’s sample data also loads after the proposals', () => using({}, async d => {

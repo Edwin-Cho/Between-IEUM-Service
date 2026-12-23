@@ -57,6 +57,31 @@ export interface BookmarkRepository {
   set(userId: string, meetingId: string, saved: boolean): Promise<void>
 }
 
+/** Sign-in help that AuthRepository lacks. Codes are typed in, so an email link never carries a login. */
+export interface AccountRepository {
+  resend(email: string): Promise<void>
+  confirm(email: string, code: string): Promise<void>
+  /** Gives the same answer for unknown addresses. */
+  requestReset(email: string): Promise<void>
+  /** Leaves the person signed in here, and signed out everywhere else. */
+  resetPassword(email: string, code: string, password: string): Promise<void>
+}
+export interface Report {
+  meetingId: string
+  reason: 'no_show' | 'harassment' | 'unsafe' | 'spam' | 'other'
+  details?: string
+  /** Without a person or message, the report is about the meal and its host. */
+  userId?: string
+  messageId?: string
+}
+export interface SafetyRepository {
+  blocked(): Promise<string[]>
+  /** Ends open requests between the two. The other person is not told. */
+  block(userId: string): Promise<void>
+  unblock(userId: string): Promise<void>
+  report(report: Report): Promise<void>
+}
+
 export interface Store {
   snapshot(): Snapshot
   subscribe(listener: () => void): () => void
@@ -69,4 +94,7 @@ export interface Store {
   chat: ChatReadRepository & Pick<ChatRepository, 'listMessages' | 'sendMessage'>
   notices: NoticeRepository
   bookmarks: BookmarkRepository
+  /** Absent in the demo. Their screens come with login (step 3) and safety (step 6). */
+  account?: AccountRepository & Pick<AuthRepository, 'signIn' | 'signUp' | 'signOut'>
+  safety?: SafetyRepository
 }

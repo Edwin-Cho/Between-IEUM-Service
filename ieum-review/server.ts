@@ -1,40 +1,65 @@
 // Fills the same Snapshot from the team's repositories, plus what their contract does not cover yet.
 // Not connected to anything: no file in this app imports a backend client. See Exchange/SUPABASE-AUDIT.md first.
 import { placeOf, regionOf } from '../src/features/discovery/format'
-import type { ChatConnectionStatus, Repositories } from '../src/services/types'
+import type { AuthRepository, ChatConnectionStatus, Repositories } from '../src/services/types'
 import type { Meeting, MeetingDraft, Message, Profile } from '../src/types/domain'
 import { device } from './bookmarks'
-import type { BookmarkRepository, ChatReadRepository, HostRepository, NoticeRepository, Request, Meal, Snapshot, Store } from './contracts'
+import type { AccountRepository, BookmarkRepository, HostRepository, NoticeRepository, Request, Meal, SafetyRepository, Snapshot, Store } from './contracts'
 import { checkCancel, checkDecision, checkDraft, checkEdit, checkMessage, current, isActive, type ReviewDraft } from './rules'
 
-/** Everything the team's repositories do not offer. Each part needs a database change that is still undecided. */
+type Team = Pick<Repositories, 'auth' | 'meetings' | 'chat'>
+type Person = Pick<Profile, 'id' | 'nickname'>
+
+/** Everything the team's repositories do not offer. supabase.ts provides it on the proposed schema. */
 export interface Extras {
+  /** Throws when the login cannot be checked, which is not the same as being signed out. */
+  currentUser: AuthRepository['getCurrentUser']
+  /** An empty userId is a guest. */
   load(userId: string): Promise<{
-    /** The viewer's own requests, including ended ones, which listMine leaves out */
+    /** Every request this viewer may see, including their own ended ones */
     requests: Request[]
-    /** Reason by meeting, for cancelled ones */
+    /** Reason by meeting, for cancelled ones. Empty when the viewer may not read it. */
     cancelled: Record<string, string>
     notices: Snapshot['notices']
     saved: string[]
     unread: Record<string, number>
+    /** Confirmed guests by meeting, when the team's own count cannot be used */
+    seats?: Record<string, number>
   }>
+  /** Leaves out people the viewer may not know. */
+  people(ids: string[]): Promise<Person[]>
+  /** Changes when there is something new. Without it, nothing is checked in the background. */
+  version?(): Promise<string>
   host: HostRepository
   notices: NoticeRepository
-  reads: ChatReadRepository
+  /** Up to one message, or all of them */
+  readChat(meetingId: string, lastMessageId?: string): Promise<void>
   bookmarks: BookmarkRepository
+  safety?: SafetyRepository
+  account?: AccountRepository
 }
 
 /** Runs on the team's current schema. Bookmarks stay on the device, and there are no notices or cancellations. */
-export const basic: Extras = {
-  load: async userId => ({ requests: [], cancelled: {}, notices: [], saved: device.of(userId), unread: {} }),
+export const basic = (team: Team): Extras => ({
+  currentUser: () => team.auth.getCurrentUser(),
+  async load(userId) {
+    const mine = userId ? await team.meetings.listMine(userId) : { hosted: [], joined: [] }
+    const lists = await Promise.all([...mine.hosted, ...mine.joined].map(m => team.meetings.listParticipants(m.id)))
+    return { requests: lists.flat(), cancelled: {}, notices: [], saved: device.of(userId), unread: {} }
+  },
+  people: async ids => (await Promise.all(ids.map(id => team.auth.getProfile(id)))).filter(p => p != null),
   host: { cancel: () => Promise.reject(Error('아직 모임을 취소할 수 없어요.')) },
   notices: { async markRead() {} },
-  reads: { async markRead() {} },
+  async readChat() {},
   bookmarks: { async set(userId, id, saved) { device.set(userId, id, saved) } },
-}
+})
 
 const empty: Snapshot = { user: '', profiles: [], meals: [], requests: [], messages: [], notices: [], saved: [], unread: {},
   phase: 'loading', problem: null, rooms: {} }
+
+const stranger = (id: string): Profile =>
+  ({ id, nickname: '이웃', bio: '', preferredCategories: [], preferredArea: '', trustScore: 0, createdAt: '' })
+const minute = 60_000
 
 // The team stores the neighbourhood and the place in one column, as "area · place".
 function toMeal(m: Meeting, cancelReason?: string): Meal {
@@ -47,10 +72,16 @@ function toDraft(draft: MeetingDraft): MeetingDraft {
     location: (area ? area + ' · ' : '') + draft.location.trim() }
 }
 
-export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' | 'chat'>, extras: Extras = basic): Store {
+export function createServerStore(team: Team, extras: Extras = basic(team)): Store {
   let view = empty
   let known = false
   let turn = 0
+  /** The person asked to sign out, so it needs no explanation. */
+  let leaving = false
+  let expired = false
+  let loadedAt = 0
+  let activeAt = Date.now()
+  let version: string | undefined
   let latest = Promise.resolve()
   const people = new Map<string, Profile>()
   const listeners = new Set<() => void>()
@@ -65,25 +96,21 @@ export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' |
     if (view.phase === 'failed') update({ phase: 'loading' })
     try {
       if (!known) {
-        const me = await team.auth.getCurrentUser()
+        const me = await extras.currentUser()
         if (own !== turn) return latest
         known = true
         update({ user: me?.id ?? '' })
       }
       const { user } = view
       if (user) await adopt(user)
-      const [all, mine, extra] = await Promise.all([
-        team.meetings.list(),
-        user ? team.meetings.listMine(user) : { hosted: [], joined: [] },
-        user ? extras.load(user) : basic.load(''),
-      ])
-      const lists = await Promise.all([...mine.hosted, ...mine.joined].map(m => team.meetings.listParticipants(m.id)))
-      const requests = new Map<string, Request>(lists.flat().map(p => [p.id, p]))
-      for (const p of extra.requests) requests.set(p.id, p)
-      await meet([user, ...all.map(m => m.hostId), ...[...requests.values()].map(p => p.userId)])
+      const [all, extra] = await Promise.all([team.meetings.list(), extras.load(user)])
+      const met = await meet(user, [...all.map(m => m.hostId), ...extra.requests.map(p => p.userId), ...view.messages.map(row => row.senderId)])
       if (own !== turn) return latest
-      update({ meals: all.map(m => toMeal(m, extra.cancelled[m.id])), requests: [...requests.values()], profiles: [...people.values()],
-        notices: extra.notices, saved: extra.saved, unread: extra.unread, phase: 'ready', problem: null })
+      met()
+      loadedAt = Date.now()
+      update({ meals: all.map(m => toMeal({ ...m, confirmedCount: extra.seats?.[m.id] ?? m.confirmedCount }, extra.cancelled[m.id])),
+        requests: extra.requests, notices: extra.notices, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready',
+        problem: expired ? { text: '로그아웃됐어요. 계속하려면 다시 로그인해 주세요.' } : null })
     } catch (e) {
       if (own !== turn) return latest
       update({ phase: view.phase === 'ready' ? 'ready' : 'failed',
@@ -91,11 +118,16 @@ export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' |
     }
   }
 
-  async function meet(ids: string[]) {
-    await Promise.all([...new Set(ids)].filter(id => id && !people.has(id)).map(async id => {
-      const found = await team.auth.getProfile(id)
-      people.set(id, found ?? { id, nickname: '이웃', bio: '', preferredCategories: [], preferredArea: '', trustScore: 0, createdAt: '' })
-    }))
+  // The viewer's own profile comes whole, everyone else's as a name. Someone unknown is asked for again next time.
+  async function meet(user: string, ids: string[]) {
+    const others = [...new Set(ids)].filter(id => id !== user && !people.has(id))
+    const [me, found] = await Promise.all([user && !people.has(user) ? team.auth.getProfile(user) : null, others.length ? extras.people(others) : []])
+    return () => {
+      if (me) people.set(me.id, me)
+      for (const p of found) people.set(p.id, { ...stranger(p.id), ...p })
+      const all = new Set([...view.profiles.map(p => p.id), ...people.keys(), user, ...others].filter(Boolean))
+      view = { ...view, profiles: [...all].map(id => people.get(id) ?? stranger(id)) }
+    }
   }
 
   // Guest bookmarks move one by one, so a failure keeps the rest for the next visit.
@@ -108,7 +140,10 @@ export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' |
 
   function become(user: string) {
     if (known && user === view.user) return
+    expired = !!view.user && !user && !leaving
+    leaving = false
     known = true
+    people.clear()
     update({ ...empty, user })
     void load()
   }
@@ -127,16 +162,42 @@ export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' |
   function merge(rows: Message[]) {
     const all = new Map([...view.messages, ...rows].map(row => [row.id, row]))
     update({ messages: [...all.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)) })
+    // Someone who left the meal is no longer in its list, but their messages still need a name.
+    const { user, profiles } = view
+    const unknown = rows.map(row => row.senderId).filter(id => !profiles.some(p => p.id === id))
+    if (unknown.length) meet(user, unknown).then(met => { if (view.user === user) { met(); update({}) } }, () => { /* The next load asks again. */ })
   }
 
+  const away = () => globalThis.document?.hidden || globalThis.navigator?.onLine === false
+  /** Ask one small question a minute while the page is in use, and load only when the answer changed. */
+  async function poll() {
+    const { user } = view
+    if (!extras.version || !user || view.phase !== 'ready' || away() || Date.now() - activeAt > 10 * minute) return
+    try {
+      const next = await extras.version()
+      if (view.user !== user || next === version) return
+      version = next
+      void load()
+    } catch { /* Not something the person asked for, so it stays quiet. */ }
+  }
+  const timer: unknown = setInterval(() => { void poll() }, minute)
+  // Only Node has this. It lets the tests end.
+  if (typeof timer === 'object') (timer as { unref(): void }).unref()
+  for (const type of ['pointerdown', 'keydown']) globalThis.addEventListener?.(type, () => { activeAt = Date.now() }, { passive: true })
+
   // Leave the callback before asking for data. The Supabase client can stall on calls made inside it.
-  team.auth.onAuthChange(me => { setTimeout(() => become(me?.id ?? '')) })
+  // It also says "nobody" when a saved login could not be checked, so before the first check only a person counts.
+  team.auth.onAuthChange(me => { setTimeout(() => { if (me || known) become(me?.id ?? '') }) })
   device.subscribe(() => { if (!view.user) update({ saved: device.of('') }) })
   globalThis.addEventListener?.('online', () => { void load() })
   globalThis.addEventListener?.('offline', () => {
     if (view.phase === 'ready') update({ problem: { text: '인터넷 연결이 끊겼어요. 마지막으로 불러온 내용이에요.' } })
   })
-  globalThis.document?.addEventListener('visibilitychange', () => { if (!document.hidden) void load() })
+  globalThis.document?.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    activeAt = Date.now()
+    if (activeAt - loadedAt > 10_000) void load()
+  })
   void load()
 
   return {
@@ -199,8 +260,9 @@ export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' |
         merge([row])
         return row
       },
-      async markRead(id, userId) {
-        await extras.reads.markRead(id, userId)
+      async markRead(id) {
+        // In an open room, a message that has not arrived here yet stays unread.
+        await extras.readChat(id, view.rooms[id] && view.messages.findLast(row => row.meetingId === id)?.id)
         if (view.unread[id]) update({ unread: { ...view.unread, [id]: 0 } })
       },
     },
@@ -213,7 +275,8 @@ export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' |
     },
     bookmarks: {
       async set(userId, id, saved) {
-        await (userId ? extras.bookmarks : basic.bookmarks).set(userId, id, saved)
+        if (userId) await extras.bookmarks.set(userId, id, saved)
+        else device.set('', id, saved)
         const rest = view.saved.filter(other => other !== id)
         update({ saved: saved ? [id, ...rest] : rest })
       },
@@ -222,9 +285,19 @@ export function createServerStore(team: Pick<Repositories, 'auth' | 'meetings' |
       async updateProfile(id, change) {
         const profile = await team.auth.updateProfile(id, change)
         people.set(id, profile)
-        update({ profiles: [...people.values()] })
+        update({ profiles: view.profiles.map(p => p.id === id ? profile : p) })
         return profile
       },
     },
+    account: extras.account && {
+      ...extras.account,
+      signIn: (email, password) => team.auth.signIn(email, password),
+      signUp: (email, password, nickname) => team.auth.signUp(email, password, nickname),
+      async signOut() {
+        leaving = true
+        try { await team.auth.signOut() } catch (e) { leaving = false; throw e }
+      },
+    },
+    safety: extras.safety && { ...extras.safety, block: id => write(() => extras.safety!.block(id)) },
   }
 }

@@ -1,0 +1,70 @@
+# Database proposals
+
+SQL for the 12 findings of the Supabase audit. **Nothing here is applied automatically.** The files are deliberately not in `supabase/migrations/`, and none has been run on a Supabase project. They extend the team's `001` and `002`, which stay unchanged.
+
+| Proposal | Audit findings | What it does | Effect on the team's app |
+|---|---|---|---|
+| `01_integrity` | 2, 3, 4, 5, 6, 9 | One decision at a time per meeting, allowed status changes only, seat limit as a constraint, cancelling instead of deleting, request history, times set by the database | None |
+| `02_privacy` | 7, 8 | Own profile only, nicknames for people you have a reason to know, participants visible only to those involved, no nickname from an email address | **Needs `team/2-adapter.patch` first** |
+| `03_activity` | none (new features) | Notices, bookmarks, unread chat, one combined request | None |
+| `04_analytics` | 10 | Checks, trims and limits usage events | Search places and referrers are no longer stored |
+| `05_safety` | none (new features) | Block and report. Needs 02 | None |
+
+Finding 1 is `team/1-previews.patch`: pull request previews always use sample data. Both patches fit all current branches: `git apply --ignore-whitespace ieum-review/database/team/1-previews.patch`. Findings 11 and 12 are in `../supabase.ts`, `../server.ts` and `team/2-adapter.patch`.
+
+## How the rules hold
+
+- Every rule sits in a trigger, constraint, column right or access rule, so a direct API call meets it too. The team's three functions are replaced, not stacked.
+- A change to a request locks its meeting row first, then reads the seats. Changing seats and cancelling lock the same row.
+- Notices are written by triggers in the same transaction as the change. A failed change leaves none, and a repeated one adds none.
+- Seat counts are public in `meetings.confirmed_count`. Visitors can still read bare `(meeting, CONFIRMED)` rows, which the current adapter counts. They never see who it is.
+- Realtime stays on `messages` only.
+
+## Known limits
+
+- Limits on usage events stop one browser or script. A large attack from many addresses needs limits in front of the database or a CAPTCHA. Such an attack can also use up the visitors' shared limit, so real visits go uncounted for that time.
+- If someone applies in the same instant as a block, the request can stay open. It cannot be approved.
+- Deleting an account while its meal is being approved can make one of the two fail with a deadlock error (`40P01`). Nothing is half done, and trying again works.
+- `private.participation_log` grows with every change. Decide how long to keep it before release.
+
+## Applying them (team decision, with a backup)
+
+1. Export the database. The free plan has no automatic backups.
+2. Check that the live schema matches `001` and `002`. Nobody has compared them yet. Then run these. The first must return no rows:
+   ```sql
+   select m.id from meetings m join meeting_participants p on p.meeting_id = m.id and p.status = 'CONFIRMED'
+     group by m.id having count(*) + 1 > m.max_participants;
+   select count(*) from messages where btrim(content) = '';
+   select nspname from pg_namespace where nspname = 'private';
+   ```
+3. `team/1-previews.patch`, then `01`, `03`, `04`.
+4. Publish `team/2-adapter.patch`. It also works before `02`. Tabs left open on the old version show 0 guests after `02` until they are reloaded.
+5. `02`, then `05`. Offer reporting only when `MODERATION.md` is met.
+
+Each file is one transaction, so it applies completely or not at all.
+
+## Going back
+
+Run the file with the same name in `rollback/`, newest first: `05`, `04`, `02`, `03`, `01`. A wrong order stops without changing anything. The tests compare the result with the original schema.
+
+| Undoing | Loses | Stays changed |
+|---|---|---|
+| `05` | Blocks and reports | |
+| `04` | | |
+| `03` | Notices, bookmarks, read positions | |
+| `02` | | Nicknames that came from an email address stay `이음러` |
+| `01` | Cancellation reasons, request history | Cancelled meetings stay closed. Projects with open default rights keep only the rights `001` names |
+
+## Tests
+
+PGlite lives outside the repository. Set `IEUM_PGLITE` to the folder that contains it if that is not `../.dbtest`.
+
+```
+node --test ieum-review/tests/database-rules.test.mjs      rules and access, as visitor and as members
+node --test ieum-review/tests/database-upgrade.test.mjs    existing data, rollback, and the original problems
+node --test ieum-review/tests/database-api.test.mjs        the team's adapter and this app's data layer on top
+```
+
+They use one connection, a copied login function and probably a newer PostgreSQL than Supabase runs. They say nothing about simultaneous actions, real login or live chat. `tests/integration/supabase.test.mjs` checks those on a separate test project that `build-test-project.mjs` prepares. It refuses every other project.
+
+Still by hand on the test project, because they send email: sign-up confirmation, resend and password reset. Both email templates must contain `{{ .Token }}`. Since June 2026, new free projects can only edit templates with their own mail service.

@@ -1,0 +1,59 @@
+diff --git a/src/services/supabase/supabaseRepositories.ts b/src/services/supabase/supabaseRepositories.ts
+index d841237..b8f4484 100644
+--- a/src/services/supabase/supabaseRepositories.ts
++++ b/src/services/supabase/supabaseRepositories.ts
+@@ -47,6 +47,8 @@ interface MeetingRow {
+   description: string
+   estimated_cost: number | null
+   created_at: string
++  /** 데이터베이스가 계산한 확정 참여자 수 (제안 01 적용 후). 없으면 직접 셉니다. */
++  confirmed_count?: number
+ }
+ 
+ interface ParticipantRow {
+@@ -153,9 +155,12 @@ function dayRange(date: string): [string, string] {
+ const sanitize = (text: string) => text.replace(/[%,()*\\]/g, ' ').trim()
+ 
+ export function createSupabaseRepositories(client: SupabaseClient): Repositories {
+-  /** 모임 목록에 확정 참여자 수를 붙임 (쿼리 1회 추가) */
++  /** 모임 목록에 확정 참여자 수를 붙임. 참여자가 누구인지 볼 수 없어도 인원수는 맞아야 합니다. */
+   async function withCounts(rows: MeetingRow[]): Promise<Meeting[]> {
+     if (rows.length === 0) return []
++    if (rows.every((r) => r.confirmed_count !== undefined)) {
++      return rows.map((r) => toMeeting(r, r.confirmed_count ?? 0))
++    }
+     const { data, error } = await client
+       .from('meeting_participants')
+       .select('meeting_id')
+@@ -174,7 +179,11 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
+ 
+   const auth: AuthRepository = {
+     async getCurrentUser() {
+-      const { data } = await client.auth.getUser()
++      const { data, error } = await client.auth.getUser()
++      // 네트워크 오류는 로그아웃이 아닙니다.
++      if (error?.name === 'AuthRetryableFetchError') {
++        throw new Error('로그인 상태를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
++      }
+       return data.user ? { id: data.user.id, email: data.user.email ?? '' } : null
+     },
+ 
+@@ -223,8 +232,16 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
+ 
+     async getProfile(userId) {
+       const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
+-      if (error) fail(error, '프로필을 불러오지 못했어요.')
+-      return data ? toProfile(data as ProfileRow) : null
++      // 제안 02 적용 후에는 본인 프로필만 읽을 수 있고, 다른 사람은 닉네임만 받습니다.
++      if (error && error.code !== '42501') fail(error, '프로필을 불러오지 못했어요.')
++      if (data) return toProfile(data as ProfileRow)
++      const other = await client.rpc('get_public_profiles', { p_ids: [userId] })
++      if (other.error?.code === 'PGRST202') return null // 제안 02 적용 전
++      if (other.error) fail(other.error, '프로필을 불러오지 못했어요.')
++      const [found] = other.data as Pick<ProfileRow, 'id' | 'nickname'>[]
++      return found
++        ? { ...found, bio: '', preferredCategories: [], preferredArea: '', trustScore: 0, createdAt: '' }
++        : null
+     },
+ 
+     async updateProfile(userId, update) {
