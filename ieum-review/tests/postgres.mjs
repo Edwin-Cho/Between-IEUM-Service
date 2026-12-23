@@ -32,6 +32,8 @@ const supabase = open => `
     unique (provider_id, provider));
   create function auth.uid() returns uuid language sql stable as
     $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   grant usage on schema auth, extensions to anon, authenticated, service_role, migrator;
   grant all on auth.users, auth.identities to migrator;
   alter schema public owner to migrator;
@@ -52,9 +54,9 @@ export async function start({ proposals = names, open = true, empty = false } = 
   if (!empty) for (const name of proposals) await migrate(await read('proposals/' + name))
 
   const admin = async (sql, values) => (await db.query(sql, values)).rows
-  /** Run one statement the way the API does: as `authenticated` for a person, as `anon` for null. */
+  /** Run one statement the way the API does: as `authenticated` for a person (or the whole content of a login), as `anon` for null. */
   const as = (user, sql, values) => db.transaction(async tx => {
-    await tx.query("select set_config('request.jwt.claims', $1, true)", [user ? JSON.stringify({ sub: user, role: 'authenticated' }) : ''])
+    await tx.query("select set_config('request.jwt.claims', $1, true)", [user ? JSON.stringify({ role: 'authenticated', ...typeof user === 'string' ? { sub: user } : user }) : ''])
     await tx.exec('set local role ' + (user ? 'authenticated' : 'anon'))
     return (await tx.query(sql, values)).rows
   })

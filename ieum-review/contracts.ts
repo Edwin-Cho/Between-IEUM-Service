@@ -67,6 +67,8 @@ export interface AccountRepository {
   requestReset(email: string): Promise<void>
   /** Leaves the person signed in here, and signed out everywhere else. */
   resetPassword(email: string, code: string, password: string): Promise<void>
+  /** Deletes the account for good, and signs out. Meals to come are cancelled, and past ones stay for the others without a name. */
+  remove(password: string): Promise<void>
 }
 export interface Report {
   meetingId: string

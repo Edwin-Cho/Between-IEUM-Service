@@ -1,4 +1,4 @@
-// What the team's adapter lacks, for a database with all five proposals from database/proposals.
+// What the team's adapter lacks, for a database with all proposals from database/proposals.
 // Not connected: nothing in this app calls it, and the type import below is removed when building.
 // Later: connect(createServerStore(team, createSupabaseExtras(client)))
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -149,6 +149,16 @@ export function createSupabaseExtras(client: SupabaseClient): Extras {
         if (error) throw Error(explain(error, '비밀번호를 바꾸지 못했어요. ' + later))
         recovering = ''
         await client.auth.signOut({ scope: 'others' }) // The password is changed even if this fails.
+      },
+      async remove(password) {
+        const { data } = await client.auth.getSession()
+        const email = data.session?.user.email
+        if (!email) throw Error('로그인이 만료됐어요. 다시 로그인해 주세요.')
+        // The database accepts this only right after a login.
+        const { error } = await client.auth.signInWithPassword({ email, password })
+        if (error) throw Error(error.code === 'invalid_credentials' ? '비밀번호가 맞지 않아요.' : explain(error, later))
+        await ask(client.rpc('delete_my_account'), '계정을 삭제하지 못했어요. ' + later)
+        await client.auth.signOut({ scope: 'local' })
       },
     },
   }

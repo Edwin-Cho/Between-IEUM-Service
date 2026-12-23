@@ -9,6 +9,7 @@ SQL for the 12 findings of the Supabase audit. **Nothing here is applied automat
 | `03_activity` | none (new features) | Notices, bookmarks, unread chat, one combined request | None |
 | `04_analytics` | 10 | Checks, trims and limits usage events | Search places and referrers are no longer stored |
 | `05_safety` | none (new features) | Block, report, and limits against flooding. Needs 02 | None |
+| `06_leaving` | none (new feature) | Deleting an account: guests of coming meals are told, past meals stay for the others without the person. Needs all others | None. Meant to apply as well when an account is deleted in the Supabase dashboard, which nobody has tried yet |
 
 Finding 1 is `team/1-previews.patch`: pull request previews always use sample data. Both patches fit all current branches: `git apply --ignore-whitespace ieum-review/database/team/1-previews.patch`. Findings 11 and 12 are in `../supabase.ts`, `../server.ts` and `team/2-adapter.patch`.
 
@@ -26,8 +27,9 @@ Finding 1 is `team/1-previews.patch`: pull request previews always use sample da
 - Limits on usage events stop one browser or script. A large attack from many addresses needs limits in front of the database or a CAPTCHA. Such an attack can also use up the visitors' shared limit, so real visits go uncounted for that time.
 - A block does not keep two people out of a third person's meal. They see each other's names once both are confirmed.
 - One account can send 30 messages a minute, have 20 open meals and apply 60 times an hour. The numbers are in `05_safety`.
-- Deleting the account of a host removes their meals without telling the guests. Cancel those meals first.
-- Deleting an account while its meal is being approved can make one of the two fail with a deadlock error (`40P01`). Nothing is half done, and trying again works.
+- Before `06`, deleting the account of a host removes their meals without telling the guests. With `06` they are cancelled with a reason.
+- Someone who deletes their account in the same moment as another person blocks them could still meet a deadlock error (`40P01`). Nothing is half done, and trying again works. Applying and approving at the same moment were tested on real Supabase and never fail this way.
+- After `06`, a profile without a login belongs to someone who left. It is called 탈퇴한 이웃. The dashboard's "soft delete" is only a mark on the login and removes nothing.
 - `private.participation_log` grows with every change. Decide how long to keep it before release.
 
 ## A weakness in the live schema today
@@ -50,16 +52,17 @@ alter table public.meetings add constraint meetings_meet_at_check check (meet_at
    ```
 3. `team/1-previews.patch`, then `01`, `03`, `04`.
 4. Publish `team/2-adapter.patch`. It also works before `02`. Tabs left open on the old version show 0 guests after `02` until they are reloaded.
-5. `02`, then `05`. Offer reporting only when `MODERATION.md` is met.
+5. `02`, then `05`, then `06`. Offer reporting only when `MODERATION.md` is met.
 
 Each file is one transaction, so it applies completely or not at all.
 
 ## Going back
 
-Run the file with the same name in `rollback/`, newest first: `05`, `04`, `02`, `03`, `01`. A wrong order stops without changing anything. The tests compare the result with the original schema.
+Run the file with the same name in `rollback/`, newest first: `06`, `05`, `04`, `02`, `03`, `01`. A wrong order stops without changing anything. The tests compare the result with the original schema.
 
 | Undoing | Loses | Stays changed |
 |---|---|---|
+| `06` | What people who left still shared: past meals they hosted, their seats in past meals | |
 | `05` | Blocks and reports | |
 | `04` | | |
 | `03` | Notices, bookmarks, read positions | |
@@ -82,7 +85,8 @@ They use one connection and a copied login function, so they say nothing about s
 ```
 supabase.test.mjs   people acting at the same moment, access through the real API, sessions, live chat
 emails.test.mjs     sign-up codes, resend, password reset (Supabase on this computer only, it reads the test inbox)
-journey.test.mjs    the live build in two browsers with real login, emails and live chat (the same)
+journey.test.mjs    the live build in two and three browsers with real login, emails and live chat (the same)
+leaving.test.mjs    deleting an account while others apply or approve (the same)
 ```
 
 All of them pass on Supabase running in Docker (PostgreSQL 17). Supabase's online service and delivery to a real mailbox are not tested.

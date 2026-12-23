@@ -4,6 +4,7 @@ import { placeOf, regionOf } from '../src/features/discovery/format'
 import type { AuthRepository, ChatConnectionStatus, ChatRepository, Repositories } from '../src/services/types'
 import type { Meeting, MeetingDraft, Message, Profile } from '../src/types/domain'
 import { device } from './bookmarks'
+import { clearDrafts } from './drafts'
 import type { AccountRepository, BookmarkRepository, HostRepository, NoticeRepository, Request, Meal, SafetyRepository, Snapshot, Store } from './contracts'
 import { checkCancel, checkDecision, checkDraft, checkEdit, checkMessage, current, isActive, type ReviewDraft } from './rules'
 
@@ -341,6 +342,11 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       async signOut() {
         leaving = true
         try { await team.auth.signOut() } catch (e) { leaving = false; throw e }
+      },
+      async remove(password) {
+        leaving = true
+        try { await extras.account!.remove(password) } catch (e) { leaving = false; throw e }
+        clearDrafts()
       },
     },
     insights: team.analytics,

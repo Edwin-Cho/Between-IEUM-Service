@@ -48,6 +48,11 @@ const account = {
     }
     if (password === 'password') throw Error('더 길고 추측하기 어려운 비밀번호를 적어 주세요.')
   },
+  async remove(password) {
+    await call('remove', password)
+    if (password !== 'password1') throw Error('비밀번호가 맞지 않아요.')
+    await team.auth.signOut()
+  },
 }
 const auth = {
   ...team.auth,

@@ -1,4 +1,4 @@
--- Undo proposal 01. Undo 02 to 05 first. Deletes cancellation reasons and the request history. Export them first.
+-- Undo proposal 01. Undo 02 to 06 first. Deletes cancellation reasons and the request history. Export them first.
 -- Cancelled meetings stay CLOSED. The team's original functions and access rules come back exactly as they were.
 begin;
 
@@ -104,6 +104,7 @@ drop table public.meeting_cancellations;
 drop table private.participation_log;
 drop function private.can_meet(uuid, uuid);
 drop function private.my_meetings(boolean);
+drop function private.has_left(uuid);
 drop schema private; -- fails if anything else was added to it, on purpose
 
 alter table public.messages drop constraint messages_not_blank;

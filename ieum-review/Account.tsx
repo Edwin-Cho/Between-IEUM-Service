@@ -7,7 +7,7 @@ type Step = 'login' | 'join' | 'code' | 'forgot' | 'reset'
 const isTab = (step: Step) => step === 'login' || step === 'join'
 const titles: Record<Step, string> = { login: '로그인', join: '회원가입', code: '이메일 확인', forgot: '비밀번호 찾기', reset: '새 비밀번호' }
 
-function Password({ label = '비밀번호', fresh }: { label?: string; fresh?: boolean }) {
+export function Password({ label = '비밀번호', fresh }: { label?: string; fresh?: boolean }) {
   const [shown, setShown] = useState(false)
   return <div className={s.password}>
     <label>{label}{fresh && ' (8자 이상)'}<input name="password" type={shown ? 'text' : 'password'} required minLength={fresh ? 8 : undefined}

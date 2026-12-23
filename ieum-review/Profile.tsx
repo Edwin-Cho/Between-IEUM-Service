@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChartColumn, ChevronRight, Pencil } from 'lucide-react'
 import { BRAND_ARTWORK } from '../src/components/ui/artworkSources'
 import { MENU_CATEGORIES, type AnalyticsSummary, type Profile as Person } from '../src/types/domain'
 import { account, auth, canChat, insights, signOut, useReview } from './review'
 import { useAction } from './navigation'
-import { Go, Guest, SavedLink, Status, Summary } from './Shared'
+import { Password } from './Account'
+import { Confirm, Go, Guest, SavedLink, Status, Summary } from './Shared'
 import { Blocked } from './Safety'
 import s from './Review.module.css'
 
@@ -31,6 +32,30 @@ function Editor({ profile, done }: { profile: Person; done: () => void }) {
     <div className={s.pair}><button type="button" className={s.secondary} onClick={done}>취소</button>
       <button type="submit" className={s.primary}>프로필 저장</button></div>
   </form>
+}
+
+/** Says what goes and what stays before it asks for the password. */
+function Leave() {
+  const { user, meals, requests } = useReview()
+  const { run, error } = useAction()
+  const busy = useRef(false)
+  const open = meals.filter(m => m.status !== 'CLOSED')
+  const hosted = open.filter(m => m.hostId === user).length
+  const joined = open.filter(m => requests.some(p => p.meetingId === m.id && p.userId === user && p.status !== 'CANCELLED')).length
+  function leave(values: FormData) {
+    if (busy.current) return
+    busy.current = true // Until it fails. After it worked, a second tap has nothing left to do.
+    void run(() => account!.remove(String(values.get('password'))).catch(e => { busy.current = false; throw e }), '계정을 삭제했어요.')
+  }
+  return <div className={s.leave}>
+    <Confirm label="계정 삭제" small question="계정을 삭제할까요? 되돌릴 수 없어요." action="삭제하기" onConfirm={leave} fields={<>
+      {hosted > 0 && <p>직접 만든 예정 모임 {hosted}개는 사라져요. 신청한 사람이 있으면 취소됐다고 알려요.</p>}
+      {joined > 0 && <p>신청했거나 참여하는 예정 모임 {joined}개에서 빠져요.</p>}
+      <p>프로필, 북마크, 내가 보낸 메시지가 지워져요. 함께한 지난 모임에는 ‘탈퇴한 이웃’으로 남아요.</p>
+      <Password />
+    </>} />
+    {error && <p role="alert">{error}</p>}
+  </div>
 }
 
 export function Profile() {
@@ -65,6 +90,7 @@ export function Profile() {
           {error && <p role="alert">{error}</p>}
         </section>
         <Blocked />
+        {p && account && <Leave />}
       </div>
     </div>
   </>

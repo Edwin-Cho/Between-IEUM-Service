@@ -420,16 +420,79 @@ test('the access rules look up the caller once, not once per row', async () => {
   }
 })
 
-test('deleting an account frees its seats and removes its private data', async () => {
-  const host = await d.person(), id = await d.meeting(host, { seats: 2 }), user = await d.guest(id, host)
-  await as(user, 'insert into bookmarks (user_id, meeting_id) values ($1, $2)', [user, id])
-  await d.move(user, id, user, 'CANCELLED'); await d.move(user, id, user, 'PENDING'); await d.move(host, id, user, 'CONFIRMED')
-  await admin('delete from auth.users where id = $1', [user])
-  assert.deepEqual([(await d.row(id)).status, (await d.row(id)).confirmed_count], ['OPEN', 0])
-  for (const table of ['bookmarks', 'notices', 'private.participation_log']) assert.equal((await admin(`select 1 from ${table} where user_id = $1`, [user])).length, 0)
-  await d.guest(id, host)
-  await admin('delete from auth.users where id = $1', [host])
-  assert.equal(await d.row(id), undefined)
+const leave = user => as({ sub: user, amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] }, 'select delete_my_account()')
+const names = (user, ids) => as(user, 'select * from get_public_profiles($1)', [ids]).then(rows => rows.map(r => r.nickname))
+/** Every column in the database that still holds this text. */
+async function traces(text) {
+  const columns = await admin(`select table_schema || '.' || table_name as t, column_name as c from information_schema.columns join information_schema.tables using (table_schema, table_name)
+    where table_schema in ('public', 'private', 'auth') and table_type = 'BASE TABLE'`)
+  const found = await Promise.all(columns.map(({ t, c }) => admin(`select 1 from ${t} where "${c}"::text like '%' || $1 || '%' limit 1`, [text]).then(rows => rows.length ? [t + '.' + c] : [])))
+  return found.flat()
+}
+
+for (const [how, go] of [['in the app', leave], ['in the dashboard', id => admin('delete from auth.users where id = $1', [id])]])
+  test(`leaving ${how}: meals to come end with a word to the others, and past ones stay without the person`, async () => {
+    const me = await d.person('떠날사람', 'leaver-' + how.length + '@synthetic.invalid'), [a, b, c] = [await d.person(), await d.person(), await d.person()]
+    const [hosted, joined, asked, lonely, past, been] = [await d.meeting(me, { seats: 3 }), await d.meeting(a, { seats: 2 }), await d.meeting(a), await d.meeting(me), await d.meeting(me), await d.meeting(a)]
+    await d.apply(a, hosted); await d.apply(b, hosted); await d.move(me, hosted, a, 'CONFIRMED')
+    await d.apply(me, joined); await d.move(a, joined, me, 'CONFIRMED'); await d.apply(me, asked)
+    await d.apply(a, past); await d.move(me, past, a, 'CONFIRMED'); await d.apply(me, been); await d.move(a, been, me, 'CONFIRMED')
+    await admin(`update meetings set description = '연락은 010-0000-0000' where id = $1`, [past])
+    const said = await d.say(me, been, '제 번호는 비밀이에요'), kept = await d.say(a, past, '맛있었어요')
+    await as(me, 'insert into bookmarks (user_id, meeting_id) values ($1, $2)', [me, asked])
+    await as(me, `insert into analytics_events (session_id, event_name, user_id) values ('leave', 'page_view', $1)`, [me])
+    await as(c, 'select block_person($1)', [me])
+    await as(a, `select report_problem($1, 'harassment', '', $2, $3)`, [been, me, said])
+    await as(me, `select report_problem($1, 'spam')`, [joined])
+    await backdate(past); await backdate(been)
+
+    await go(me)
+    // Those who were coming are told, with a reason. The free seat can be taken again.
+    assert.deepEqual([(await d.row(hosted)).status, await unread(a, hosted), await unread(b, hosted)], ['CLOSED', ['cancelled'], ['cancelled']])
+    assert.deepEqual(await as(a, 'select reason from meeting_cancellations where meeting_id = $1', [hosted]), [{ reason: '호스트가 이음을 떠났어요.' }])
+    assert.deepEqual([(await d.row(joined)).status, (await d.row(joined)).confirmed_count, await unread(a, joined)], ['OPEN', 0, ['left']])
+    assert.equal((await admin(`select 1 from meeting_participants where meeting_id = $1`, [asked])).length, 0)
+    assert.equal(await d.row(lonely), undefined, 'nobody else was in it')
+    // Past meals stay for the others, with a name that says it.
+    const { host_id: nobody, description, status, confirmed_count } = await d.row(past)
+    assert.deepEqual([await names(a, [nobody]), description, status, confirmed_count], [['탈퇴한 이웃'], '', 'OPEN', 1])
+    assert.deepEqual((await as(a, 'select id from messages where meeting_id = $1', [past])), [{ id: kept }])
+    const [seat] = await as(a, 'select user_id, status from meeting_participants where meeting_id = $1', [been])
+    assert.deepEqual([seat.status, await names(a, [seat.user_id])], ['CONFIRMED', ['탈퇴한 이웃']])
+    assert.deepEqual(await names(a, (await notices(a, joined)).map(n => n.actor_id)), ['탈퇴한 이웃'])
+    // A report keeps its evidence. Everything else about the person is gone, in every table.
+    assert.deepEqual((await admin('select evidence, reporter_id, status, subject_id from reports where meeting_id = $1', [been])), [{ evidence: '제 번호는 비밀이에요', reporter_id: a, status: 'open', subject_id: nobody }])
+    for (const text of [me, '떠날사람', 'leaver-' + how.length, '010-0000-0000']) assert.deepEqual(await traces(text), [], text)
+    assert.deepEqual(await traces('제 번호는'), ['public.reports.evidence'])
+    // A login that has not run out yet can do nothing in the name of nobody.
+    await refused(d.meeting(me), { code: '23503' })
+    assert.deepEqual(await as(me, 'select * from profiles'), [])
+    // The others go on as before.
+    const next = await d.person(); await d.apply(next, joined); await d.move(a, joined, next, 'CONFIRMED')
+    await go(a); await go(b)
+    assert.equal((await admin('select 1 from profiles where id = $1', [a])).length, 0)
+  })
+
+test('leaving: only the own account, only right after a login, and nothing stays of someone who shared nothing', async () => {
+  const [me, other] = [await d.person(), await d.person()], before = Math.floor(Date.now() / 1000) - 400
+  for (const claims of [me, { sub: me, amr: [] }, { sub: me, amr: [{ method: 'password', timestamp: before }] }, { sub: me, amr: [{ method: 'password', timestamp: before }, { method: 'token_refresh', timestamp: before + 400 }] }])
+    await refused(as(claims, 'select delete_my_account()'), /비밀번호를 다시/)
+  await refused(as(null, 'select delete_my_account()'), denied)
+  await refused(as(me, 'update meetings set host_id = $1', [other]), denied)
+  const count = async () => (await admin('select count(*)::int as n from profiles'))[0].n, all = await count()
+  await leave(me)
+  assert.deepEqual([await count(), (await admin('select 1 from auth.users where id = $1', [other])).length], [all - 1, 1])
+})
+
+test('leaving: when one part fails, the account and its meals are still there', async () => {
+  const me = await d.person(), id = await d.meeting(me), user = await d.guest(id, me)
+  await admin(`create function public.broken() returns trigger language plpgsql as $$ begin raise exception 'broken'; end $$;`)
+  await admin('create trigger broken before delete on public.profiles for each row execute function public.broken()')
+  await refused(leave(me), /broken/)
+  await admin('drop function public.broken() cascade')
+  assert.deepEqual([(await d.row(id)).status, (await d.row(id)).host_id, (await d.request(id, user)).status, await unread(user, id)], ['OPEN', me, 'CONFIRMED', ['approved']])
+  await leave(me)
+  assert.deepEqual(await unread(user, id), ['cancelled'])
 })
 
 test('access review: visitors and members hold exactly these rights, even with open defaults', async () => {
@@ -457,7 +520,7 @@ test('access review: visitors and members hold exactly these rights, even with o
   const callable = role => admin(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('${role}', p.oid, 'execute') order by 1`).then(rows => rows.map(r => r.proname))
   assert.deepEqual(await callable('anon'), ['get_analytics_summary', 'get_public_profiles'])
-  assert.deepEqual(await callable('authenticated'), ['block_person', 'cancel_meeting', 'get_activity_version', 'get_analytics_summary', 'get_my_activity',
+  assert.deepEqual(await callable('authenticated'), ['block_person', 'cancel_meeting', 'delete_my_account', 'get_activity_version', 'get_analytics_summary', 'get_my_activity',
     'get_public_profiles', 'is_meeting_host', 'is_meeting_member', 'mark_chat_read', 'mark_notices_read', 'my_meetings', 'report_problem'])
   assert.deepEqual(await admin(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`), [])

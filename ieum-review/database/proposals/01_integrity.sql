@@ -84,6 +84,12 @@ returns boolean
 language sql stable security definer set search_path = ''
 as $$ select true $$;
 
+-- Whether someone deleted their account. Proposal 06 replaces this with a real answer.
+create or replace function private.has_left(p_user uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$ select false $$;
+
 -- Replaces the team's function. Runs before every insert and update of a meeting.
 create or replace function public.meetings_compute_status()
 returns trigger
@@ -93,7 +99,7 @@ declare
   -- False when a change of participants updates the meeting, which must also work on closed or past ones.
   v_direct boolean := auth.uid() is not null and pg_trigger_depth() = 1;
 begin
-  if tg_op = 'UPDATE' and (new.id <> old.id or new.host_id <> old.host_id) then
+  if tg_op = 'UPDATE' and (new.id <> old.id or (new.host_id <> old.host_id and not private.has_left(new.host_id))) then
     raise exception '모임 호스트는 바꿀 수 없어요.';
   end if;
 
@@ -143,7 +149,9 @@ declare
   v_meeting   public.meetings%rowtype;
   v_confirmed integer;
 begin
-  if tg_op = 'UPDATE' and (new.id <> old.id or new.meeting_id <> old.meeting_id or new.user_id <> old.user_id) then
+  if tg_op = 'UPDATE' and new.id = old.id and new.meeting_id = old.meeting_id and new.user_id <> old.user_id and private.has_left(new.user_id) then
+    return new; -- Someone left IEUM. Their seat in a past meal stays, without them.
+  elsif tg_op = 'UPDATE' and (new.id <> old.id or new.meeting_id <> old.meeting_id or new.user_id <> old.user_id) then
     raise exception '신청 대상은 바꿀 수 없어요.';
   end if;
   -- Repeating a request changes nothing, so a retry after a lost answer is safe.
@@ -311,7 +319,7 @@ create policy "cancellations_select_involved" on public.meeting_cancellations
 
 revoke all on function public.cancel_meeting(uuid, text), public.is_meeting_host(uuid), public.is_meeting_member(uuid),
   public.meetings_compute_status(), public.participants_enforce_rules(), public.participants_sync_meeting(), private.can_meet(uuid, uuid),
-  private.my_meetings(boolean)
+  private.my_meetings(boolean), private.has_left(uuid)
   from public, anon, authenticated;
 grant execute on function public.cancel_meeting(uuid, text), public.is_meeting_host(uuid), public.is_meeting_member(uuid),
   private.my_meetings(boolean) to authenticated;

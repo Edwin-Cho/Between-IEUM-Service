@@ -239,6 +239,26 @@ test('login help: same answer for every address, one code, one new password', as
   await assert.rejects(account.requestReset('third@synthetic.invalid'), /인터넷 연결/)
 })
 
+test('this app: leaving asks for the password, signs out here, and the others see what happened', async () => {
+  const me = await d.person('떠날이'), friend = await d.person('남을이'), id = await d.meeting(me), other = await d.meeting(friend)
+  await d.guest(id, me, 'PENDING'); await d.apply(friend, id); await d.apply(me, other); await d.move(friend, other, me, 'CONFIRMED')
+  const [mine, theirs] = [await open(me), await open(friend)], email = await emailOf(me)
+  sessionStorage.setItem('ieum.review.draft.note', '"unsent"')
+  await assert.rejects(mine.store.account.remove('guess'), { message: '비밀번호가 맞지 않아요.' })
+  web.down = true
+  await assert.rejects(mine.store.account.remove('synthetic'), /인터넷 연결/)
+  web.down = false
+  assert.equal(mine.view().user, me)
+  await mine.store.account.remove('synthetic')
+  await until(() => mine.view().user === '' && mine.view().phase === 'ready')
+  assert.deepEqual([mine.view().problem, mine.view().requests, sessionStorage.length, (await mine.client.auth.getSession()).data.session], [null, [], 0, null])
+  await theirs.store.reload()
+  assert.deepEqual([theirs.meal(id).status, theirs.meal(id).cancelReason, theirs.name(theirs.meal(id).hostId), theirs.meal(other).confirmedCount], ['CLOSED', '호스트가 이음을 떠났어요.', '탈퇴한 이웃', 0])
+  assert.deepEqual(theirs.view().notices.map(n => [n.kind, theirs.name(n.actorId)]).sort(), [['cancelled', '탈퇴한 이웃'], ['left', '탈퇴한 이웃']])
+  // The address is free again.
+  assert.equal((await (await browser()).auth.signUp({ email, password: 'long enough' })).error, null)
+})
+
 test('a network failure is not a logout, and a refused login is', async () => {
   const client = await browser(await d.person()), { currentUser } = createSupabaseExtras(client)
   web.down = true

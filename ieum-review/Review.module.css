@@ -173,6 +173,8 @@
 .account > p:empty { margin-top: calc(-1 * var(--space-3)) }
 .account > .wrap { justify-content: center }
 .password { position: relative }
+.leave { display: grid; gap: var(--space-2); justify-items: start }
+.leave form { width: 100% }
 .app .password input { padding-right: 116px }
 .password button { position: absolute; right: var(--space-3); bottom: 2px; font-size: .82rem; color: var(--muted) }
 .app .password button[aria-pressed=true] { color: var(--red) }

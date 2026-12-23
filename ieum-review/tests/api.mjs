@@ -8,10 +8,11 @@ const operators = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', 
 export function api({ admin, as }) {
   /** Every request, for tests that count them. `down` makes the network fail. */
   const state = { calls: [], down: false, code: '123456', mails: [], waiting: new Set() }
-  const session = async user => {
+  /** `at` is when the password was typed, which a renewed login keeps. */
+  const session = async (user, at = Math.floor(Date.now() / 1000)) => {
     const [{ id, email }] = await admin('select id, email from auth.users where id = $1', [user])
     const exp = Math.floor(Date.now() / 1000) + 3600
-    return { access_token: [part({ alg: 'none' }), part({ sub: id, exp, role: 'authenticated' }), 'local'].join('.'), token_type: 'bearer', expires_in: 3600, expires_at: exp,
+    return { access_token: [part({ alg: 'none' }), part({ sub: id, exp, role: 'authenticated', amr: [{ method: 'password', timestamp: at }] }), 'local'].join('.'), token_type: 'bearer', expires_in: 3600, expires_at: exp,
       refresh_token: id, user: { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '' } }
   }
   const matches = async (id, password) => (await admin('select encrypted_password = extensions.crypt($2, encrypted_password) as ok from auth.users where id = $1', [id, password]))[0].ok
@@ -19,7 +20,7 @@ export function api({ admin, as }) {
 
   async function login(path, url, method, body, user) {
     const find = async email => (await admin('select id from auth.users where email = $1', [email]))[0]?.id
-    if (path === 'token' && url.searchParams.get('grant_type') === 'refresh_token') return reply(200, await session(body.refresh_token))
+    if (path === 'token' && url.searchParams.get('grant_type') === 'refresh_token') return reply(200, await session(body.refresh_token, 0))
     if (path === 'token') {
       const id = await find(body.email)
       if (state.waiting.has(id)) return refuse(400, 'email_not_confirmed', 'Email not confirmed')
@@ -86,8 +87,8 @@ export function api({ admin, as }) {
     if (state.down) throw TypeError('fetch failed')
     // The public key is not a person's token.
     const claims = headers.get('authorization')?.split('.')[1]
-    const user = claims ? JSON.parse(Buffer.from(claims, 'base64url')).sub ?? null : null
-    try { return await (area === 'auth' ? login(path, url, method, body, user) : rest(path, url, method, body, user, headers)) } catch (e) {
+    const who = claims ? JSON.parse(Buffer.from(claims, 'base64url')) : {}, user = who.sub ?? null
+    try { return await (area === 'auth' ? login(path, url, method, body, user) : rest(path, url, method, body, user && who, headers)) } catch (e) {
       if (!e.code) throw e
       return reply({ 42501: user ? 403 : 401, 23505: 409, 23503: 409 }[e.code] ?? 400, { code: e.code, message: e.message, details: e.detail ?? null, hint: null })
     }

@@ -24,5 +24,5 @@
 - A blocked person sees a declined request or "you cannot apply now". Neither says why. They could still guess.
 - A block prevents new meals together. It does not end a confirmed seat, so the screen must offer leaving or removing separately.
 - Only administrators of the project can read reports today, in the Supabase dashboard. There is no moderator role or screen. Access there is access to everything, so keep it to the two people.
-- Reports outlive a deleted account, without its name. The copied message stays. Suggested: delete closed reports after 90 days.
+- Reports outlive a deleted account, without its name. The copied message stays. Several reports about the same person stay together under the number of 탈퇴한 이웃, but a new account of that person is not recognised. Suggested: delete closed reports after 90 days.
 - One person can send ten reports a day. The same open report is stored once.

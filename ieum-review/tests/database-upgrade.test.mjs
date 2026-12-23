@@ -55,8 +55,8 @@ test('the original schema really has the problems from the audit', () => using({
 }))
 
 // By number, and in the order that database/README.md recommends for the live project.
-const live = ['01', '03', '04', '02', '05'].map(n => names.find(name => name.startsWith(n)))
-for (const [open, order, back] of [[true, names, [...names].reverse()], [false, live, ['05', '04', '02', '03', '01'].map(n => names.find(name => name.startsWith(n)))]])
+const live = ['01', '03', '04', '02', '05', '06'].map(n => names.find(name => name.startsWith(n)))
+for (const [open, order, back] of [[true, names, [...names].reverse()], [false, live, ['06', '05', '04', '02', '03', '01'].map(n => names.find(name => name.startsWith(n)))]])
   test(`upgrade and rollback on sample data (${open ? 'by number, open' : 'as recommended, closed'} default rights)`, () => using({ proposals: [], open }, async d => {
   await d.migrate(await seed())
   // Seed people have no login name of their own. Give one an email-derived nickname, as the original trigger did.

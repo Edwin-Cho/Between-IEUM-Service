@@ -92,6 +92,87 @@ test('two new people, a phone and a computer: from the email code to a cancelled
   await done(host); await done(guest)
 })
 
+test('everything else between two people: second device, withdrawing, declining, changing, removing, blocking, reporting and leaving', { skip, timeout: 120_000 }, async () => {
+  const title = '저녁 모임 ' + Date.now(), secret = 'long enough'
+  const host = await visit('/create', DESKTOP), guest = await visit('/explore', PHONE)
+  await signUp(host, '주인장')
+  await heading(host, '모임 만들기')
+  await fill(host, { title, area: '서울 망원동', location: '망원역 1번 출구', price: '12000' })
+  await submit(host)
+  await host.locator('[id^=panel-]').getByText(title).waitFor()
+  const id = await host.locator('[data-meeting]').getAttribute('data-meeting')
+  await go(guest, '/profile')
+  const email = await signUp(guest, '길손님')
+  await guest.locator('header').getByRole('link', { name: '길손님 · 내 프로필' }).waitFor()
+
+  const meal = () => go(guest, '/meetings/' + id), mine = page => go(page, '/matches?selected=' + id)
+  const news = (page, text) => page.getByRole('button', { name: text }).first().waitFor()
+  const join = async () => { await refresh(guest); await meal(); await guest.getByRole('button', { name: /^(참여 신청|다시 신청)$/ }).click(); await guest.getByText('호스트의 승인을 기다리고 있어요.').waitFor() }
+  const answer = async () => { await refresh(host); await mine(host); await host.getByText('길손님님의 참여 신청').waitFor() }
+
+  // A bookmark follows the person to another device.
+  await meal()
+  await button(guest, title + ' 저장').click()
+  await button(guest, title + ' 저장 해제').waitFor()
+  const tablet = await visit('/saved', { width: 820, height: 1180 })
+  await go(tablet, '/login')
+  await fill(tablet, { email, password: secret })
+  await submit(tablet)
+  await tablet.locator('header').getByRole('link', { name: '길손님 · 내 프로필' }).waitFor()
+  await go(tablet, '/saved')
+  await tablet.getByRole('main').getByText(title).first().waitFor()
+
+  // Withdrawn, then declined, then approved.
+  await join()
+  await button(guest, '참여 취소').click(); await button(guest, '취소 확인').click()
+  await button(guest, '참여 신청').waitFor()
+  await join(); await answer()
+  await button(host, '거절').click(); await button(host, '거절 확인').click()
+  await host.getByText('길손님 · 신청 거절').waitFor()
+  await refresh(guest); await go(guest, '/matches'); await news(guest, /호스트가 신청을 거절했어요/)
+  await join(); await answer()
+  await button(host, '승인').click()
+  await host.getByText('길손님 · 참여 확정').waitFor()
+
+  // The host changes the place and the price. The guest sees both, before and after.
+  await go(host, '/create?edit=' + id)
+  await heading(host, '모임 수정')
+  await fill(host, { location: '망원시장 입구', price: '15000' })
+  await submit(host)
+  await host.getByText('참여자 1명에게 알렸어요').waitFor()
+  await refresh(guest); await go(guest, '/matches'); await news(guest, /장소, 비용 정보가 바뀌었어요/)
+  await guest.locator('[data-meeting]').getByText('망원역 1번 출구').waitFor()
+
+  // A message is reported, and the host is blocked. Their meal leaves the lists, on the other device too.
+  await go(host, '/chat/' + id); await host.getByLabel('메시지 입력').fill('늦으면 안 돼요'); await button(host, '보내기').click(); await host.getByRole('log').getByText('늦으면 안 돼요').waitFor()
+  await refresh(guest); await go(guest, '/chat/' + id)
+  await button(guest, '주인장님의 메시지 신고·차단').last().click()
+  const dialog = guest.locator('dialog[open]')
+  await button(dialog, '신고하기').click(); await dialog.getByLabel('괴롭힘이나 불쾌한 말').check(); await button(dialog, '신고 보내기').click()
+  await dialog.getByText('운영자가 확인할게요.').waitFor()
+  await button(dialog, '차단하기').click(); await button(dialog, '차단하기').click()
+  await guest.getByRole('status').getByText('주인장님을 차단했어요.').waitFor()
+  await refresh(tablet); await go(tablet, '/profile'); await button(tablet, '주인장님 차단 풀기').click()
+  await tablet.getByRole('status').getByText('주인장님 차단을 풀었어요.').waitFor()
+
+  // Removed, and back again. Then the host leaves IEUM.
+  await refresh(host); await mine(host)
+  await button(host, '길손님님 내보내기').click(); await button(host, '내보내기 확인').click()
+  await host.getByText('길손님 · 내보냄').waitFor()
+  await refresh(guest); await go(guest, '/matches'); await news(guest, /호스트가 참여를 해제했어요/)
+  await join(); await answer(); await button(host, '승인').click(); await host.getByText('길손님 · 참여 확정').waitFor()
+  await go(host, '/profile'); await button(host, '계정 삭제').click()
+  await fill(host, { password: secret }); await button(host, '삭제하기').click()
+  await host.getByText('계정을 삭제했어요.').waitFor()
+  await host.locator('header').getByRole('link', { name: '로그인' }).waitFor()
+  await refresh(guest); await go(guest, '/matches'); await news(guest, /모임이 취소됐어요. 호스트가 이음을 떠났어요/)
+  await go(guest, '/chat/' + id)
+  assert.equal(await guest.getByRole('log').getByText('늦으면 안 돼요').count(), 0, 'the words of someone who left are gone')
+  // Signing out of a login that no longer exists is refused, as it should be.
+  assert.match(host.problems.splice(0).join(), /^[^,]*403[^,]*$/)
+  for (const page of [host, guest, tablet]) await done(page)
+})
+
 test('a forgotten password on the screen', { skip, timeout: 60_000 }, async () => {
   const page = await visit('/create', PHONE), email = await signUp(page, '잊은이')
   await heading(page, '모임 만들기')
