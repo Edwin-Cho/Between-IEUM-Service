@@ -202,9 +202,10 @@ test('this app: block and report', async () => {
   await g.store.safety.report({ meetingId: id, reason: 'spam', details: '광고예요' })
   await g.store.safety.block(host)
   assert.equal(g.request(id, guest).status, 'CANCELLED')
-  assert.deepEqual(await g.store.safety.blocked(), [host])
+  assert.deepEqual(g.view().blocked, [host])
   await assert.rejects(g.store.meetings.requestJoin(id, guest), /지금은 신청할 수 없는/)
   await g.store.safety.unblock(host)
+  assert.deepEqual(g.view().blocked, [])
   await g.store.meetings.requestJoin(id, guest)
 })
 
@@ -215,7 +216,7 @@ test('this app: one load is a handful of requests, however many people and meals
   web.calls.length = 0
   await store.reload()
   // The team's list still counts seats itself. That one request disappears with the patch.
-  assert.deepEqual(web.calls.sort(), ['GET meeting_participants', 'GET meeting_participants', 'GET meetings', 'GET meetings', 'POST rpc/get_my_activity'])
+  assert.deepEqual(web.calls.sort(), ['GET blocks', 'GET meeting_participants', 'GET meeting_participants', 'GET meetings', 'GET meetings', 'POST rpc/get_my_activity'])
 })
 
 test('login help: same answer for every address, one code, one new password', async () => {

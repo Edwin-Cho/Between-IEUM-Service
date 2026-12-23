@@ -13,14 +13,22 @@ create table public.blocks (
 );
 create index blocks_blocked_idx on public.blocks (blocked_id);
 
+create or replace function private.pair_key(a uuid, b uuid)
+returns bigint
+language sql immutable set search_path = ''
+as $$ select hashtextextended(least(a, b)::text || greatest(a, b)::text, 0) $$;
+
 -- Used by the request rules in proposal 01. A block works in both directions, whoever set it.
+-- A block between the two that is being saved at this moment counts already. This never waits, so nobody gets stuck.
 create or replace function private.can_meet(a uuid, b uuid)
 returns boolean
-language sql stable security definer set search_path = ''
+language plpgsql volatile security definer set search_path = ''
 as $$
-  select not exists (
+begin
+  return pg_try_advisory_xact_lock_shared(private.pair_key(a, b)) and not exists (
     select 1 from public.blocks where (blocker_id = a and blocked_id = b) or (blocker_id = b and blocked_id = a)
   );
+end;
 $$;
 
 -- Prevents new meals together and ends open requests between the two. Confirmed seats stay, because removing someone
@@ -36,15 +44,16 @@ begin
   if v_me is null or p_user = v_me or not exists (select 1 from public.get_public_profiles(array[p_user])) then
     raise exception '차단할 수 없는 사람이에요.';
   end if;
+  -- Waits for a request or approval between the two that is on its way, so the list below is complete.
+  perform pg_advisory_xact_lock(private.pair_key(v_me, p_user));
   insert into public.blocks (blocker_id, blocked_id) values (v_me, p_user) on conflict do nothing;
-  -- In meeting order, so two people blocking at once cannot wait for each other.
   for v_row in
     select p.id from public.meeting_participants p join public.meetings m on m.id = p.meeting_id
     where p.status = 'PENDING' and m.status <> 'CLOSED' and m.meet_at > clock_timestamp()
       and ((m.host_id = v_me and p.user_id = p_user) or (m.host_id = p_user and p.user_id = v_me))
     order by m.id
   loop
-    update public.meeting_participants set status = 'CANCELLED' where id = v_row.id;
+    update public.meeting_participants set status = 'CANCELLED' where id = v_row.id and status = 'PENDING';
   end loop;
 end;
 $$;
@@ -115,10 +124,46 @@ begin
   end if;
   insert into public.reports (reporter_id, subject_id, meeting_id, message_id, reason, details, evidence)
   values (v_me, v_subject, p_meeting_id, p_message_id, p_reason, btrim(coalesce(p_details, '')), v_evidence)
+  on conflict do nothing -- the same report from a second tap, a moment earlier
   returning id into v_id;
   return v_id;
 end;
 $$;
+
+-- ---------------------------------------------------------------- Limits
+
+create index participation_log_user_idx on private.participation_log (user_id, created_at);
+
+-- Far above normal use. They stop one account from flooding a chat, the list of meals or a host.
+create or replace function private.limit_use()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+begin
+  if v_me is null then
+    return new;
+  end if;
+  if tg_table_name = 'messages' then
+    if (select count(*) from public.messages where sender_id = v_me and created_at > now() - interval '1 minute') >= 30 then
+      raise exception '메시지를 너무 빨리 보내고 있어요. 잠시 후 다시 보내 주세요.';
+    end if;
+  elsif tg_table_name = 'meetings' then
+    if (select count(*) from public.meetings where host_id = v_me and status <> 'CLOSED' and meet_at > now()) >= 20 then
+      raise exception '열어 둔 모임이 너무 많아요. 모임이 끝난 뒤에 다시 만들어 주세요.';
+    end if;
+  elsif (select count(*) from private.participation_log
+      where user_id = v_me and to_status = 'PENDING' and created_at > now() - interval '1 hour') >= 60 then
+    raise exception '짧은 시간에 너무 많이 신청했어요. 잠시 후 다시 신청해 주세요.';
+  end if;
+  return new;
+end;
+$$;
+create trigger limit_use before insert on public.messages for each row execute function private.limit_use();
+create trigger limit_use before insert on public.meetings for each row execute function private.limit_use();
+create trigger limit_use before insert or update on public.meeting_participants
+  for each row when (new.status = 'PENDING') execute function private.limit_use();
 
 -- ---------------------------------------------------------------- Access
 
@@ -133,7 +178,7 @@ create policy "blocks_select_own" on public.blocks for select to authenticated u
 create policy "blocks_delete_own" on public.blocks for delete to authenticated using ((select auth.uid()) = blocker_id);
 create policy "reports_select_own" on public.reports for select to authenticated using ((select auth.uid()) = reporter_id);
 
-revoke all on function private.can_meet(uuid, uuid), public.block_person(uuid),
+revoke all on function private.can_meet(uuid, uuid), private.pair_key(uuid, uuid), private.limit_use(), public.block_person(uuid),
   public.report_problem(uuid, text, text, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.block_person(uuid), public.report_problem(uuid, text, text, uuid, uuid) to authenticated;
 

@@ -8,7 +8,7 @@ SQL for the 12 findings of the Supabase audit. **Nothing here is applied automat
 | `02_privacy` | 7, 8 | Own profile only, nicknames for people you have a reason to know, participants visible only to those involved, no nickname from an email address | **Needs `team/2-adapter.patch` first** |
 | `03_activity` | none (new features) | Notices, bookmarks, unread chat, one combined request | None |
 | `04_analytics` | 10 | Checks, trims and limits usage events | Search places and referrers are no longer stored |
-| `05_safety` | none (new features) | Block and report. Needs 02 | None |
+| `05_safety` | none (new features) | Block, report, and limits against flooding. Needs 02 | None |
 
 Finding 1 is `team/1-previews.patch`: pull request previews always use sample data. Both patches fit all current branches: `git apply --ignore-whitespace ieum-review/database/team/1-previews.patch`. Findings 11 and 12 are in `../supabase.ts`, `../server.ts` and `team/2-adapter.patch`.
 
@@ -17,13 +17,16 @@ Finding 1 is `team/1-previews.patch`: pull request previews always use sample da
 - Every rule sits in a trigger, constraint, column right or access rule, so a direct API call meets it too. The team's three functions are replaced, not stacked.
 - A change to a request locks its meeting row first, then reads the seats. Changing seats and cancelling lock the same row.
 - Notices are written by triggers in the same transaction as the change. A failed change leaves none, and a repeated one adds none.
+- The rules for reading look up the caller's own meals once per statement. Asking per row took 4 seconds for the once-a-minute check in a database with 40,000 messages. Now it takes 10 ms (local measurement).
 - Seat counts are public in `meetings.confirmed_count`. Visitors can still read bare `(meeting, CONFIRMED)` rows, which the current adapter counts. They never see who it is.
 - Realtime stays on `messages` only.
 
 ## Known limits
 
 - Limits on usage events stop one browser or script. A large attack from many addresses needs limits in front of the database or a CAPTCHA. Such an attack can also use up the visitors' shared limit, so real visits go uncounted for that time.
-- If someone applies in the same instant as a block, the request can stay open. It cannot be approved.
+- A block does not keep two people out of a third person's meal. They see each other's names once both are confirmed.
+- One account can send 30 messages a minute, have 20 open meals and apply 60 times an hour. The numbers are in `05_safety`.
+- Deleting the account of a host removes their meals without telling the guests. Cancel those meals first.
 - Deleting an account while its meal is being approved can make one of the two fail with a deadlock error (`40P01`). Nothing is half done, and trying again works.
 - `private.participation_log` grows with every change. Decide how long to keep it before release.
 

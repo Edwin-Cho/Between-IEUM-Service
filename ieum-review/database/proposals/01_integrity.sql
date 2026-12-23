@@ -17,6 +17,7 @@ $$;
 -- Internal objects live here, because the API publishes everything in "public".
 create schema if not exists private;
 revoke all on schema private from public;
+grant usage on schema private to authenticated; -- every function in it still needs its own permission
 
 -- ---------------------------------------------------------------- Columns
 
@@ -39,7 +40,7 @@ alter table public.meeting_participants
   add constraint participants_ended_check check (ended is null or status = 'CANCELLED');
 
 -- Existing rows are left alone. New messages may not be blank.
-alter table public.messages add constraint messages_not_blank check (btrim(content) <> '') not valid;
+alter table public.messages add constraint messages_not_blank check (content ~ '\S') not valid;
 
 -- The reason is free text for the people involved, so it stays out of the public meetings table.
 create table public.meeting_cancellations (
@@ -64,6 +65,18 @@ create index participation_log_meeting_idx on private.participation_log (meeting
 alter table private.participation_log enable row level security;
 
 -- ---------------------------------------------------------------- Rules
+
+-- The caller's own meals: hosted, or also those with a confirmed seat. The access rules ask once per statement.
+-- Asking for every row made one look at 40,000 messages take seconds.
+create or replace function private.my_meetings(p_hosted_only boolean)
+returns setof uuid
+language sql stable security definer set search_path = '' rows 20
+as $$
+  select id from public.meetings where host_id = (select auth.uid())
+  union all
+  select meeting_id from public.meeting_participants
+  where not p_hosted_only and user_id = (select auth.uid()) and status = 'CONFIRMED';
+$$;
 
 -- Whether two people may join each other's meals. Proposal 05 replaces this with the block list.
 create or replace function private.can_meet(a uuid, b uuid)
@@ -91,7 +104,11 @@ begin
     if (tg_op = 'INSERT' or new.meet_at <> old.meet_at) and new.meet_at <= clock_timestamp() then
       raise exception '앞으로의 일시를 선택해 주세요.';
     end if;
-    if btrim(new.title) = '' or btrim(new.location) = '' then
+    -- PostgreSQL also accepts 'infinity' and the year 290000, which no browser can show.
+    if (tg_op = 'INSERT' or new.meet_at <> old.meet_at) and new.meet_at > clock_timestamp() + interval '1 year' then
+      raise exception '1년 안의 일시를 선택해 주세요.';
+    end if;
+    if new.title !~ '\S' or new.location !~ '\S' then
       raise exception '제목과 만날 장소를 적어 주세요.';
     end if;
   end if;
@@ -167,7 +184,7 @@ begin
       elsif v_before is distinct from 'PENDING' then
         raise exception '승인할 신청이 없어요.';
       elsif not private.can_meet(new.user_id, v_user) then
-        raise exception '차단한 사람의 신청은 승인할 수 없어요.';
+        raise exception '지금은 승인할 수 없는 신청이에요.'; -- does not say who blocked whom
       end if;
       new.joined_at := old.joined_at;
       new.ended := null;
@@ -268,6 +285,10 @@ grant select on public.meeting_cancellations to authenticated;
 -- Hosts cancel instead of deleting, so guests keep their history and learn the reason.
 drop policy "meetings_delete_host" on public.meetings;
 
+drop policy "messages_select_members" on public.messages;
+create policy "messages_select_members" on public.messages
+  for select to authenticated using (meeting_id in (select private.my_meetings(false)));
+
 drop policy "messages_insert_members" on public.messages;
 create policy "messages_insert_members" on public.messages
   for insert to authenticated
@@ -289,8 +310,10 @@ create policy "cancellations_select_involved" on public.meeting_cancellations
   );
 
 revoke all on function public.cancel_meeting(uuid, text), public.is_meeting_host(uuid), public.is_meeting_member(uuid),
-  public.meetings_compute_status(), public.participants_enforce_rules(), public.participants_sync_meeting(), private.can_meet(uuid, uuid)
+  public.meetings_compute_status(), public.participants_enforce_rules(), public.participants_sync_meeting(), private.can_meet(uuid, uuid),
+  private.my_meetings(boolean)
   from public, anon, authenticated;
-grant execute on function public.cancel_meeting(uuid, text), public.is_meeting_host(uuid), public.is_meeting_member(uuid) to authenticated;
+grant execute on function public.cancel_meeting(uuid, text), public.is_meeting_host(uuid), public.is_meeting_member(uuid),
+  private.my_meetings(boolean) to authenticated;
 
 commit;

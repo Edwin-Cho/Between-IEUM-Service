@@ -90,6 +90,9 @@ $$;
 
 drop function public.cancel_meeting(uuid, text);
 
+drop policy "messages_select_members" on public.messages;
+create policy "messages_select_members" on public.messages
+  for select to authenticated using (public.is_meeting_member(meeting_id));
 drop policy "messages_insert_members" on public.messages;
 create policy "messages_insert_members" on public.messages
   for insert to authenticated
@@ -100,6 +103,7 @@ create policy "meetings_delete_host" on public.meetings
 drop table public.meeting_cancellations;
 drop table private.participation_log;
 drop function private.can_meet(uuid, uuid);
+drop function private.my_meetings(boolean);
 drop schema private; -- fails if anything else was added to it, on purpose
 
 alter table public.messages drop constraint messages_not_blank;

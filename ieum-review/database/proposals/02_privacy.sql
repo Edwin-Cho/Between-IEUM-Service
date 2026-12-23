@@ -27,6 +27,11 @@ where u.id = p.id
 
 -- ---------------------------------------------------------------- Profiles
 
+-- Existing profiles are left alone. New values may not be blank or endless.
+alter table public.profiles
+  add constraint profiles_nickname_not_blank check (nickname ~ '\S') not valid,
+  add constraint profiles_categories_check check (pg_column_size(preferred_categories) <= 1000) not valid;
+
 revoke all on public.profiles from anon, authenticated;
 grant select, update (nickname, bio, preferred_categories, preferred_area) on public.profiles to authenticated;
 
@@ -34,7 +39,7 @@ drop policy "profiles_select_all" on public.profiles;
 create policy "profiles_select_own" on public.profiles
   for select to authenticated using ((select auth.uid()) = id);
 
-create index messages_sender_idx on public.messages (sender_id);
+create index messages_sender_idx on public.messages (sender_id, created_at);
 
 -- Nicknames only, for people the caller has a reason to know: hosts, because their meals are public,
 -- anyone who applied to the caller's own meal, and people in a meal or a chat the caller belongs to.
@@ -74,8 +79,8 @@ create policy "participants_select_involved" on public.meeting_participants
   for select to authenticated
   using (
     (select auth.uid()) = user_id
-    or public.is_meeting_host(meeting_id)
-    or (status = 'CONFIRMED' and public.is_meeting_member(meeting_id))
+    or meeting_id in (select private.my_meetings(true))
+    or (status = 'CONFIRMED' and meeting_id in (select private.my_meetings(false)))
   );
 
 revoke all on function public.handle_new_user(), public.get_public_profiles(uuid[]) from public, anon, authenticated;

@@ -200,6 +200,13 @@ test('an action that worked is not reported as failed when the refresh fails', a
   assert.equal(request(store, 'meeting-1', demo).status, 'PENDING')
 })
 
+test('one meal with a date that no browser can read does not take the others down', async () => {
+  const list = async () => { const [first, ...rest] = await team.meetings.list(); return [{ ...first, meetAt: 'infinity' }, ...rest] }
+  const store = await open({ ...team, meetings: { ...team.meetings, list } })
+  assert.equal(store.snapshot().phase, 'ready')
+  assert.equal(store.snapshot().meals.length, (await team.meetings.list()).length - 1)
+})
+
 test('a slow answer for one account never reaches the next one', async () => {
   await as(demo)
   const { state, source } = control()

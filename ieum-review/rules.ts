@@ -21,6 +21,7 @@ export function memberOf({ user, requests }: Pick<Snapshot, 'user' | 'requests'>
 export function checkDraft(draft: MeetingDraft, count = 0) {
   if (!draft.title.trim() || !draft.location.trim() || !(Date.parse(draft.meetAt) > Date.now()))
     throw Error('제목, 만날 장소와 앞으로의 일시를 확인해 주세요.')
+  if (Date.parse(draft.meetAt) > Date.now() + 365 * 864e5) throw Error('1년 안의 일시를 선택해 주세요.')
   if (!Number.isInteger(draft.maxParticipants) || draft.maxParticipants < Math.max(2, count + 1) || draft.maxParticipants > 8)
     throw Error('확정된 인원보다 정원을 줄일 수 없어요.')
   if (draft.estimatedCost != null && (!Number.isSafeInteger(draft.estimatedCost) || draft.estimatedCost < 0))

@@ -38,9 +38,9 @@ test('finding 3: every change of a request, by everyone, is either allowed by th
   const states = ['PENDING', 'CONFIRMED', 'CANCELLED']
   const allowed = { 'self CANCELLED PENDING': null, 'self PENDING CANCELLED': 'withdrawn', 'self CONFIRMED CANCELLED': 'withdrawn',
     'host PENDING CONFIRMED': null, 'host PENDING CANCELLED': 'declined', 'host CONFIRMED CANCELLED': 'removed' }
-  const host = await d.person(), stranger = await d.person()
+  const stranger = await d.person()
   for (const from of states) for (const to of states) for (const actor of ['self', 'host', 'fellow', 'stranger', 'visitor']) {
-    const id = await d.meeting(host, { seats: 5 }), fellow = await d.guest(id, host)
+    const host = await d.person(), id = await d.meeting(host, { seats: 5 }), fellow = await d.guest(id, host)
     const self = await d.guest(id, host, from === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING')
     if (from === 'CANCELLED') await d.move(self, id, self, 'CANCELLED')
     const before = await d.request(id, self)
@@ -365,6 +365,61 @@ test('report: only about people and messages the reporter met, once, with a dail
   await refused(report(user, `p_details => '열한 번째'`), /오늘은 더/)
 })
 
+test('attack: values that would break the page for everyone are refused', async () => {
+  const host = await d.person(), id = await d.meeting(host)
+  for (const at of ['infinity', '-infinity', '290000-01-01', d.soon(24 * 400)]) {
+    await refused(d.meeting(host, { at }), /일시를 선택/)
+    await refused(as(host, 'update meetings set meet_at = $2 where id = $1', [id, at]), /일시를 선택/)
+  }
+  await d.meeting(host, { at: d.soon(24 * 364) })
+  await refused(d.meeting(host, { title: ' \n\t' }), /제목과 만날 장소/)
+  await refused(d.say(host, id, '\n\n'), { code: '23514' })
+  await refused(as(host, `update profiles set nickname = ' \n' where id = $1`, [host]), { code: '23514' })
+  await refused(as(host, `update profiles set preferred_categories = array_fill('삼겹살'::text, array[5000]) where id = $1`, [host]), { code: '23514' })
+})
+
+test('attack: one account cannot flood a chat, the list of meals or a host', async () => {
+  const host = await d.person(), id = await d.meeting(host), user = await d.guest(id, host)
+  for (let i = 0; i < 30; i++) await d.say(user, id)
+  await refused(d.say(user, id), /너무 빨리/)
+  await d.say(host, id) // Others in the same chat are not affected.
+  await admin(`update messages set created_at = now() - interval '2 minutes' where sender_id = $1`, [user])
+  await d.say(user, id)
+
+  const open = [id]
+  while (open.length < 20) open.push(await d.meeting(host))
+  await refused(d.meeting(host), /열어 둔 모임이 너무 많아요/)
+  await as(host, 'select cancel_meeting($1)', [open.at(-1)])
+  await d.meeting(host)
+
+  const eager = await d.person()
+  await d.apply(eager, id)
+  for (let i = 1; i < 60; i++) { await d.move(eager, id, eager, 'CANCELLED'); await d.move(eager, id, eager, 'PENDING') }
+  await d.move(eager, id, eager, 'CANCELLED')
+  await refused(d.move(eager, id, eager, 'PENDING'), /너무 많이 신청/)
+})
+
+test('attack: no error text tells who blocked whom', async () => {
+  const host = await d.person(), id = await d.meeting(host), user = await d.guest(id, host, 'PENDING')
+  await as(user, 'select block_person($1)', [host])
+  // As if the block had arrived while the host was approving.
+  await admin(`alter table meeting_participants disable trigger user`)
+  await admin(`update meeting_participants set status = 'PENDING', ended = null where meeting_id = $1`, [id])
+  await admin(`alter table meeting_participants enable trigger user`)
+  await assert.rejects(d.move(host, id, user, 'CONFIRMED'), e => /지금은 승인할 수 없는/.test(e.message) && !/차단/.test(e.message))
+})
+
+test('the access rules look up the caller once, not once per row', async () => {
+  const host = await d.person(), id = await d.meeting(host)
+  await d.say(host, id)
+  const plan = async sql => (await as(host, 'explain (costs off) ' + sql)).map(r => r['QUERY PLAN']).join('\n')
+  for (const table of ['messages', 'meeting_participants']) {
+    const text = await plan('select * from ' + table)
+    assert.ok(!/is_meeting_(member|host)/.test(text), table)
+    assert.match(text, /hashed SubPlan/, table)
+  }
+})
+
 test('deleting an account frees its seats and removes its private data', async () => {
   const host = await d.person(), id = await d.meeting(host, { seats: 2 }), user = await d.guest(id, host)
   await as(user, 'insert into bookmarks (user_id, meeting_id) values ($1, $2)', [user, id])
@@ -403,7 +458,7 @@ test('access review: visitors and members hold exactly these rights, even with o
     where n.nspname in ('public', 'private') and has_function_privilege('${role}', p.oid, 'execute') order by 1`).then(rows => rows.map(r => r.proname))
   assert.deepEqual(await callable('anon'), ['get_analytics_summary', 'get_public_profiles'])
   assert.deepEqual(await callable('authenticated'), ['block_person', 'cancel_meeting', 'get_activity_version', 'get_analytics_summary', 'get_my_activity',
-    'get_public_profiles', 'is_meeting_host', 'is_meeting_member', 'mark_chat_read', 'mark_notices_read', 'report_problem'])
+    'get_public_profiles', 'is_meeting_host', 'is_meeting_member', 'mark_chat_read', 'mark_notices_read', 'my_meetings', 'report_problem'])
   assert.deepEqual(await admin(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`), [])
   assert.deepEqual(await admin(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace

@@ -23,6 +23,7 @@ grant update (nickname, bio, preferred_categories, preferred_area) on public.pro
 
 drop function public.get_public_profiles(uuid[]);
 drop index public.messages_sender_idx;
+alter table public.profiles drop constraint profiles_nickname_not_blank, drop constraint profiles_categories_check;
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql security definer set search_path = ''

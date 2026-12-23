@@ -170,7 +170,7 @@ as $$
         select m.meeting_id, count(*) as waiting
         from public.messages m
         left join public.chat_reads r on r.meeting_id = m.meeting_id and r.user_id = (select auth.uid())
-        where m.sender_id <> (select auth.uid()) and m.created_at > coalesce(r.read_at, '-infinity')
+        where m.meeting_id in (select private.my_meetings(false)) and m.sender_id <> (select auth.uid()) and m.created_at > coalesce(r.read_at, '-infinity')
         group by m.meeting_id
       ) u
     ), '{}')
@@ -185,8 +185,9 @@ as $$
   select concat_ws('/',
     (select max(created_at) from public.notices where user_id = (select auth.uid())),
     (select max(updated_at) from public.meeting_participants
-      where user_id = (select auth.uid()) or meeting_id in (select id from public.meetings where host_id = (select auth.uid()))),
-    (select max(created_at) from public.messages where sender_id <> (select auth.uid())));
+      where user_id = (select auth.uid()) or meeting_id in (select private.my_meetings(true))),
+    (select max(created_at) from public.messages
+      where meeting_id in (select private.my_meetings(false)) and sender_id <> (select auth.uid())));
 $$;
 
 -- ---------------------------------------------------------------- Access

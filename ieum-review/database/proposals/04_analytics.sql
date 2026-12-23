@@ -23,6 +23,9 @@ begin
   end if;
   new.user_id := v_user;
   new.created_at := now();
+  if jsonb_typeof(new.properties) is distinct from 'object' then
+    return null;
+  end if;
 
   -- Keep known, short, single values. This drops search text, places, referrers and anything unexpected.
   select coalesce(jsonb_object_agg(e.key, case e.key

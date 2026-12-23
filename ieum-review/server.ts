@@ -106,11 +106,13 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       const { user } = view
       if (user) await adopt(user)
       const [all, extra, blocked = []] = await Promise.all([team.meetings.list(), extras.load(user), user ? extras.safety?.blocked() : undefined])
+      // One date that no browser can read must not take the whole page down.
+      const readable = all.filter(m => !Number.isNaN(Date.parse(m.meetAt)))
       const met = await meet(user, [...all.map(m => m.hostId), ...extra.requests.map(p => p.userId), ...view.messages.map(row => row.senderId), ...blocked])
       if (own !== turn) return latest
       met()
       loadedAt = Date.now()
-      update({ meals: all.map(m => toMeal({ ...m, confirmedCount: extra.seats?.[m.id] ?? m.confirmedCount }, extra.cancelled[m.id])),
+      update({ meals: readable.map(m => toMeal({ ...m, confirmedCount: extra.seats?.[m.id] ?? m.confirmedCount }, extra.cancelled[m.id])),
         requests: extra.requests, notices: extra.notices, blocked, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready',
         problem: expired ? { text: '로그아웃됐어요. 계속하려면 다시 로그인해 주세요.' } : null })
     } catch (e) {

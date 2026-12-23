@@ -2,7 +2,7 @@
 // Runs only against a separate test project made with database/build-test-project.mjs. It stops at any other project.
 //   node --test ieum-review/tests/integration/supabase.test.mjs            settings from <workspace>/.dbtest/test-project.env
 //   IEUM_TEST_LOCAL=1 node --test …                                        rehearsal on the local stand-in. Proves nothing about Supabase.
-// It sends no email. Each run signs in about ten times, so leave five minutes between more than two runs.
+// It sends no email. Each run signs in about ten times and applies about forty times as one person, so leave an hour between two runs.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -50,6 +50,9 @@ before(async () => {
     server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } })
   load = path => vite.ssrLoadModule(fileURLToPath(new URL('../../../' + path, import.meta.url)))
   everyone = await Promise.all(Array.from({ length: people }, (_, i) => login(i + 1)))
+  // Close what an earlier run left open. One person can have 20 open meals.
+  for (const p of everyone) for (const m of ok(await p.client.from('meetings').select('id').eq('host_id', p.id).neq('status', 'CLOSED').gt('meet_at', new Date().toISOString())))
+    ok(await p.client.rpc('cancel_meeting', { p_meeting_id: m.id, p_reason: '시험이 끝났어요' }))
 }, { timeout: 60_000 })
 after(async () => {
   await Promise.all(everyone.map(p => p.client.removeAllChannels()))
@@ -139,6 +142,25 @@ test('two people blocking each other at the same moment do not lock up', { skip 
     assert.deepEqual([(await seats(x, one))[0].status, (await seats(y, two))[0].status], ['CANCELLED', 'CANCELLED'])
   }
   await Promise.all([x, y].map(p => p.client.from('blocks').delete().eq('blocker_id', p.id).then(ok)))
+})
+
+test('a block at the same moment as a request or an approval leaves nothing half open', { skip }, async () => {
+  const [, , , , , , x, y] = everyone
+  const unblock = () => y.client.from('blocks').delete().eq('blocker_id', y.id).then(ok)
+  const block = () => y.client.rpc('block_person', { p_user: x.id }).then(ok)
+  await unblock()
+  for (const round of rounds) {
+    const id = await meal(x, 3)
+    const [applied, blocked] = await together([() => apply(y, id), block])
+    assert.equal(blocked, 'ok')
+    assert.deepEqual((await seats(x, id)).map(p => p.status), applied === 'ok' ? ['CANCELLED'] : [], 'request, round ' + round)
+    await unblock()
+    const other = await meal(x, 3)
+    await apply(y, other)
+    const [approved] = await together([() => move(x, other, y, 'CONFIRMED'), block])
+    assert.deepEqual((await seats(x, other)).map(p => p.status), [approved === 'ok' ? 'CONFIRMED' : 'CANCELLED'], 'approval, round ' + round)
+    await unblock()
+  }
 })
 
 test('the privacy rules also hold through the real API', { skip }, async () => {

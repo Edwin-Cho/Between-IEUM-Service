@@ -112,7 +112,7 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
         <label>만날 장소<input name="location" required maxLength={70} placeholder="예) 시청역 5번 출구"
           value={form.location} onChange={e => patch({ location: e.target.value })} /></label>
         <div className={s.pair}>
-          <label>날짜<input type="date" name="date" required min={day(0)} value={form.date} onChange={e => patch({ date: e.target.value })} /></label>
+          <label>날짜<input type="date" name="date" required min={day(0)} max={day(365)} value={form.date} onChange={e => patch({ date: e.target.value })} /></label>
           <label>시간<input type="time" name="time" required value={form.time} onChange={e => patch({ time: e.target.value })} /></label>
         </div>
         <Clash live at={+at} except={meal?.id} />
