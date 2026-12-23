@@ -39,6 +39,7 @@ async function signUp(page, nickname, password = 'long enough') {
   await page.getByRole('main').getByRole('link', { name: '로그인' }).click()
   await button(page, '회원가입').click()
   await fill(page, { email, password, nickname })
+  for (const name of ['adult', 'terms']) await page.locator(`main [name=${name}]`).check()
   await submit(page)
   await heading(page, '이메일 확인')
   await fill(page, { code: (await mail(email)).code })

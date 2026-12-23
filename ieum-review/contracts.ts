@@ -40,6 +40,8 @@ export interface Snapshot {
   /** 'failed' means there is nothing to show yet. A later failure keeps the old content and sets `problem`. */
   phase: 'loading' | 'ready' | 'failed'
   problem: { text: string; retry?: boolean } | null
+  /** The viewer has not agreed to the current terms yet. Never set in the demo. */
+  mustAgree?: boolean
   /** Live connection of each open chat room. Empty when messages need no connection. */
   rooms: Record<string, ChatConnectionStatus>
 }
@@ -67,6 +69,9 @@ export interface AccountRepository {
   requestReset(email: string): Promise<void>
   /** Leaves the person signed in here, and signed out everywhere else. */
   resetPassword(email: string, code: string, password: string): Promise<void>
+  /** Whether the person signed in confirmed their age and agreed to the current terms */
+  agreed(): Promise<boolean>
+  agree(): Promise<void>
   /** Deletes the account for good, and signs out. Meals to come are cancelled, and past ones stay for the others without a name. */
   remove(password: string): Promise<void>
 }
@@ -136,8 +141,9 @@ export interface Store {
   /** Real usage figures. Absent in the demo, which shows invented ones. */
   insights?: AnalyticsRepository
   /** Absent in the demo, which has pretend people instead. */
-  account?: AccountRepository & Pick<AuthRepository, 'signIn' | 'signOut'> & {
-    /** False when the address has to be confirmed with a code first */
+  account?: Omit<AccountRepository, 'agreed'> & Pick<AuthRepository, 'signIn' | 'signOut'> & {
+    /** Only for someone who ticked both boxes. The agreement is saved at their first login.
+     *  False when the address has to be confirmed with a code first */
     signUp(email: string, password: string, nickname: string): Promise<boolean>
     /** The person left the reset form. If their code was already accepted, they are signed in with the old password unchanged. */
     leaveReset(): void

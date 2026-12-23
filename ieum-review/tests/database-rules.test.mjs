@@ -495,6 +495,60 @@ test('leaving: when one part fails, the account and its meals are still there', 
   assert.deepEqual(await unread(user, id), ['cancelled'])
 })
 
+test('terms: a person records their own agreement once, for a version that is in force', async () => {
+  const [me, other] = [await d.person(), await d.person()], mine = 'select version::text, agreed_at from agreements'
+  await as(me, "select agree_to_terms('2026-12-23')")
+  const [first] = await as(me, mine)
+  assert.equal(first.version, '2026-12-23')
+  await as(me, "select agree_to_terms('2026-12-23')")
+  assert.deepEqual(await as(me, mine), [first], 'the first time stays')
+  for (const version of ['2020-01-01', '2999-01-01', 'infinity', null]) await refused(as(me, 'select agree_to_terms($1)', [version]), /약관을 다시 확인/)
+  assert.deepEqual(await as(other, mine), [])
+  await refused(as(null, mine), denied)
+  await refused(as(null, "select agree_to_terms('2026-12-23')"), denied)
+  for (const sql of ["insert into agreements (user_id, version) values (auth.uid(), '2026-12-01')", "update agreements set agreed_at = '2001-01-01'", 'delete from agreements'])
+    await refused(as(me, sql), denied)
+  await leave(me)
+  assert.equal((await admin('select 1 from agreements where user_id = $1', [me])).length, 0)
+})
+
+test('old records: only what is past its period goes, and an open report never does', async () => {
+  const [host, gone] = [await d.person(), await d.person()], id = await d.meeting(host), user = await d.guest(id, host)
+  await d.apply(gone, id); await d.move(host, id, gone, 'CONFIRMED')
+  const report = async (who, about) => (await as(who, "select report_problem($1, 'unsafe', '', $2) as id", [id, about]))[0].id
+  const [old, recent, open] = [await report(user, gone), await report(user, host), await report(host, user)]
+  // A report handled in the dashboard gets its time by itself, and loses it when it is opened again.
+  const handled = async r => (await admin('select handled_at from reports where id = $1', [r]))[0]?.handled_at
+  for (const r of [old, recent, open]) await admin("update reports set status = 'resolved' where id = $1", [r])
+  const time = await handled(recent)
+  assert.ok(time)
+  await admin("update reports set handler_note = 'x', handled_at = null where id = $1", [recent])
+  assert.deepEqual(await handled(recent), time)
+  await admin("update reports set status = 'reviewing' where id = $1", [open])
+  assert.equal(await handled(open), null)
+  await leave(gone)
+  const [{ subject_id: left }] = await admin('select subject_id from reports where id = $1', [old])
+  await admin('delete from meeting_participants where user_id = $1', [left])
+  await admin('delete from notices where actor_id = $1', [left]) // The host was told that they left.
+
+  await admin('alter table reports disable trigger user')
+  await admin("update reports set handled_at = now() - interval '91 days' where id = $1", [old])
+  await admin("update reports set handled_at = now() - interval '89 days' where id = $1", [recent])
+  await admin("update reports set created_at = now() - interval '5 years' where id = $1", [open])
+  await admin('alter table reports enable trigger user')
+  await admin("update private.participation_log set created_at = now() - interval '181 days' where meeting_id = $1 and user_id = $2", [id, user])
+  await admin("insert into analytics_events (session_id, event_name, created_at) values ('old', 'page_view', now() - interval '181 days'), ('new', 'page_view', now() - interval '179 days')")
+  const history = async who => (await admin('select 1 from private.participation_log where meeting_id = $1 and user_id = $2', [id, who])).length, rows = await history(user)
+  const [{ done }] = await admin('select private.purge_old_records() as done')
+  assert.deepEqual(done, { reports: 1, history: rows, events: 1 })
+  assert.deepEqual([await handled(old), !!(await handled(recent)), await handled(open), await history(user)], [undefined, true, null, 0])
+  assert.deepEqual((await admin("select session_id from analytics_events where session_id in ('old', 'new')")).map(e => e.session_id), ['new'])
+  assert.equal((await admin('select 1 from profiles where id = $1', [left])).length, 0, 'nothing refers to them any more')
+  assert.equal((await admin('select 1 from profiles where id = any($1)', [[host, user]])).length, 2)
+  assert.deepEqual((await admin('select private.purge_old_records() as done'))[0].done, { reports: 0, history: 0, events: 0 })
+  for (const who of [null, host]) await refused(as(who, 'select private.purge_old_records()'), denied)
+})
+
 test('access review: visitors and members hold exactly these rights, even with open defaults', async () => {
   const rights = await admin(`
     select grantee || ' ' || lower(privilege_type) || ' ' || table_name as r from information_schema.role_table_grants
@@ -511,7 +565,7 @@ test('access review: visitors and members hold exactly these rights, even with o
     'authenticated insert meeting_participants(meeting_id,user_id)',
     'authenticated insert meetings(description,estimated_cost,host_id,location,max_participants,meet_at,menu_category,title)',
     'authenticated insert messages(content,meeting_id,sender_id)',
-    'authenticated select blocks', 'authenticated select bookmarks', 'authenticated select chat_reads', 'authenticated select meeting_cancellations',
+    'authenticated select agreements', 'authenticated select blocks', 'authenticated select bookmarks', 'authenticated select chat_reads', 'authenticated select meeting_cancellations',
     'authenticated select meeting_participants', 'authenticated select meetings', 'authenticated select messages', 'authenticated select notices',
     'authenticated select profiles', 'authenticated select reports(created_at,id,meeting_id,reason,status)',
     'authenticated update meeting_participants(joined_at,status)',
@@ -520,7 +574,7 @@ test('access review: visitors and members hold exactly these rights, even with o
   const callable = role => admin(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('${role}', p.oid, 'execute') order by 1`).then(rows => rows.map(r => r.proname))
   assert.deepEqual(await callable('anon'), ['get_analytics_summary', 'get_public_profiles'])
-  assert.deepEqual(await callable('authenticated'), ['block_person', 'cancel_meeting', 'delete_my_account', 'get_activity_version', 'get_analytics_summary', 'get_my_activity',
+  assert.deepEqual(await callable('authenticated'), ['agree_to_terms', 'block_person', 'cancel_meeting', 'delete_my_account', 'get_activity_version', 'get_analytics_summary', 'get_my_activity',
     'get_public_profiles', 'is_meeting_host', 'is_meeting_member', 'mark_chat_read', 'mark_notices_read', 'my_meetings', 'report_problem'])
   assert.deepEqual(await admin(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`), [])

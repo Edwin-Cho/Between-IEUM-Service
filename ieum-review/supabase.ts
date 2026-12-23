@@ -4,6 +4,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { placeOf } from '../src/features/discovery/format'
 import type { Notice, Request } from './contracts'
+import { TERMS } from './terms'
 import type { Extras } from './server'
 
 interface Failure { code?: string; name?: string; status?: number; message: string }
@@ -150,6 +151,8 @@ export function createSupabaseExtras(client: SupabaseClient): Extras {
         recovering = ''
         await client.auth.signOut({ scope: 'others' }) // The password is changed even if this fails.
       },
+      agreed: async () => (await ask<unknown[]>(client.from('agreements').select('version').eq('version', TERMS), '약관 동의를 확인하지 못했어요. ' + later)).length > 0,
+      agree: () => ask(client.rpc('agree_to_terms', { p_version: TERMS }), '동의를 저장하지 못했어요. ' + later),
       async remove(password) {
         const { data } = await client.auth.getSession()
         const email = data.session?.user.email

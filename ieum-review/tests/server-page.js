@@ -1,5 +1,6 @@
 // Test page only, never built. It shows the real screens on the server store, with failures a test can switch on.
 //   ?down      the meal list fails        ?accounts   starts as a guest, with pretend accounts
+//   ?unagreed  with accounts, the person has not agreed to the terms yet
 //   ?maps      with accounts, the real map page on whatever answers as Kakao (see kakao.js)
 import { createMockRepositories } from '../../src/mocks/mockRepositories'
 import { createKakaoMaps } from '../kakao'
@@ -9,7 +10,7 @@ import { basic, createServerStore } from '../server'
 const query = new URLSearchParams(location.search)
 const team = createMockRepositories()
 /** `fail` makes the next account call fail with that text. `calls` lists what the screens asked for, `wait` holds the answers back. */
-const control = window.control = { team, down: query.has('down'), link: null, fail: '', calls: [], wait: null }
+const control = window.control = { team, down: query.has('down'), link: null, fail: '', calls: [], wait: null, agreed: !query.has('unagreed') }
 const list = () => control.down ? Promise.reject(Error('모임 목록을 불러오지 못했어요.')) : team.meetings.list()
 const subscribe = (id, onMessage, onStatus) => {
   control.link = onStatus
@@ -48,6 +49,12 @@ const account = {
     }
     if (password === 'password') throw Error('더 길고 추측하기 어려운 비밀번호를 적어 주세요.')
   },
+  agreed: async () => control.agreed,
+  async agree() {
+    await call('agree')
+    await new Promise(resolve => setTimeout(resolve, 200)) // Slower than the rest of the first load
+    control.agreed = true
+  },
   async remove(password) {
     await call('remove', password)
     if (password !== 'password1') throw Error('비밀번호가 맞지 않아요.')
@@ -64,6 +71,7 @@ const auth = {
   },
   async signUp(email, password, nickname) {
     await call('signUp', email, password, nickname)
+    control.agreed = false
     throw Error('가입 확인 메일을 보냈어요. 메일함에서 인증을 마친 뒤 로그인해 주세요.')
   },
 }

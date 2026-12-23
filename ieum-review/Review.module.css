@@ -171,7 +171,19 @@
 .company summary { line-height: 44px; cursor: pointer; font-size: .9rem; color: var(--muted) }
 .account { display: grid; gap: var(--space-3); width: min(100%, 420px); margin-inline: auto; grid-template-columns: minmax(0,1fr) }
 .account > p:empty { margin-top: calc(-1 * var(--space-3)) }
-.account > .wrap { justify-content: center }
+.account > .wrap { justify-content: center; column-gap: var(--space-4) }
+.reading { display: flex; flex-wrap: wrap; column-gap: var(--space-4) }
+.app .reading a { color: var(--red); text-decoration: underline }
+.app footer > span { white-space: nowrap }
+.app footer > div { display: flex; flex-wrap: wrap; justify-content: end; column-gap: var(--space-4) }
+.legal { width: min(100%, 680px); margin-inline: auto; display: grid; gap: var(--space-4); overflow-wrap: anywhere; word-break: keep-all }
+.legal section { display: grid; gap: var(--space-2) }
+.app .legal h2 { font-size: 1.05rem }
+.app .legal section > p { color: inherit }
+.legal ul { margin: 0; padding-left: 1.2em; display: grid; gap: var(--space-2) }
+.legal .records { list-style: none; padding: 0 }
+.records li { display: grid; gap: var(--space-1); padding-block: var(--space-2); border-top: var(--line) }
+.records span { color: var(--muted); font-size: .9rem }
 .password { position: relative }
 .leave { display: grid; gap: var(--space-2); justify-items: start }
 .leave form { width: 100% }

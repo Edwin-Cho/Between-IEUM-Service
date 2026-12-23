@@ -8,7 +8,8 @@ import { account, canChat, reload, track, useReview } from './review'
 import { recoverFocus, useReturn } from './navigation'
 import { useNews } from './news'
 import { Empty, Go, Identity, When } from './Shared'
-import { Account } from './Account'
+import { Account, Agree } from './Account'
+import { Legal } from './Legal'
 import { Detail, Explore, Home } from './Discover'
 import { Nearby, Saved } from './Places'
 import { Create } from './Create'
@@ -23,20 +24,24 @@ const tabs = [
 const titles: Record<string, string> = {
   ...Object.fromEntries(tabs.map(([path, label]) => [path, label])),
   '/saved': '저장한 모임', '/nearby': '주변 식당', '/insights': '인사이트', '/login': '로그인',
+  '/terms': '이용약관', '/privacy': '개인정보 처리방침',
 }
 // Page names that differ from the shorter menu and Back labels.
 const pages: Record<string, string> = { '/create': '모임 만들기', '/nearby': '주변 식당 지도', '/insights': '운영 인사이트' }
 
+/** Open without an agreement: the texts themselves, and the profile, where an account can be deleted. */
+const open = ['/terms', '/privacy', '/profile']
+
 export function Review() {
   const { pathname, state, search } = useLocation()
   const back = useReturn()
-  const { user, meals, phase, problem } = useReview()
+  const { user, meals, phase, problem, mustAgree } = useReview()
   const news = useNews().length
   const chat = pathname.startsWith('/chat/')
   const meal = chat && meals.find(m => m.id === pathname.split('/')[2] && canChat(m))
   const editing = pathname === '/create' && new URLSearchParams(search).has('edit')
   const parent: string = state?.parent || ''
-  const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : pathname === '/login' ? '/' : '/explore'
+  const fallback = chat || editing ? '/matches' : pathname === '/insights' ? '/profile' : ['/login', '/terms', '/privacy'].includes(pathname) ? '/' : '/explore'
   const child = !tabs.some(([path]) => path === pathname) || (pathname === '/create' && !!search)
   const active = !child ? pathname : parent === '/' ? '/' : parent === '/matches' ? '/matches' : fallback
   const name = phase !== 'ready' && !chat ? '이음' : chat ? (meal ? meal.title + ' 채팅' : '모임 채팅')
@@ -67,7 +72,7 @@ export function Review() {
       {phase !== 'ready' && !chat && <h1 className="visually-hidden">{name}</h1>}
       {phase === 'loading' && <p className={s.loading} role="status">불러오는 중이에요.</p>}
       {phase === 'failed' && <Empty title="내용을 불러오지 못했어요"><p role="alert">{problem?.text}</p>{again}</Empty>}
-      {phase === 'ready' && <Routes>
+      {phase === 'ready' && mustAgree && !open.includes(pathname) ? <Agree /> : phase === 'ready' && <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/meetings/:id" element={<Detail />} />
@@ -78,11 +83,15 @@ export function Review() {
         <Route path="/insights" element={<Insights />} />
         <Route path="/nearby" element={<Nearby />} />
         <Route path="/saved" element={<Saved />} />
-        {account && <Route path="/login" element={<Account />} />}
+        {account && <><Route path="/login" element={<Account />} />
+          <Route path="/terms" element={<Legal about="terms" />} />
+          <Route path="/privacy" element={<Legal about="privacy" />} /></>}
         <Route path="*" element={<Empty title="페이지를 찾을 수 없어요"><Go to="/">홈으로</Go></Empty>} />
       </Routes>}
     </main>
-    {!chat && <footer><span>IEUM.{!account && ' · 체험 모드'}</span><Go id="footer-insights" to="/insights">운영 인사이트<ChevronRight /></Go></footer>}
+    {!chat && <footer><span>IEUM.{!account && ' · 체험 모드'}</span><div>
+      {account && <><Go to="/terms">이용약관</Go><Go to="/privacy"><b>개인정보 처리방침</b></Go></>}
+      <Go id="footer-insights" to="/insights">운영 인사이트<ChevronRight /></Go></div></footer>}
   </div>
 }
 

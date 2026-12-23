@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { account, useReview } from './review'
-import { useBack } from './navigation'
+import { account, signOut, useReview } from './review'
+import { MIN_AGE } from './terms'
+import { useAction, useBack } from './navigation'
+import { Go } from './Shared'
 import s from './Review.module.css'
 
 type Step = 'login' | 'join' | 'code' | 'forgot' | 'reset'
@@ -18,6 +20,41 @@ export function Password({ label = '비밀번호', fresh }: { label?: string; fr
 
 function Code() {
   return <label>메일로 받은 코드<input name="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={12} /></label>
+}
+
+/** Both are needed. The texts open in a new tab, so nothing typed gets lost. */
+function Boxes() {
+  const read = (to: string, name: string) => <a className={s.small} href={'#' + to} target="_blank" rel="noreferrer">{name} 보기<span className="visually-hidden">, 새 창</span></a>
+  return <fieldset className={s.reasons}><legend className="visually-hidden">가입 조건</legend>
+    <label><input type="checkbox" name="adult" required />만 {MIN_AGE}세 이상이에요</label>
+    <label><input type="checkbox" name="terms" required />이용약관에 동의해요</label>
+    <div className={s.reading}>{read('/terms', '이용약관')}{read('/privacy', '개인정보 처리방침')}</div>
+  </fieldset>
+}
+
+/** For someone who signed up before these terms, or whose answer could not be saved. */
+export function Agree() {
+  const { run, error } = useAction()
+  const [busy, setBusy] = useState(false)
+  async function send() {
+    if (busy) return
+    setBusy(true)
+    await run(() => account!.agree())
+    setBusy(false)
+  }
+  return <div className={s.account}>
+    <h1>계속하기 전에 확인해 주세요</h1>
+    <p>처음이거나 약관이 바뀌었을 때 한 번만 물어봐요.</p>
+    <form className={s.panel} onSubmit={e => { e.preventDefault(); void send() }}>
+      <Boxes />
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" className={s.primary} aria-disabled={busy}>{busy ? '잠시만요' : '동의하고 계속하기'}</button>
+    </form>
+    <div className={s.wrap}>
+      <button type="button" className={s.small} onClick={() => void run(signOut)}>로그아웃</button>
+      <Go className={s.small} to="/profile">프로필에서 계정 삭제하기</Go>
+    </div>
+  </div>
 }
 
 // Counts on the button itself, so a screen reader hears the time only when it reaches the button.
@@ -95,7 +132,7 @@ export function Account() {
     login: <>{address}<Password /></>,
     join: <>{address}<Password fresh />
       <label>닉네임 (12자까지)<input name="nickname" required maxLength={12} pattern=".*\S.*" title="닉네임을 적어 주세요" autoComplete="nickname" /></label>
-      <small>닉네임은 다른 사람에게 보이고, 이메일은 보이지 않아요.</small></>,
+      <small>닉네임은 다른 사람에게 보이고, 이메일은 보이지 않아요.</small><Boxes /></>,
     code: <Code />,
     forgot: <>{address}<small>비밀번호를 바꿀 수 있는 코드를 메일로 보내 드려요.</small></>,
     reset: <><Code /><Password label="새 비밀번호" fresh /></>,

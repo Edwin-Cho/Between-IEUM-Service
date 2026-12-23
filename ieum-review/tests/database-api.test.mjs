@@ -22,7 +22,7 @@ function storage() {
 }
 for (const name of ['sessionStorage', 'localStorage']) Object.defineProperty(globalThis, name, { value: storage(), configurable: true })
 
-let d, vite, web, today, patched, createServerStore, createSupabaseExtras, device, folder
+let d, vite, web, today, patched, createServerStore, createSupabaseExtras, device, folder, TERMS
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), 'ieum-patched-'))
   vite = await createServer({ root: fileURLToPath(root), configFile: false, appType: 'custom', logLevel: 'error',
@@ -37,6 +37,7 @@ before(async () => {
       .then(() => vite.ssrLoadModule(join(folder, adapter))).then(m => { patched = m.createSupabaseRepositories }),
     vite.ssrLoadModule(path('ieum-review/server.ts')).then(m => { createServerStore = m.createServerStore }),
     vite.ssrLoadModule(path('ieum-review/supabase.ts')).then(m => { createSupabaseExtras = m.createSupabaseExtras }),
+    vite.ssrLoadModule(path('ieum-review/terms.ts')).then(m => { TERMS = m.TERMS }),
     vite.ssrLoadModule(path('ieum-review/bookmarks.ts')).then(m => { device = m.device }),
   ])
 })
@@ -213,10 +214,34 @@ test('this app: one load is a handful of requests, however many people and meals
   const host = await d.person(), ids = await Promise.all([1, 2, 3, 4].map(() => d.meeting(host)))
   for (const id of ids) await d.guest(id, host)
   const { store } = await open(host)
+  assert.equal(store.snapshot().mustAgree, true)
+  await store.account.agree()
+  assert.equal(store.snapshot().mustAgree, false)
+  assert.deepEqual(await d.admin('select version::text from agreements where user_id = $1', [host]), [{ version: TERMS }])
   web.calls.length = 0
   await store.reload()
+  // Whether someone agreed is not asked again.
   // The team's list still counts seats itself. That one request disappears with the patch.
   assert.deepEqual(web.calls.sort(), ['GET blocks', 'GET meeting_participants', 'GET meeting_participants', 'GET meetings', 'GET meetings', 'POST rpc/get_my_activity'])
+})
+
+test('this app: the agreement belongs to the address that ticked the boxes, and to nobody else', async () => {
+  const { store, view } = await open(), other = await d.person(), email = 'ticked@synthetic.invalid'
+  const enter = async (address, id) => {
+    web.code = '123456'
+    await store.account.confirm(address, '123456')
+    await until(() => view().user === id && view().phase === 'ready')
+    const answer = view().mustAgree
+    await store.account.signOut()
+    await until(() => view().user === '' && view().phase === 'ready')
+    return answer
+  }
+  assert.equal(await store.account.signUp(email, 'long enough', '새이웃'), false)
+  const [{ id }] = await d.admin('select id from auth.users where email = $1', [email])
+  assert.equal(await enter(await emailOf(other), other), true, 'someone else on the same device is asked')
+  assert.equal(await enter(email, id), false)
+  assert.deepEqual((await d.admin('select user_id from agreements where user_id = any($1)', [[id, other]])).map(r => r.user_id), [id])
+  web.code = '123456'
 })
 
 test('login help: same answer for every address, one code, one new password', async () => {

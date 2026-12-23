@@ -85,6 +85,11 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
   let expired = false
   /** A reset code signs the person in before the new password is saved. That login waits here, so the form stays open. */
   let held: { user?: string } | undefined
+  /** The address that ticked both boxes during this visit. Its first login saves the agreement, and loading waits for that. */
+  let ticked = ''
+  let agreeing: Promise<unknown> = Promise.resolve()
+  /** The person who is known to have agreed, so it is asked once */
+  let agreedBy = ''
   let loadedAt = 0
   let activeAt = Date.now()
   let version: string | undefined
@@ -109,15 +114,17 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       }
       const { user } = view
       if (user) await adopt(user)
-      const [all, extra, blocked = []] = await Promise.all([team.meetings.list(), extras.load(user), user ? extras.safety?.blocked() : undefined])
+      const [all, extra, blocked = [], agreed] = await Promise.all([team.meetings.list(), extras.load(user), user ? extras.safety?.blocked() : undefined,
+        !user || !extras.account || agreedBy === user || agreeing.then(() => extras.account!.agreed())])
       // One date that no browser can read must not take the whole page down.
       const readable = all.filter(m => !Number.isNaN(Date.parse(m.meetAt)))
       const met = await meet(user, [...all.map(m => m.hostId), ...extra.requests.map(p => p.userId), ...view.messages.map(row => row.senderId), ...blocked])
       if (own !== turn) return latest
       met()
+      if (agreed) agreedBy = user
       loadedAt = Date.now()
       update({ meals: readable.map(m => toMeal({ ...m, confirmedCount: extra.seats?.[m.id] ?? m.confirmedCount }, extra.cancelled[m.id])),
-        requests: extra.requests, notices: extra.notices, blocked, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready',
+        requests: extra.requests, notices: extra.notices, blocked, saved: user ? extra.saved : device.of(''), unread: extra.unread, phase: 'ready', mustAgree: !agreed,
         problem: expired ? { text: '로그아웃됐어요. 계속하려면 다시 로그인해 주세요.' } : null })
     } catch (e) {
       if (own !== turn) return latest
@@ -158,6 +165,11 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
 
   /** After it worked, so the figures never count a failed attempt. */
   const count = (...[name, properties]: Parameters<NonNullable<Team['analytics']>['track']>) => { void team.analytics?.track(name, properties, view.user || null) }
+  /** If saving fails here, the person is asked again after the login. */
+  function agreeAfter<T>(login: Promise<T>) {
+    agreeing = login.then(() => extras.account!.agree()).catch(() => {})
+    return login
+  }
   /** Show the result of an action, or the state that made it fail. */
   async function write<T>(action: () => Promise<T>) {
     try { return await action() } finally { await load() }
@@ -321,13 +333,19 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       ...extras.account,
       signIn: (email, password) => team.auth.signIn(email, password),
       async signUp(email, password, nickname) {
-        try { await team.auth.signUp(email, password, nickname) } catch (e) {
+        try { await agreeAfter(team.auth.signUp(email, password, nickname)) } catch (e) {
           // The team reports the normal next step as an error.
-          if (e instanceof Error && e.message.startsWith('가입 확인 메일')) return false
-          throw e
+          if (!(e instanceof Error && e.message.startsWith('가입 확인 메일'))) throw e
+          ticked = email
+          return false
         }
         return true
       },
+      confirm(email, code) {
+        const login = extras.account!.confirm(email, code)
+        return ticked === email ? agreeAfter(login) : login
+      },
+      agree: () => write(() => extras.account!.agree()),
       async resetPassword(email, code, password) {
         held ??= {}
         try { await extras.account!.resetPassword(email, code, password) } catch (e) {

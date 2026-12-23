@@ -15,6 +15,7 @@ import { button, done, go, open, until } from './helpers.mjs'
 import { start } from './postgres.mjs'
 
 const kakao = '0123456789abcdef'.repeat(2) // Not a real key
+const TERMS = (await readFile(new URL('../terms.ts', import.meta.url), 'utf8')).match(/TERMS = '(.+?)'/)[1]
 const root = fileURLToPath(new URL('..', import.meta.url)), title = 'h1:not(.visually-hidden)'
 let d, web, server, folder, site, address
 const rooms = new Set()
@@ -22,6 +23,8 @@ const rooms = new Set()
 before(async () => {
   d = await start({ empty: true, open: false })
   await d.migrate(await testProject('rehearsal'))
+  // Everyone but person2 has agreed to the terms already.
+  await d.admin(`insert into agreements (user_id, version) select id, '${TERMS}' from auth.users where email <> 'person2@ieum-test.invalid'`)
   web = api(d)
   server = createServer(async (request, response) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
@@ -84,6 +87,7 @@ async function visit(path = '/') {
 }
 async function fill(page, values) { for (const [name, value] of Object.entries(values)) await page.locator(`main [name=${name}]`).fill(value) }
 const submit = page => page.locator('main form button[type=submit]').click()
+const agree = async page => { for (const name of ['adult', 'terms']) await page.locator(`main [name=${name}]`).check() }
 const heading = (page, name) => page.getByRole('heading', { name, level: 1 }).waitFor()
 /** What a minute of waiting does. */
 const refresh = async page => { await page.reload(); await page.locator(title).waitFor() }
@@ -95,6 +99,7 @@ test('two people, two browsers: from sign-up to a cancelled meal', { timeout: 60
   await host.getByRole('main').getByRole('link', { name: '로그인' }).click()
   await button(host, '회원가입').click()
   await fill(host, { email: 'new@synthetic.invalid', password: 'long enough', nickname: '새이웃' })
+  await agree(host)
   await submit(host)
   await fill(host, { code: '123456' })
   await submit(host)
@@ -108,6 +113,9 @@ test('two people, two browsers: from sign-up to a cancelled meal', { timeout: 60
   await guest.getByText('서울 망원동 · 망원역 2번 출구').waitFor()
   await guest.getByRole('main').getByRole('link', { name: '로그인' }).click()
   await fill(guest, { email: 'person2@ieum-test.invalid', password: 'rehearsal' })
+  await submit(guest)
+  await heading(guest, '계속하기 전에 확인해 주세요') // An account from before these terms
+  await agree(guest)
   await submit(guest)
   await button(guest, '참여 신청').click()
   await guest.getByText('호스트의 승인을 기다리고 있어요.').waitFor()

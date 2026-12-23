@@ -55,8 +55,8 @@ test('the original schema really has the problems from the audit', () => using({
 }))
 
 // By number, and in the order that database/README.md recommends for the live project.
-const live = ['01', '03', '04', '02', '05', '06'].map(n => names.find(name => name.startsWith(n)))
-for (const [open, order, back] of [[true, names, [...names].reverse()], [false, live, ['06', '05', '04', '02', '03', '01'].map(n => names.find(name => name.startsWith(n)))]])
+const live = ['01', '03', '04', '02', '05', '06', '07'].map(n => names.find(name => name.startsWith(n)))
+for (const [open, order, back] of [[true, names, [...names].reverse()], [false, live, ['07', '06', '05', '04', '02', '03', '01'].map(n => names.find(name => name.startsWith(n)))]])
   test(`upgrade and rollback on sample data (${open ? 'by number, open' : 'as recommended, closed'} default rights)`, () => using({ proposals: [], open }, async d => {
   await d.migrate(await seed())
   // Seed people have no login name of their own. Give one an email-derived nickname, as the original trigger did.
@@ -78,6 +78,7 @@ for (const [open, order, back] of [[true, names, [...names].reverse()], [false, 
   await d.as(user, 'select block_person($1)', [host])
   await d.as(user, `select report_problem($1, 'unsafe')`, [id])
   await d.as(host, 'select cancel_meeting($1, $2)', [id, '취소해요'])
+  await d.as(host, "select agree_to_terms('2026-12-23')")
   const kept = [await rows(d, people), await rows(d, meals), await rows(d, 'select * from messages')]
 
   // Out of order it refuses as a whole.

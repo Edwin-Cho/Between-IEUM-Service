@@ -5,7 +5,8 @@ import { button, done, focused, go, open, until, url } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 const address = await serve('account') + '?accounts'
-const start = (path = '/', clock = false) => open(undefined, clock, address + '#' + path, 'main h1:not(.visually-hidden)')
+const start = (path = '/', clock = false, extra = '') => open(undefined, clock, address + extra + '#' + path, 'main h1:not(.visually-hidden)')
+const tick = async (page, ...names) => { for (const name of names) await page.locator(`main [name=${name}]`).check() }
 const heading = (page, name) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor()
 const calls = page => page.evaluate(() => window.control.calls)
 const alert = page => page.getByRole('main').getByRole('alert')
@@ -63,6 +64,14 @@ describe('accounts', { concurrency: 4 }, () => {
     await hasFocus(page, 'password')
     assert.deepEqual(await calls(page), [])
     await fill(page, { password: 'long enough' })
+    // Neither box is ticked beforehand, and one alone is not enough.
+    await send(page).click()
+    await hasFocus(page, 'adult')
+    await tick(page, 'adult')
+    await send(page).click()
+    await hasFocus(page, 'terms')
+    assert.deepEqual(await calls(page), [])
+    await tick(page, 'terms')
     await send(page).click()
     await heading(page, '이메일 확인')
     await page.getByRole('status').getByText('new@example.com로 코드를 보냈어요').waitFor()
@@ -74,7 +83,9 @@ describe('accounts', { concurrency: 4 }, () => {
     await send(page).click()
     await signedIn(page)
     await heading(page, '프로필')
-    assert.deepEqual((await calls(page)).map(c => c[0]), ['signUp', 'confirm', 'confirm'])
+    assert.deepEqual((await calls(page)).map(c => c[0]), ['signUp', 'confirm', 'confirm', 'agree'])
+    await go(page, '/matches')
+    await heading(page, '내 모임') // The answer is not asked twice.
     await done(page)
   })
 
@@ -133,11 +144,13 @@ describe('accounts', { concurrency: 4 }, () => {
     const page = await start('/login')
     await button(page, '회원가입').click()
     await fill(page, { email: 'new@example.com', password: 'long enough', nickname: '새이웃' })
+    await tick(page, 'adult', 'terms')
     await page.evaluate(() => { window.control.fail = '인터넷 연결을 확인하고 다시 시도해 주세요.' })
     await send(page).click()
     await alert(page).getByText('인터넷 연결을 확인').waitFor()
     assert.equal(await page.locator('main [name=password]').inputValue(), 'long enough')
     assert.equal(await page.locator('main [name=nickname]').inputValue(), '새이웃')
+    assert.ok(await page.locator('main [name=terms]').isChecked())
     await done(page)
   })
 
@@ -193,6 +206,63 @@ describe('accounts', { concurrency: 4 }, () => {
     assert.equal(await button(page, '계정 삭제').count(), 0)
     await focused(page)
     assert.deepEqual((await calls(page)).filter(([name]) => name === 'remove'), [['remove', 'guess'], ['remove', 'password1']])
+    await done(page)
+  })
+
+  test('someone who has not agreed is asked once, and can read, leave or delete the account instead', async () => {
+    const page = await start('/login', false, '&unagreed')
+    await fill(page, { email: 'me@example.com', password: 'password1' })
+    await send(page).click()
+    await heading(page, '계속하기 전에 확인해 주세요')
+    await go(page, '/matches')
+    await heading(page, '계속하기 전에 확인해 주세요')
+    await go(page, '/profile')
+    await button(page, '계정 삭제').waitFor()
+    await go(page, '/create')
+    const [terms] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('main').getByRole('link', { name: /^이용약관 보기/ }).click()])
+    await terms.getByRole('heading', { name: '이용약관', level: 1 }).waitFor()
+    await terms.close()
+    await tick(page, 'adult', 'terms')
+    await page.evaluate(() => { window.control.fail = '동의를 저장하지 못했어요.' })
+    await send(page).click()
+    await alert(page).getByText('동의를 저장하지 못했어요.').waitFor()
+    assert.ok(await page.locator('main [name=adult]').isChecked())
+    await send(page).dblclick()
+    await heading(page, '모임 만들기')
+    await focused(page)
+    assert.deepEqual((await calls(page)).map(c => c[0]), ['signIn', 'agree', 'agree'])
+    await done(page)
+  })
+
+  test('an answer that could not be saved after sign-up is asked again', async () => {
+    const page = await start('/login')
+    await button(page, '회원가입').click()
+    await fill(page, { email: 'new@example.com', password: 'long enough', nickname: '새이웃' })
+    await tick(page, 'adult', 'terms')
+    await send(page).click()
+    await heading(page, '이메일 확인')
+    await page.evaluate(() => {
+      const { calls } = window.control
+      calls.push = (...rows) => { if (rows[0][0] === 'agree') window.control.fail = '인터넷 연결을 확인해 주세요.'; return Array.prototype.push.apply(calls, rows) }
+    })
+    await fill(page, { code: '123456' })
+    await send(page).click()
+    await heading(page, '계속하기 전에 확인해 주세요')
+    await button(page, '로그아웃').click()
+    await heading(page, '로그인')
+    await done(page)
+  })
+
+  test('both texts open for visitors from the footer, and say that they are a draft while something is missing', async () => {
+    const page = await start('/')
+    for (const name of ['이용약관', '개인정보 처리방침']) {
+      await page.locator('footer').getByRole('link', { name }).click()
+      await heading(page, name)
+      await page.getByRole('note').getByText('초안이에요').waitFor()
+      assert.match(await page.locator('main').innerText(), /【문의 주소】/)
+      await page.locator('#back').click()
+      await heading(page, '동네에서 함께 먹어요')
+    }
     await done(page)
   })
 

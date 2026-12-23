@@ -122,7 +122,7 @@ function Figures() {
             <div className={s.row}>{label}<b>{visits(event)}회</b></div>
             <progress aria-label={label} max={Math.max(1, visits('page_view'))} value={visits(event)} />
           </div>)}
-          <small>탭을 열고 닫을 때까지를 1회로 세요.</small>
+          <small>탭을 열고 닫을 때까지를 1회로 세요. 180일이 지난 기록은 지워요.</small>
         </section>
         <section className={s.panel}>
           <h2>신청이 많은 메뉴</h2>

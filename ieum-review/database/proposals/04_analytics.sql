@@ -74,7 +74,7 @@ create trigger analytics_guard
   before insert on public.analytics_events
   for each row execute function private.analytics_guard();
 
--- For a scheduled job or by hand. Nothing calls it yet, because deleting old events lowers the totals on Insights.
+-- Proposal 07 calls it every night. Deleting old events lowers the visits on Insights.
 create or replace function private.purge_events(p_days integer default 180)
 returns bigint
 language sql security definer set search_path = ''
