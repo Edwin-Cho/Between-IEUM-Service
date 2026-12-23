@@ -1,0 +1,410 @@
+// Rules and access of the database proposals, tried as a visitor and as signed-in people, never as the owner.
+// From the repository root: node --test ieum-review/tests/database-rules.test.mjs
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { denied, start } from './postgres.mjs'
+
+let d, as, admin
+before(async () => { d = await start(); ({ as, admin } = d) })
+after(() => d.close())
+const refused = (promise, message) => assert.rejects(promise, message)
+const backdate = id => admin(`update meetings set meet_at = now() - interval '1 minute' where id = $1`, [id])
+const notices = (user, id) => as(user, 'select kind, before, read_at, actor_id from notices where meeting_id = $1 order by created_at', [id])
+const unread = async (user, id) => (await notices(user, id)).filter(n => !n.read_at).map(n => n.kind)
+
+test('finding 2: approvals stop at the last seat, and no path can store an overfilled meeting', async () => {
+  const host = await d.person(), id = await d.meeting(host, { seats: 3 })
+  await d.guest(id, host); await d.guest(id, host)
+  const late = await d.person()
+  await refused(d.apply(late, id), /마감/)
+  assert.equal((await d.row(id)).status, 'FULL')
+  // Someone who applied while there was room.
+  const other = await d.meeting(host, { seats: 2 })
+  const [a, b] = [await d.guest(other, host, 'PENDING'), await d.guest(other, host, 'PENDING')]
+  await d.move(host, other, a, 'CONFIRMED')
+  await refused(d.move(host, other, b, 'CONFIRMED'), /정원/)
+  assert.equal((await d.request(other, b)).status, 'PENDING')
+  // Even an administrator with the rules switched off meets the constraint.
+  await admin('alter table meetings disable trigger user')
+  await refused(admin('update meetings set confirmed_count = 2 where id = $1', [other]), { code: '23514' })
+  await admin('alter table meetings enable trigger user')
+  // Leaving opens the seat again.
+  await d.move(a, other, a, 'CANCELLED')
+  assert.deepEqual([(await d.row(other)).status, (await d.row(other)).confirmed_count], ['OPEN', 0])
+  await d.move(host, other, b, 'CONFIRMED')
+})
+
+test('finding 3: every change of a request, by everyone, is either allowed by the table or refused', async () => {
+  const states = ['PENDING', 'CONFIRMED', 'CANCELLED']
+  const allowed = { 'self CANCELLED PENDING': null, 'self PENDING CANCELLED': 'withdrawn', 'self CONFIRMED CANCELLED': 'withdrawn',
+    'host PENDING CONFIRMED': null, 'host PENDING CANCELLED': 'declined', 'host CONFIRMED CANCELLED': 'removed' }
+  const host = await d.person(), stranger = await d.person()
+  for (const from of states) for (const to of states) for (const actor of ['self', 'host', 'fellow', 'stranger', 'visitor']) {
+    const id = await d.meeting(host, { seats: 5 }), fellow = await d.guest(id, host)
+    const self = await d.guest(id, host, from === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING')
+    if (from === 'CANCELLED') await d.move(self, id, self, 'CANCELLED')
+    const before = await d.request(id, self)
+    const name = [actor, from, to].join(' ')
+    let error
+    const rows = await d.move({ self, host, fellow, stranger, visitor: null }[actor], id, self, to).catch(e => { error = e; return [] })
+    const now = await d.request(id, self)
+    if (name in allowed) {
+      assert.equal(error, undefined, name)
+      assert.deepEqual([now.status, now.ended], [to, allowed[name]], name)
+    } else {
+      assert.deepEqual(now, before, name)
+      // Repeating the same status is harmless for the two people involved. Everyone else reaches no row, or gets an error.
+      // A diner cannot even name CONFIRMED.
+      const repeat = from === to && (actor === 'host' || (actor === 'self' && to !== 'CONFIRMED'))
+      assert.ok(repeat ? rows.length === 1 : error || rows.length === 0, name)
+    }
+    assert.equal((await d.row(id)).confirmed_count, now.status === 'CONFIRMED' ? 2 : 1, name)
+  }
+})
+
+test('people can only apply for themselves, once, and never choose the outcome', async () => {
+  const host = await d.person(), id = await d.meeting(host), [a, b] = [await d.person(), await d.person()]
+  await refused(as(a, 'insert into meeting_participants (meeting_id, user_id) values ($1, $2)', [id, b]), /본인만/)
+  await refused(as(a, `insert into meeting_participants (meeting_id, user_id, status) values ($1, $2, 'CONFIRMED')`, [id, a]), denied)
+  await refused(as(null, 'insert into meeting_participants (meeting_id, user_id) values ($1, $2)', [id, a]), denied)
+  await refused(d.apply(host, id), /내가 만든/)
+  await d.apply(a, id)
+  await refused(d.apply(a, id), { code: '23505' })
+  await refused(as(a, `update meeting_participants set ended = 'removed' where user_id = $1`, [a]), denied)
+  await refused(as(a, 'update meeting_participants set user_id = $2 where user_id = $1', [a, b]), denied)
+  await refused(as(a, 'delete from meeting_participants where user_id = $1', [a]), denied)
+  // A time sent by the app is ignored.
+  await as(a, `update meeting_participants set status = 'CANCELLED' where user_id = $1`, [a])
+  await as(a, `update meeting_participants set status = 'PENDING', joined_at = '2001-01-01' where user_id = $1`, [a])
+  assert.ok(Date.now() - (await d.request(id, a)).joined_at < 6e4)
+})
+
+test('finding 4: nothing about a request changes after the start or after cancellation', async () => {
+  const host = await d.person()
+  for (const end of [backdate, id => as(host, 'select cancel_meeting($1, $2)', [id, '비가 많이 와요'])]) {
+    const id = await d.meeting(host), waiting = await d.guest(id, host, 'PENDING'), inside = await d.guest(id, host), left = await d.guest(id, host, 'PENDING')
+    await d.move(left, id, left, 'CANCELLED')
+    await end(id)
+    for (const [actor, user, status] of [[host, waiting, 'CONFIRMED'], [host, waiting, 'CANCELLED'], [host, inside, 'CANCELLED'],
+      [inside, inside, 'CANCELLED'], [waiting, waiting, 'CANCELLED'], [left, left, 'PENDING']])
+      await refused(d.move(actor, id, user, status), /이미 종료된/)
+    await refused(d.apply(await d.person(), id), /이미 종료된/)
+  }
+})
+
+test('finding 5: a meeting cannot be reopened, moved to the past, shrunk below its guests or given away', async () => {
+  const host = await d.person(), id = await d.meeting(host, { seats: 4 })
+  await d.guest(id, host); await d.guest(id, host)
+  const edit = (set, target = id, user = host) => as(user, `update meetings set ${set} where id = $1 returning id`, [target])
+  await refused(edit('max_participants = 2'), /정원을 줄일 수 없어요/)
+  assert.equal((await edit('max_participants = 3')).length, 1)
+  assert.equal((await d.row(id)).status, 'FULL')
+  await refused(edit(`meet_at = now() - interval '1 hour'`), /앞으로의 일시/)
+  await refused(edit(`title = ' '`), /제목/)
+  for (const set of [`status = 'OPEN'`, `status = 'CLOSED'`, 'confirmed_count = 0', `created_at = now()`, 'cancelled_at = now()'])
+    await refused(edit(set), denied)
+  await refused(as(host, 'update meetings set host_id = $2 where id = $1', [id, await d.person()]), denied)
+  assert.equal((await edit(`title = '남의 모임'`, id, await d.person())).length, 0)
+  await refused(d.meeting(host, { at: d.soon(-1) }), /앞으로의 일시/)
+  await as(host, 'select cancel_meeting($1, $2)', [id, '식당이 쉬어요'])
+  await refused(edit(`title = '다시 열기'`), /이미 종료된/)
+  const past = await d.meeting(host)
+  await backdate(past)
+  await refused(edit(`meet_at = now() + interval '1 day'`, past), /이미 종료된/)
+})
+
+test('finding 6: hosts cancel with a reason instead of deleting, and only the people involved can read it', async () => {
+  const host = await d.person(), id = await d.meeting(host), stranger = await d.person()
+  const inside = await d.guest(id, host), waiting = await d.guest(id, host, 'PENDING'), declined = await d.guest(id, host, 'PENDING')
+  await d.move(host, id, declined, 'CANCELLED')
+  const cancel = (user, reason) => as(user, 'select cancel_meeting($1, $2)', [id, reason])
+  await refused(as(host, 'delete from meetings where id = $1', [id]), denied)
+  await refused(cancel(stranger, '장난'), /호스트만/)
+  await refused(cancel(null, '장난'), denied)
+  await refused(cancel(host, '  '), /이유/)
+  await refused(cancel(host, '가'.repeat(61)), /60자/)
+  await cancel(host, ' 갑자기 일이 생겼어요 ')
+  await refused(cancel(host, '또'), /이미 종료된/)
+  const reason = async user => (await as(user, 'select reason from meeting_cancellations where meeting_id = $1', [id])).map(r => r.reason)
+  for (const user of [host, inside, waiting]) assert.deepEqual(await reason(user), ['갑자기 일이 생겼어요'])
+  for (const user of [stranger, declined]) assert.deepEqual(await reason(user), [])
+  await refused(reason(null), denied)
+  const [open] = await as(null, 'select * from meetings where id = $1', [id])
+  assert.ok(open.cancelled_at && !JSON.stringify(open).includes('갑자기'))
+  // Without guests no reason is needed.
+  await as(host, 'select cancel_meeting($1)', [await d.meeting(host)])
+})
+
+test('the history of a request survives applying again, and nobody can read it through the API', async () => {
+  const host = await d.person(), id = await d.meeting(host), user = await d.guest(id, host, 'PENDING')
+  await d.move(host, id, user, 'CANCELLED'); await d.move(user, id, user, 'PENDING'); await d.move(host, id, user, 'CONFIRMED')
+  const log = await admin('select from_status, to_status, ended, actor_id = $2 as by_host from private.participation_log where meeting_id = $1 order by id', [id, host])
+  assert.deepEqual(log.map(r => [r.from_status, r.to_status, r.ended, r.by_host]), [[null, 'PENDING', null, false],
+    ['PENDING', 'CANCELLED', 'declined', true], ['CANCELLED', 'PENDING', null, false], ['PENDING', 'CONFIRMED', null, true]])
+  for (const reader of [null, user, host]) await refused(as(reader, 'select * from private.participation_log'), denied)
+})
+
+test('finding 7: a profile belongs to its owner, and others get a nickname only when they have a reason', async () => {
+  const [host, stranger] = [await d.person('호스트'), await d.person('모르는이')]
+  const id = await d.meeting(host), inside = await d.guest(id, host), fellow = await d.guest(id, host), waiting = await d.guest(id, host, 'PENDING')
+  assert.equal((await as(inside, 'select * from profiles')).length, 1)
+  assert.equal((await as(inside, 'select * from profiles where id = $1', [host])).length, 0)
+  await refused(as(null, 'select nickname from profiles'), denied)
+  await refused(as(inside, 'update profiles set trust_score = 100 where id = $1', [inside]), denied)
+  assert.equal((await as(inside, `update profiles set bio = '바꿈' where id = $1 returning id`, [host])).length, 0)
+  const everyone = [host, inside, fellow, waiting, stranger]
+  const known = async user => {
+    const rows = await as(user, 'select * from get_public_profiles($1)', [everyone])
+    assert.ok(rows.every(r => Object.keys(r).join() === 'id,nickname'))
+    return everyone.map(p => +rows.some(r => r.id === p)).join('')
+  }
+  assert.equal(await known(null), '10000')
+  assert.equal(await known(stranger), '10001')
+  assert.equal(await known(waiting), '10010')
+  assert.equal(await known(inside), '11100')
+  assert.equal(await known(host), '11110')
+  // Someone who wrote and then left keeps a name in the chat they left behind.
+  await d.say(fellow, id)
+  await d.move(fellow, id, fellow, 'CANCELLED')
+  assert.equal(await known(inside), '11100')
+  assert.equal(await known(fellow), '10100')
+  await refused(as(host, 'select * from get_public_profiles($1)', [Array.from({ length: 201 }, () => crypto.randomUUID())]), /200명/)
+})
+
+test('finding 7: a missing nickname never falls back to the email address', async () => {
+  const id = await d.person('', 'private.name@synthetic.invalid')
+  assert.equal((await admin('select nickname from profiles where id = $1', [id]))[0].nickname, '이음러')
+})
+
+test('finding 8: seat counts are public, the people in the seats are not', async () => {
+  const host = await d.person(), id = await d.meeting(host), stranger = await d.person()
+  const inside = await d.guest(id, host), fellow = await d.guest(id, host), waiting = await d.guest(id, host, 'PENDING')
+  const seen = async user => (await as(user, 'select user_id from meeting_participants where meeting_id = $1', [id])).map(r => r.user_id).sort()
+  assert.deepEqual(await seen(stranger), [])
+  assert.deepEqual(await seen(waiting), [waiting])
+  assert.deepEqual(await seen(inside), [inside, fellow].sort())
+  assert.deepEqual(await seen(host), [inside, fellow, waiting].sort())
+  await refused(seen(null), denied)
+  await refused(as(null, 'select * from meeting_participants'), denied)
+  assert.deepEqual(await as(null, 'select meeting_id, status from meeting_participants where meeting_id = $1', [id]),
+    [{ meeting_id: id, status: 'CONFIRMED' }, { meeting_id: id, status: 'CONFIRMED' }])
+  for (const user of [null, stranger]) assert.equal((await as(user, 'select confirmed_count from meetings where id = $1', [id]))[0].confirmed_count, 2)
+})
+
+test('finding 9: the database sets the time and sender rules of a message', async () => {
+  const host = await d.person(), id = await d.meeting(host), inside = await d.guest(id, host), waiting = await d.guest(id, host, 'PENDING')
+  const send = (user, columns, values) => as(user, `insert into messages (meeting_id, sender_id, content${columns}) values ($1, $2, $3${values})`, [id, user, '안녕'])
+  await send(inside, '', '')
+  await refused(send(inside, ', created_at', `, '2001-01-01'`), denied)
+  await refused(send(inside, ', id', `, gen_random_uuid()`), denied)
+  await refused(send(waiting, '', ''), denied)
+  await refused(send(null, '', ''), denied)
+  await refused(as(inside, 'insert into messages (meeting_id, sender_id, content) values ($1, $2, $3)', [id, host, '사칭']), denied)
+  await refused(d.say(inside, id, '   '), { code: '23514' })
+  await refused(as(inside, `update messages set content = '고침'`), denied)
+  await refused(as(inside, 'delete from messages'), denied)
+  const [{ created_at }] = await as(host, 'select created_at from messages where meeting_id = $1', [id])
+  assert.ok(Math.abs(Date.now() - created_at) < 6e4)
+  await refused(as(host, `insert into meetings (host_id, title, menu_category, location, meet_at, max_participants, created_at)
+    values ($1, '모임', '전골', '둔산동', now() + interval '1 day', 2, '2001-01-01')`, [host]), denied)
+  // Leaving ends access at once. A cancelled meal keeps its chat for reading only.
+  await d.move(host, id, inside, 'CANCELLED')
+  assert.equal((await as(inside, 'select * from messages where meeting_id = $1', [id])).length, 0)
+  await refused(d.say(inside, id), denied)
+  await as(host, 'select cancel_meeting($1, $2)', [id, '취소해요'])
+  assert.equal((await as(host, 'select * from messages where meeting_id = $1', [id])).length, 1)
+  await refused(d.say(host, id), denied)
+})
+
+test('finding 10: usage events are checked, trimmed and limited, and never raise an error', async () => {
+  const host = await d.person(), id = await d.meeting(host), user = await d.person()
+  const track = (who, session, name, properties = {}, claimed = null) => as(who,
+    'insert into analytics_events (user_id, session_id, event_name, properties) values ($4, $1, $2, $3)', [session, name, properties, claimed])
+  const stored = session => admin('select event_name, properties, user_id from analytics_events where session_id = $1', [session])
+  await track(null, 's1', 'page_view', { path: '/meetings/' + id + '?q=비밀', referrer: 'https://example.invalid/me', email: 'a@b.invalid', note: { deep: 1 } })
+  assert.deepEqual((await stored('s1'))[0].properties, { path: '/meetings/:id' })
+  await track(null, 's2', 'filter_applied', { menuCategory: '전골', location: '우리 집 앞', hasQuery: true, date: null, status: 'x'.repeat(101) })
+  assert.deepEqual((await stored('s2'))[0].properties, { menuCategory: '전골', hasQuery: true, date: null })
+  // Claims about the database have to be true.
+  await track(null, 's3', 'chat_message_sent', { meetingId: id }); await track(user, 's3', 'join_requested', { meetingId: id })
+  await track(user, 's3', 'meeting_created', { meetingId: id }); await track(host, 's3', 'chat_message_sent', { meetingId: 'not-an-id' })
+  assert.equal((await stored('s3')).length, 0)
+  await d.apply(user, id); await track(user, 's3', 'join_requested', { meetingId: id }, user)
+  await d.say(host, id); await track(host, 's3', 'chat_message_sent', { meetingId: id, messageLength: 5 }, host)
+  assert.deepEqual((await stored('s3')).map(r => r.user_id), [user, host])
+  await refused(as(null, `insert into analytics_events (session_id, event_name, created_at) values ('s4', 'page_view', '2001-01-01')`), denied)
+  await refused(as(host, 'select * from analytics_events'), denied)
+  for (let i = 0; i < 65; i++) await track(null, 'busy', 'page_view')
+  assert.equal((await stored('busy')).length, 60)
+  // New visit IDs do not get past the limit for all visitors together.
+  await admin(`insert into analytics_events (session_id, event_name) select 'bot' || i, 'page_view' from generate_series(1, 600) i`)
+  await track(null, 'fresh', 'page_view'); await track(host, 'member', 'page_view')
+  assert.deepEqual([(await stored('fresh')).length, (await stored('member')).length], [0, 1])
+  assert.ok((await as(null, 'select get_analytics_summary() as s'))[0].s.eventCounts.page_view > 600)
+})
+
+test('notices: each change tells the right person once, and nobody else can see it', async () => {
+  const host = await d.person(), id = await d.meeting(host, { seats: 5 }), stranger = await d.person()
+  const user = await d.guest(id, host, 'PENDING')
+  assert.deepEqual(await unread(host, id), [])
+  await d.move(host, id, user, 'CONFIRMED'); await d.move(host, id, user, 'CONFIRMED')
+  assert.deepEqual(await unread(user, id), ['approved'])
+  for (const other of [host, stranger]) assert.deepEqual(await notices(other, id), [])
+  await d.move(user, id, user, 'CANCELLED')
+  assert.deepEqual([await unread(user, id), await unread(host, id)], [[], ['left']])
+  await d.move(user, id, user, 'PENDING'); await d.move(host, id, user, 'CANCELLED')
+  assert.deepEqual(await unread(user, id), ['declined'])
+  await d.move(user, id, user, 'PENDING')
+  assert.deepEqual(await unread(user, id), [])
+  await d.move(user, id, user, 'CANCELLED')
+  assert.deepEqual(await unread(host, id), ['left'], 'withdrawing an open request is not news')
+  await d.move(user, id, user, 'PENDING'); await d.move(host, id, user, 'CONFIRMED'); await d.move(host, id, user, 'CANCELLED')
+  assert.deepEqual(await unread(user, id), ['removed'], 'an ending replaces the unread approval')
+  await refused(notices(null, id), denied)
+  for (const sql of [`insert into notices (user_id, meeting_id, kind) values ('${user}', '${id}', 'approved')`, 'update notices set read_at = null', 'delete from notices'])
+    await refused(as(user, sql), denied)
+})
+
+test('notices: changes are compared with what the guest last saw, and disappear when undone', async () => {
+  const at = d.soon(48), host = await d.person(), id = await d.meeting(host, { at }), user = await d.guest(id, host), waiting = await d.guest(id, host, 'PENDING')
+  await as(user, 'select mark_notices_read(array(select id from notices))')
+  const edit = (set, values = []) => as(host, `update meetings set ${set} where id = $1`, [id, ...values])
+  await edit(`title = '제목만'`)
+  assert.deepEqual(await unread(user, id), [])
+  await edit(`meet_at = $2`, [d.soon(50)]); await edit('meet_at = $2, estimated_cost = null', [d.soon(51)])
+  const [news] = (await notices(user, id)).filter(n => !n.read_at)
+  assert.deepEqual([Date.parse(news.before.meetAt), news.before.estimatedCost, 'location' in news.before], [Date.parse(at), 12000, false])
+  assert.deepEqual(await unread(waiting, id), ['changed'])
+  await edit('meet_at = $2, estimated_cost = 12000', [at])
+  assert.deepEqual(await unread(user, id), [])
+  await edit(`location = '탄방동 · 탄방역'`)
+  await as(host, 'select cancel_meeting($1, $2)', [id, '몸이 안 좋아요'])
+  assert.deepEqual([await unread(user, id), await unread(waiting, id), await unread(host, id)], [['cancelled'], ['cancelled'], []])
+})
+
+test('notices: a change that fails or is rolled back leaves none, and a failing notice stops the change', async () => {
+  const host = await d.person(), id = await d.meeting(host, { seats: 2 }), [a, b] = [await d.guest(id, host, 'PENDING'), await d.guest(id, host, 'PENDING')]
+  await d.move(host, id, a, 'CONFIRMED')
+  await refused(d.move(host, id, b, 'CONFIRMED'), /정원/)
+  assert.deepEqual(await unread(b, id), [])
+  await admin(`alter table notices add constraint broken check (kind <> 'removed') not valid`)
+  await refused(d.move(host, id, a, 'CANCELLED'), { code: '23514' })
+  assert.equal((await d.request(id, a)).status, 'CONFIRMED')
+  await admin('alter table notices drop constraint broken')
+})
+
+test('bookmarks and read positions are private, and unread counts follow what was seen', async () => {
+  const host = await d.person(), id = await d.meeting(host), user = await d.guest(id, host), stranger = await d.person()
+  const mine = async who => (await as(who, 'select get_my_activity() as a'))[0].a
+  const version = async who => (await as(who, 'select get_activity_version() as v'))[0].v
+  await as(user, 'insert into bookmarks (user_id, meeting_id) values ($1, $2)', [user, id])
+  await refused(as(user, 'insert into bookmarks (user_id, meeting_id) values ($1, $2)', [host, id]), denied)
+  assert.deepEqual((await as(host, 'select * from bookmarks')).length, 0)
+  assert.equal((await as(host, 'delete from bookmarks returning 1')).length, 0)
+  assert.deepEqual((await mine(user)).saved, [id])
+  const start = await version(user)
+  const first = await d.say(host, id, '하나'); await d.say(host, id, '둘'); await d.say(user, id, '내 말')
+  assert.notEqual(await version(user), start)
+  assert.equal(await version(user), await version(user))
+  assert.deepEqual((await mine(user)).unread, { [id]: 2 })
+  await as(user, 'select mark_chat_read($1, $2)', [id, first])
+  assert.deepEqual((await mine(user)).unread, { [id]: 1 })
+  await as(user, 'select mark_chat_read($1)', [id])
+  await as(user, 'select mark_chat_read($1, $2)', [id, first])
+  assert.deepEqual((await mine(user)).unread, {}, 'reading never moves back')
+  assert.deepEqual((await mine(host)).unread, { [id]: 1 })
+  await refused(as(stranger, 'select mark_chat_read($1)', [id]), /확정된 참여자만/)
+  assert.deepEqual(await mine(stranger), { notices: [], reasons: {}, saved: [], unread: {} })
+  await refused(mine(null), denied)
+  await refused(as(user, `update chat_reads set read_at = '2001-01-01'`), denied)
+  // Marking someone else's notice does nothing.
+  const [{ id: notice }] = await as(user, 'select id from notices where meeting_id = $1', [id])
+  await as(stranger, 'select mark_notices_read($1)', [[notice]])
+  assert.deepEqual(await unread(user, id), ['approved'])
+})
+
+test('block: ends open requests both ways, prevents new ones, and stays secret', async () => {
+  const host = await d.person(), id = await d.meeting(host), user = await d.guest(id, host, 'PENDING'), inside = await d.guest(id, host)
+  const back = await d.meeting(user)
+  await d.apply(host, back)
+  await refused(as(host, 'select block_person($1)', [await d.person()]), /차단할 수 없는/)
+  await refused(as(host, 'select block_person($1)', [host]), /차단할 수 없는/)
+  await as(host, 'select block_person($1)', [user]); await as(host, 'select block_person($1)', [user])
+  assert.deepEqual([(await d.request(id, user)).ended, (await d.request(back, host)).ended], ['declined', 'withdrawn'])
+  await refused(d.move(user, id, user, 'PENDING'), /지금은 신청할 수 없는/)
+  await refused(d.move(host, back, host, 'PENDING'), /지금은 신청할 수 없는/)
+  assert.deepEqual(await as(user, 'select * from blocks'), [])
+  assert.deepEqual(await unread(user, id), ['declined'], 'looks like any other declined request')
+  await refused(as(user, 'insert into blocks values ($1, $2)', [user, host]), denied)
+  await as(host, 'select block_person($1)', [inside])
+  assert.equal((await d.request(id, inside)).status, 'CONFIRMED', 'a confirmed seat is a separate decision')
+  assert.equal((await as(user, 'delete from blocks returning 1')).length, 0)
+  await as(host, 'delete from blocks where blocked_id = $1', [user])
+  await d.move(user, id, user, 'PENDING')
+})
+
+test('report: only about people and messages the reporter met, once, with a daily limit', async () => {
+  const host = await d.person(), id = await d.meeting(host), user = await d.guest(id, host), stranger = await d.person()
+  const message = await d.say(host, id, '나쁜 말')
+  const report = async (who, args) => (await as(who, `select report_problem(p_meeting_id => $1, p_reason => 'harassment', ${args}) as id`, [id]))[0].id
+  const first = await report(user, `p_message_id => '${message}', p_details => ' 불쾌했어요 '`)
+  assert.equal(await report(user, `p_message_id => '${message}'`), first)
+  const [row] = await admin('select * from reports where id = $1', [first])
+  assert.deepEqual([row.subject_id, row.evidence, row.details, row.status], [host, '나쁜 말', '불쾌했어요', 'open'])
+  await refused(report(stranger, `p_message_id => '${message}'`), /신고할 수 없는/)
+  await refused(report(stranger, `p_user => '${user}'`), /신고할 수 없는/)
+  await refused(report(host, `p_details => ''`), /신고할 수 없는/)
+  await refused(report(null, `p_details => ''`), denied)
+  await report(stranger, `p_details => '모임 글이 광고예요'`); await report(host, `p_user => '${user}'`)
+  assert.deepEqual(await as(user, 'select id, status from reports'), [{ id: first, status: 'open' }])
+  for (const column of ['subject_id', 'handler_note', 'evidence', 'reporter_id']) await refused(as(user, `select ${column} from reports`), denied)
+  for (const sql of [`update reports set status = 'dismissed'`, 'delete from reports', `insert into reports (reason) values ('spam')`]) await refused(as(user, sql), denied)
+  await admin(`insert into reports (reporter_id, reason) select $1, 'spam' from generate_series(1, 9)`, [user])
+  await refused(report(user, `p_details => '열한 번째'`), /오늘은 더/)
+})
+
+test('deleting an account frees its seats and removes its private data', async () => {
+  const host = await d.person(), id = await d.meeting(host, { seats: 2 }), user = await d.guest(id, host)
+  await as(user, 'insert into bookmarks (user_id, meeting_id) values ($1, $2)', [user, id])
+  await d.move(user, id, user, 'CANCELLED'); await d.move(user, id, user, 'PENDING'); await d.move(host, id, user, 'CONFIRMED')
+  await admin('delete from auth.users where id = $1', [user])
+  assert.deepEqual([(await d.row(id)).status, (await d.row(id)).confirmed_count], ['OPEN', 0])
+  for (const table of ['bookmarks', 'notices', 'private.participation_log']) assert.equal((await admin(`select 1 from ${table} where user_id = $1`, [user])).length, 0)
+  await d.guest(id, host)
+  await admin('delete from auth.users where id = $1', [host])
+  assert.equal(await d.row(id), undefined)
+})
+
+test('access review: visitors and members hold exactly these rights, even with open defaults', async () => {
+  const rights = await admin(`
+    select grantee || ' ' || lower(privilege_type) || ' ' || table_name as r from information_schema.role_table_grants
+      where table_schema in ('public', 'private') and grantee in ('anon', 'authenticated', 'PUBLIC')
+    union select grantee || ' ' || lower(privilege_type) || ' ' || table_name || '(' || string_agg(column_name, ',' order by column_name) || ')'
+      from information_schema.column_privileges c where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC')
+        and not exists (select 1 from information_schema.role_table_grants t where (t.grantee, t.table_name, t.privilege_type) = (c.grantee, c.table_name, c.privilege_type))
+      group by grantee, privilege_type, table_name
+    order by 1`)
+  assert.deepEqual(rights.map(r => r.r), [
+    'anon insert analytics_events(event_name,properties,session_id,user_id)', 'anon select meeting_participants(meeting_id,status)', 'anon select meetings',
+    'authenticated delete blocks', 'authenticated delete bookmarks',
+    'authenticated insert analytics_events(event_name,properties,session_id,user_id)', 'authenticated insert bookmarks(meeting_id,user_id)',
+    'authenticated insert meeting_participants(meeting_id,user_id)',
+    'authenticated insert meetings(description,estimated_cost,host_id,location,max_participants,meet_at,menu_category,title)',
+    'authenticated insert messages(content,meeting_id,sender_id)',
+    'authenticated select blocks', 'authenticated select bookmarks', 'authenticated select chat_reads', 'authenticated select meeting_cancellations',
+    'authenticated select meeting_participants', 'authenticated select meetings', 'authenticated select messages', 'authenticated select notices',
+    'authenticated select profiles', 'authenticated select reports(created_at,id,meeting_id,reason,status)',
+    'authenticated update meeting_participants(joined_at,status)',
+    'authenticated update meetings(description,estimated_cost,location,max_participants,meet_at,menu_category,title)',
+    'authenticated update profiles(bio,nickname,preferred_area,preferred_categories)'])
+  const callable = role => admin(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and has_function_privilege('${role}', p.oid, 'execute') order by 1`).then(rows => rows.map(r => r.proname))
+  assert.deepEqual(await callable('anon'), ['get_analytics_summary', 'get_public_profiles'])
+  assert.deepEqual(await callable('authenticated'), ['block_person', 'cancel_meeting', 'get_activity_version', 'get_analytics_summary', 'get_my_activity',
+    'get_public_profiles', 'is_meeting_host', 'is_meeting_member', 'mark_chat_read', 'mark_notices_read', 'report_problem'])
+  assert.deepEqual(await admin(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`), [])
+  assert.deepEqual(await admin(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and not coalesce('search_path=""' = any (proconfig), false)`), [])
+  assert.deepEqual(await admin(`select tablename from pg_publication_tables where pubname = 'supabase_realtime'`), [{ tablename: 'messages' }])
+})
