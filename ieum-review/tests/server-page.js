@@ -1,6 +1,8 @@
 // Test page only, never built. It shows the real screens on the server store, with failures a test can switch on.
 //   ?down      the meal list fails        ?accounts   starts as a guest, with pretend accounts
+//   ?maps      with accounts, the real map page on whatever answers as Kakao (see kakao.js)
 import { createMockRepositories } from '../../src/mocks/mockRepositories'
+import { createKakaoMaps } from '../kakao'
 import { connect } from '../review'
 import { basic, createServerStore } from '../server'
 
@@ -61,7 +63,7 @@ const auth = {
   },
 }
 
-if (query.has('accounts')) connect(createServerStore({ ...parts, auth }, { ...basic(team), account }))
+if (query.has('accounts')) connect(createServerStore({ ...parts, auth }, { ...basic(team), account }), query.has('maps') ? createKakaoMaps('0'.repeat(32)) : undefined)
 else {
   await team.auth.signInDemo()
   connect(createServerStore(parts))

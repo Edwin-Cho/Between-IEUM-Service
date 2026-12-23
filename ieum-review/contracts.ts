@@ -1,7 +1,7 @@
 // What this app needs beyond the team's contract in src/services/types.ts.
 // Screens read one Snapshot through useReview() and write through a Store. mock.ts and server.ts both provide one.
 import type { AnalyticsRepository, AuthRepository, ChatConnectionStatus, ChatRepository, MeetingRepository } from '../src/services/types'
-import type { Meeting, MeetingParticipant, Message, Profile } from '../src/types/domain'
+import type { Meeting, MeetingParticipant, MenuCategory, Message, Profile } from '../src/types/domain'
 
 /** A cancelled meal stays CLOSED, which the team's code and database already treat as final. */
 export type Meal = Meeting & { area: string; venue?: string; cancelReason?: string }
@@ -82,6 +82,41 @@ export interface SafetyRepository {
   block(userId: string): Promise<void>
   unblock(userId: string): Promise<void>
   report(report: Report): Promise<void>
+}
+
+export interface Point { lat: number; lng: number }
+/** A station or neighbourhood to look around. The address tells two of the same name apart. */
+export interface Spot extends Point { name: string; address: string }
+export interface Restaurant extends Point {
+  id: string
+  name: string
+  menu: MenuCategory
+  /** For people, such as "한식 · 보쌈" */
+  kind: string
+  address: string
+  /** Written like the neighbourhood of a meal */
+  area: string
+  /** Metres in a straight line */
+  distance: number
+  /** Its page at the map provider, with opening times */
+  url: string
+}
+/** Real restaurants. Shown and forgotten, never saved. Every method can fail with a text for people. */
+export interface MapProvider {
+  /** Best match first */
+  find(text: string): Promise<Spot[]>
+  /** Nearest first. Pages start at 1. */
+  restaurants(around: Point, page: number): Promise<{ list: Restaurant[]; more: boolean }>
+  /** Tells when the person moved the map, and when the zoom changed for any reason. */
+  draw(box: HTMLElement, center: Point, on: { move(): void; zoom(): void }): Promise<Drawing>
+}
+export interface Drawing {
+  fit(points: Point[]): void
+  pin(node: HTMLElement, at: Point): { front(on: boolean): void; remove(): void }
+  zoom(step: 1 | -1): void
+  /** Metres in one pixel */
+  scale(): number
+  center(): Point
 }
 
 export interface Store {

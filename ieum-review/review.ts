@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useMeetingClock } from '../src/features/discovery/useMeetingClock'
-import type { Meal, Store } from './contracts'
+import type { MapProvider, Meal, Store } from './contracts'
 import { mock, switchUser } from './mock'
 import { current, isActive, memberOf } from './rules'
 
@@ -11,13 +11,16 @@ export { seats, type ReviewDraft } from './rules'
 let store = mock
 // `account` and `safety` exist only when the store offers them. The demo has pretend people instead of accounts.
 export let { auth, bookmarks, chat, meetings, notices, account, safety, insights } = mock
+/** Exists only in a build with a map key. The demo draws its own map of invented restaurants. */
+export let maps: MapProvider | undefined
 export async function signOut() {
   if (account) await account.signOut()
   else switchUser('')
 }
 /** Use another store. Call it before the first screen renders. */
-export function connect(next: Store) {
+export function connect(next: Store, map?: MapProvider) {
   store = next
+  maps = map
   ;({ auth, bookmarks, chat, meetings, notices, account, safety, insights } = next)
 }
 /** Counts a visit for the insights. Never fails and never holds anything up. Does nothing in the demo. */

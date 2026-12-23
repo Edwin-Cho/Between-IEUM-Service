@@ -288,6 +288,30 @@
 .nearby button span { display: inline-flex; align-items: center; gap: var(--space-1) }
 .list { display: grid; gap: var(--space-2) }
 .list button { padding: var(--space-3); background: var(--paper); border: var(--line); border-radius: var(--radius-control); justify-content: space-between; flex-wrap: wrap; font-size: .87rem }
+/* The real map. The page's own image rule would shrink its tiles. */
+.realMap { isolation: isolate; position: relative; border-radius: var(--radius-card); border: var(--line); overflow: hidden; background: var(--color-hero) }
+.realMap > [role=group] { width: 100%; height: clamp(240px, 34vh, 300px) }
+.realMap img { max-width: none }
+.app .realMap button { min-width: 44px; min-height: 44px }
+.pinned { position: relative }
+.app .pin { padding: 0 var(--space-1) }
+.pin span { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 30px; height: 30px; padding-inline: var(--space-1); justify-content: center; border-radius: var(--radius-pill);
+  background: var(--paper); color: var(--color-text); border: 1px solid var(--color-control-border); box-shadow: 0 1px 4px rgb(29 27 25 / 22%); font-size: .8rem; font-weight: var(--weight-semibold) }
+/* The name must not take taps meant for the pins behind it. */
+.pinned b { position: absolute; left: 50%; bottom: calc(100% - 6px); transform: translateX(-50%); max-width: 10rem; overflow: hidden; text-overflow: ellipsis; padding: 2px var(--space-2); pointer-events: none;
+  border-radius: var(--radius-control); background: var(--red); color: var(--paper); font-size: .8rem }
+.app .realMap .pin[aria-pressed=true] { background: none }
+.pin[aria-pressed=true] span { background: var(--red); color: var(--paper); border-color: var(--red) }
+.app .pin svg { width: 15px; height: 15px }
+/* Without a size of its own, so it takes no taps. */
+.spot { position: absolute; transform: translate(-50%,-50%); padding: 2px var(--space-2); border-radius: var(--radius-control); background: var(--color-text); color: var(--paper); font-size: .78rem; pointer-events: none }
+.zoom { position: absolute; z-index: 2; right: var(--space-2); top: var(--space-2); display: grid; gap: var(--space-1) }
+.app :is(.zoom button, .here) { background: var(--paper); border: 1px solid var(--color-control-border); border-radius: var(--radius-control) }
+.app .here { position: absolute; z-index: 2; left: 50%; bottom: var(--space-4); transform: translateX(-50%); padding-inline: var(--space-4); border-radius: var(--radius-pill); font-size: .86rem; white-space: nowrap }
+.around { display: grid; grid-template-columns: minmax(0,36rem) auto; gap: var(--space-2) }
+.places { display: grid; gap: var(--space-3); min-width: 0 }
+.places .caption { margin-top: 0; align-items: center }
+.places .list button[aria-pressed=true] { background: var(--red); color: var(--paper) }
 .caption { font-size: .8rem; margin-top: var(--space-2); color: var(--muted) }
 .placeMeal { border-top: var(--line); padding-top: var(--space-4); gap: var(--space-2) }
 .comparison { row-gap: 0 }
@@ -354,6 +378,7 @@
   .cover { aspect-ratio: 1.86 }
   .matches { grid-template-columns: minmax(345px,2fr) minmax(0,3fr) }
   .nearby { grid-template-columns: minmax(0,1.6fr) minmax(0,1fr) }
+  .realMap > [role=group] { height: clamp(260px, 50vh, 460px) }
   .metrics { grid-template-columns: repeat(4,minmax(0,1fr)) }
   .app .station { justify-self: start }
   .nearby .panel { padding: var(--space-4) }

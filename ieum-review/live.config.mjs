@@ -6,16 +6,18 @@ import { defineConfig } from 'vite'
 import { testSettings } from './database/test-project.mjs'
 
 export default defineConfig(() => {
-  const { url, key } = testSettings()
+  const { url, key, kakao } = testSettings()
   if (!url || !key) throw Error('No test project yet. Fill in test-project.env first.')
   const swap = (html, from, to) => { if (!html.includes(from)) throw Error('index.html no longer contains ' + from); return html.replace(from, to) }
   return {
     root: fileURLToPath(new URL('.', import.meta.url)),
-    define: { IEUM_TEST_URL: JSON.stringify(url), IEUM_TEST_PUBLIC_KEY: JSON.stringify(key) },
+    define: { IEUM_TEST_URL: JSON.stringify(url), IEUM_TEST_PUBLIC_KEY: JSON.stringify(key), IEUM_KAKAO_KEY: JSON.stringify(kakao ?? '') },
     plugins: [react(), {
       name: 'ieum-live',
-      // The page may talk to this one address and no other.
-      transformIndexHtml: { order: 'pre', handler: html => swap(swap(swap(html, "connect-src 'none'", `connect-src ${url} ${url.replace(/^http/, 'ws')}`), './main.tsx', './live.ts'), ' 체험<', '<') },
+      // The page may talk to this one address, to Kakao's three when it has a map, and to no other.
+      transformIndexHtml: { order: 'pre', handler: html => [["connect-src 'none'", `connect-src ${url} ${url.replace(/^http/, 'ws')}${kakao ? ` https://dapi.kakao.com; script-src 'self' https://dapi.kakao.com https://t1.kakaocdn.net` : ''}`],
+        ...kakao ? [["img-src 'self' data:", "img-src 'self' data: https://t1.kakaocdn.net https://mts.kakaocdn.net"]] : [],
+        ['./main.tsx', './live.ts'], [' 체험<', '<']].reduce((page, [from, to]) => swap(page, from, to), html) },
     }],
   }
 })

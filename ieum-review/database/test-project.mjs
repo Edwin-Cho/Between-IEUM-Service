@@ -11,7 +11,9 @@ export function testSettings() {
   try {
     process.loadEnvFile(process.env.IEUM_TEST_ENV || fileURLToPath(new URL('../../../.dbtest/test-project.env', import.meta.url)))
   } catch { /* Not made yet */ }
-  const { IEUM_TEST_URL: url, IEUM_TEST_PUBLIC_KEY: key, IEUM_TEST_PASSWORD: password } = process.env
+  const { IEUM_TEST_URL: url, IEUM_TEST_PUBLIC_KEY: key, IEUM_TEST_PASSWORD: password, IEUM_KAKAO_KEY: kakao } = process.env
   if (key) assertPublic(key)
-  return { url, key, password }
+  // Kakao's JavaScript key is public, but it belongs in the settings file and not in Git.
+  if (kakao && !/^[0-9a-f]{32}$/.test(kakao)) throw Error('This is not a Kakao JavaScript key.')
+  return { url, key, password, kakao }
 }

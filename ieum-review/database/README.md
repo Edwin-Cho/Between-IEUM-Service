@@ -89,6 +89,10 @@ All of them pass on Supabase running in Docker (PostgreSQL 17). Supabase's onlin
 
 The screens themselves run on the test project with `node node_modules/vite/bin/vite.js build --config ieum-review/live.config.mjs --outDir <folder outside the repository>`. That page refuses every project without the test mark.
 
+The restaurant map appears only when `test-project.env` also has `IEUM_KAKAO_KEY`, the JavaScript key of a Kakao app with 카카오맵 switched on and this page's address registered. Without it the map page says that it is being prepared, and the page cannot reach Kakao at all. Never use a REST or admin key there. The map is tested with a stand-in (`tests/map.test.mjs`), not yet with a real key.
+
+Run the suites on a new, empty test database. Each run makes many applications, and IEUM allows 60 an hour for one person.
+
 ## Settings a real project needs
 
 - Email templates for sign-up and password reset: the two files in `emails/`. Codes are typed in, so both need `{{ .Token }}`. Since June 2026, new free projects can only edit templates with their own mail service.

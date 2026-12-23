@@ -14,6 +14,7 @@ import { api } from './api.mjs'
 import { button, done, go, open, until } from './helpers.mjs'
 import { start } from './postgres.mjs'
 
+const kakao = '0123456789abcdef'.repeat(2) // Not a real key
 const root = fileURLToPath(new URL('..', import.meta.url)), title = 'h1:not(.visually-hidden)'
 let d, web, server, folder, site, address
 const rooms = new Set()
@@ -36,7 +37,7 @@ before(async () => {
   folder = await mkdtemp(join(tmpdir(), 'ieum-live-'))
   // As its own process, with settings from the environment, the way it is really built.
   execFileSync(process.execPath, [fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url)), 'build', '--config', root + 'live.config.mjs', '--outDir', folder, '--emptyOutDir', '--logLevel', 'error'],
-    { env: { ...process.env, IEUM_TEST_ENV: folder + '/none', IEUM_TEST_URL: backend, IEUM_TEST_PUBLIC_KEY: 'sb_publishable_local' }, stdio: 'pipe' })
+    { env: { ...process.env, IEUM_TEST_ENV: folder + '/none', IEUM_TEST_URL: backend, IEUM_TEST_PUBLIC_KEY: 'sb_publishable_local', IEUM_KAKAO_KEY: kakao }, stdio: 'pipe' })
   assert.match(await readFile(folder + '/index.html', 'utf8'), new RegExp(`connect-src ${backend} ws://`))
   site = await preview({ root, configFile: false, logLevel: 'error', build: { outDir: folder }, preview: { host: '127.0.0.1', port: 0 } })
   address = site.resolvedUrls.local[0]
@@ -167,6 +168,41 @@ test('blocking holds in the database, and the other person is not told', { timeo
   await until(page, () => !document.body.innerText.includes('차단한 사람'))
   await d.apply(guest, id)
   await done(page)
+})
+
+test('the restaurant map runs under the rules of the live page', { timeout: 30_000 }, async () => {
+  const page = await visit(), asked = []
+  await page.route('https://dapi.kakao.com/**', route => { asked.push(route.request().url()); return route.fulfill({ path: root + 'tests/kakao.js', contentType: 'text/javascript' }) })
+  await go(page, '/nearby?near=망원동')
+  await page.getByText('가까운 식당 15곳').waitFor()
+  assert.deepEqual(asked, ['https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey=' + kakao])
+  await page.getByRole('main').getByRole('link', { name: '이 식당에서 모임 만들기' }).click()
+  await page.getByRole('main').getByRole('link', { name: '로그인' }).click()
+  await fill(page, { email: 'person5@ieum-test.invalid', password: 'rehearsal' })
+  await submit(page)
+  await fill(page, { title: '지도에서 고른 곳' })
+  await submit(page)
+  await panel(page).getByText('지도에서 고른 곳').waitFor()
+  const [{ location }] = await d.admin("select location from meetings where title = '지도에서 고른 곳'")
+  assert.equal(location, '서울 망원동 · 견본식당 1 입구')
+  // Any other address stays closed, also with the map.
+  assert.equal(await page.evaluate(() => fetch('https://example.invalid/').then(() => 'open', () => 'closed')), 'closed')
+  assert.equal(page.problems.length > 0 && page.problems.every(text => text.includes('example.invalid')), true, page.problems.join('\n'))
+  await page.context().close()
+})
+
+test('Kakao is allowed only in a build with a key', async () => {
+  const { default: config } = await import('../live.config.mjs'), html = await readFile(root + 'index.html', 'utf8')
+  const rules = key => {
+    Object.assign(process.env, { IEUM_TEST_ENV: folder + '/none', IEUM_TEST_URL: 'https://test.invalid', IEUM_TEST_PUBLIC_KEY: 'sb_publishable_local', IEUM_KAKAO_KEY: key })
+    return config().plugins.find(p => p.name === 'ieum-live').transformIndexHtml.handler(html).match(/Content-Security-Policy" content="([^"]+)/)[1]
+  }
+  assert.match(html, /connect-src 'none'/)
+  assert.doesNotMatch(html + rules(''), /kakao/)
+  const open = rules(kakao).split('; ')
+  assert.deepEqual(open.filter(rule => rule.includes('kakao')), ["connect-src https://test.invalid wss://test.invalid https://dapi.kakao.com",
+    "script-src 'self' https://dapi.kakao.com https://t1.kakaocdn.net", "img-src 'self' data: https://t1.kakaocdn.net https://mts.kakaocdn.net"])
+  assert.throws(() => rules('not a key'), /not a Kakao JavaScript key/)
 })
 
 test('a project without the test mark is refused before anything is read', { timeout: 30_000 }, async () => {

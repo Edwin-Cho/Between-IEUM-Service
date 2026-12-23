@@ -11,7 +11,9 @@ import { Clash } from './Agenda'
 import { Empty, Go, Guest } from './Shared'
 import s from './Review.module.css'
 
-function initial(meal: Meal | undefined, place: Venue | undefined, home: string) {
+/** A restaurant from the map, as a start for the form. The real map only gives words, never a link to one of its places. */
+type Place = Pick<Venue, 'id' | 'name' | 'area' | 'menu'>
+function initial(meal: Meal | undefined, place: Place | undefined, home: string) {
   const at = meal && new Date(meal.meetAt)
   return {
     title: meal?.title ?? '', menuCategory: meal?.menuCategory ?? place?.menu ?? MENU_CATEGORIES[0],
@@ -29,7 +31,8 @@ export function Create() {
   const { user, meals } = useReview()
   const edit = get('edit')
   const meal = meals.find(m => m.id === edit)
-  const place = venues.find(v => v.id === get('venue'))
+  const name = account && get('place').trim().slice(0, 60)
+  const place = name ? { id: name, name, area: get('area').slice(0, 20), menu: MENU_CATEGORIES.find(c => c === get('menu')) ?? '기타' } : venues.find(v => v.id === get('venue'))
   if (!user) return <><h1>모임 만들기</h1><Guest /></>
   if (edit && (!meal || meal.hostId !== user || meal.status === 'CLOSED'))
     return <Empty title="직접 만든 예정 모임만 수정할 수 있어요"><Go to="/matches">내 모임</Go></Empty>
@@ -37,7 +40,7 @@ export function Create() {
   return <Editor key={draftKey + '/' + place?.id} draftKey={draftKey} user={user} meal={meal} place={place} />
 }
 
-function Editor({ draftKey, user, meal, place }: { draftKey: string; user: string; meal?: Meal; place?: Venue }) {
+function Editor({ draftKey, user, meal, place }: { draftKey: string; user: string; meal?: Meal; place?: Place }) {
   const { requests, meals, person } = useReview()
   // The demo has a fixed list of neighbourhoods. Real meals can be anywhere.
   const home = account ? person(user)?.preferredArea ?? '' : '둔산동'

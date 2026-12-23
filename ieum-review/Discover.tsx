@@ -11,6 +11,7 @@ import { account, canChat, meetings, safety, track, useReview } from './review'
 import { price as money } from './schedule'
 import { useAction, useQuery, useBack } from './navigation'
 import { Clash } from './Agenda'
+import { OnMap } from './Restaurants'
 import { Care } from './Safety'
 import { Capacity, Confirm, Empty, Expired, Go, Identity, MealGrid, Save, SavedLink, Status, When } from './Shared'
 import s from './Review.module.css'
@@ -157,6 +158,7 @@ export function Detail() {
       <h1>{m.title}</h1>
       <div className={s.inline}><Clock /><When meal={m} /></div>
       <div className={s.inline}><MapPin />{!account && '대전 서구 '}{m.area} · {m.location}</div>
+      {account && <OnMap place={m.area + ' ' + m.location} />}
       {venue && (loc.state?.parent === '/nearby' ?
         <button className={s.secondary} onClick={() => back('/nearby')}><Map />{venue.name} 지도 보기</button> :
         <Go className={s.secondary} id="restaurant" to={'/nearby?pin=' + venue.id}><Map />{venue.name} 지도 보기</Go>)}

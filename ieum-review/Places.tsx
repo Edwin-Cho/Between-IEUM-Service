@@ -2,15 +2,16 @@ import { List, Map, MapPin, Users, ChevronRight } from 'lucide-react'
 import { CATEGORY_ARTWORK } from '../src/components/ui/artworkSources'
 import type { Meal } from './contracts'
 import { venues } from './fixtures'
-import { account, seats, useReview } from './review'
+import { account, maps, seats, useReview } from './review'
+import { Restaurants } from './Restaurants'
 import { price } from './schedule'
 import { useQuery } from './navigation'
 import { Capacity, Empty, Go, Save, Status, When } from './Shared'
 import s from './Review.module.css'
 
-/** The restaurants on this map are invented, so real meals wait for the real map. */
+/** The restaurants on the sample map are invented, so with real accounts only the real map may appear. */
 export function Nearby() {
-  return account ? <><h1>주변 식당 지도</h1><Empty title="식당 지도를 준비하고 있어요"><Go to="/explore" className={s.primary}>모임 찾기</Go></Empty></> : <SampleMap />
+  return maps ? <Restaurants maps={maps} /> : account ? <><h1>주변 식당 지도</h1><Empty title="식당 지도를 준비하고 있어요"><Go to="/explore" className={s.primary}>모임 찾기</Go></Empty></> : <SampleMap />
 }
 
 function SampleMap() {
