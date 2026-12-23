@@ -1,6 +1,6 @@
 // What this app needs beyond the team's contract in src/services/types.ts.
 // Screens read one Snapshot through useReview() and write through a Store. mock.ts and server.ts both provide one.
-import type { AuthRepository, ChatConnectionStatus, ChatRepository, MeetingRepository } from '../src/services/types'
+import type { AnalyticsRepository, AuthRepository, ChatConnectionStatus, ChatRepository, MeetingRepository } from '../src/services/types'
 import type { Meeting, MeetingParticipant, Message, Profile } from '../src/types/domain'
 
 /** A cancelled meal stays CLOSED, which the team's code and database already treat as final. */
@@ -96,6 +96,8 @@ export interface Store {
   chat: ChatReadRepository & Pick<ChatRepository, 'listMessages' | 'sendMessage'>
   notices: NoticeRepository
   bookmarks: BookmarkRepository
+  /** Real usage figures. Absent in the demo, which shows invented ones. */
+  insights?: AnalyticsRepository
   /** Absent in the demo, which has pretend people instead. */
   account?: AccountRepository & Pick<AuthRepository, 'signIn' | 'signOut'> & {
     /** False when the address has to be confirmed with a code first */

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { ChevronRight, Clock, Map, MapPin, RotateCcw, Search } from 'lucide-react'
 import { BRAND_ARTWORK, CATEGORY_ARTWORK } from '../src/components/ui/artworkSources'
@@ -7,7 +7,7 @@ import { validDateKey } from '../src/features/discovery/format'
 import { compareMeetings } from '../src/features/discovery/sort'
 import type { Meal } from './contracts'
 import { dateInput, day, venues } from './fixtures'
-import { account, canChat, meetings, safety, useReview } from './review'
+import { account, canChat, meetings, safety, track, useReview } from './review'
 import { price as money } from './schedule'
 import { useAction, useQuery, useBack } from './navigation'
 import { Clash } from './Agenda'
@@ -54,6 +54,9 @@ export function Explore() {
     && (!menu || menu === m.menuCategory) && (!area || area === m.area) && (!status || status === m.status)
     && (!date || date === dateInput(new Date(m.meetAt)))
     && (!price || (m.estimatedCost != null && m.estimatedCost <= Number(price)))).sort(compareMeetings)
+  useEffect(() => {
+    if (menu || status || date || price) track('filter_applied', { menuCategory: menu || null, status: status || null, date: date || null, maxCost: price ? Number(price) : null })
+  }, [menu, status, date, price])
   const reset = () => { change({}, true); setMore(false) }
   return <>
     <div className={s.row}><h1>모임 찾기</h1><SavedLink /></div>
@@ -142,6 +145,8 @@ export function Detail() {
   const m = meals.find(item => item.id === id)
   const loc = useLocation()
   const back = useBack()
+  const known = !!m
+  useEffect(() => { if (known && id) track('meeting_viewed', { meetingId: id }) }, [known, id])
   if (!m) return <Empty title="모임을 찾을 수 없어요"><Go to="/explore">다른 모임 보기</Go></Empty>
   const venue = venues.find(v => v.id === m.venue)
   const host = person(m.hostId)?.nickname
@@ -151,7 +156,7 @@ export function Detail() {
       <div className={s.row}><Status meal={m} /><Save meal={m} inline /></div>
       <h1>{m.title}</h1>
       <div className={s.inline}><Clock /><When meal={m} /></div>
-      <div className={s.inline}><MapPin />대전 서구 {m.area} · {m.location}</div>
+      <div className={s.inline}><MapPin />{!account && '대전 서구 '}{m.area} · {m.location}</div>
       {venue && (loc.state?.parent === '/nearby' ?
         <button className={s.secondary} onClick={() => back('/nearby')}><Map />{venue.name} 지도 보기</button> :
         <Go className={s.secondary} id="restaurant" to={'/nearby?pin=' + venue.id}><Map />{venue.name} 지도 보기</Go>)}

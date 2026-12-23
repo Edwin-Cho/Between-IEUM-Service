@@ -10,7 +10,7 @@ export { seats, type ReviewDraft } from './rules'
 // The one place that decides where data comes from. The demo is the default.
 let store = mock
 // `account` and `safety` exist only when the store offers them. The demo has pretend people instead of accounts.
-export let { auth, bookmarks, chat, meetings, notices, account, safety } = mock
+export let { auth, bookmarks, chat, meetings, notices, account, safety, insights } = mock
 export async function signOut() {
   if (account) await account.signOut()
   else switchUser('')
@@ -18,7 +18,11 @@ export async function signOut() {
 /** Use another store. Call it before the first screen renders. */
 export function connect(next: Store) {
   store = next
-  ;({ auth, bookmarks, chat, meetings, notices, account, safety } = next)
+  ;({ auth, bookmarks, chat, meetings, notices, account, safety, insights } = next)
+}
+/** Counts a visit for the insights. Never fails and never holds anything up. Does nothing in the demo. */
+export function track(...[name, properties]: Parameters<NonNullable<typeof insights>['track']>) {
+  void insights?.track(name, properties, snapshot().user || null)
 }
 export const snapshot = () => store.snapshot()
 export const reload = () => store.reload()

@@ -294,12 +294,16 @@ test('a chat room merges live messages once, and reads again after a lost connec
   assert.deepEqual(store.snapshot().rooms, {})
 })
 
-test('this app cannot reach a backend yet', async () => {
-  assert.match(await readFile(new URL('index.html', root), 'utf8'), /connect-src 'none'/)
-  const files = (await readdir(root)).filter(name => /\.tsx?$/.test(name))
+test('only live.ts can reach a backend, and the demo page never loads it', async () => {
+  const page = await readFile(new URL('index.html', root), 'utf8')
+  assert.match(page, /connect-src 'none'/)
+  assert.match(page, /src="\.\/main\.tsx"/)
+  assert.doesNotMatch(page, /live/)
+  const files = (await readdir(root)).filter(name => /\.tsx?$/.test(name) && name !== 'live.ts')
   for (const name of files) {
     const source = await readFile(new URL(name, root), 'utf8')
     assert.doesNotMatch(source, /import (?!type)[^\n]*(src\/services|@supabase)/, name)
     assert.doesNotMatch(source, /import\.meta\.env/, name)
+    assert.doesNotMatch(source, /['"]\.\/live/, name)
   }
 })

@@ -1,0 +1,21 @@
+// Builds the review app on the separate Supabase test project. The demo build does not use this file.
+//   node node_modules/vite/bin/vite.js build --config ieum-review/live.config.mjs --outDir <folder outside the repository>
+import { fileURLToPath } from 'node:url'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import { testSettings } from './database/test-project.mjs'
+
+export default defineConfig(() => {
+  const { url, key } = testSettings()
+  if (!url || !key) throw Error('No test project yet. Fill in test-project.env first.')
+  const swap = (html, from, to) => { if (!html.includes(from)) throw Error('index.html no longer contains ' + from); return html.replace(from, to) }
+  return {
+    root: fileURLToPath(new URL('.', import.meta.url)),
+    define: { IEUM_TEST_URL: JSON.stringify(url), IEUM_TEST_PUBLIC_KEY: JSON.stringify(key) },
+    plugins: [react(), {
+      name: 'ieum-live',
+      // The page may talk to this one address and no other.
+      transformIndexHtml: { order: 'pre', handler: html => swap(swap(swap(html, "connect-src 'none'", `connect-src ${url} ${url.replace(/^http/, 'ws')}`), './main.tsx', './live.ts'), ' 체험<', '<') },
+    }],
+  }
+})

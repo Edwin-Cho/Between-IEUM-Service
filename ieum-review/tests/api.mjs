@@ -7,7 +7,7 @@ const operators = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', 
 
 export function api({ admin, as }) {
   /** Every request, for tests that count them. `down` makes the network fail. */
-  const state = { calls: [], down: false, code: '123456', mails: [] }
+  const state = { calls: [], down: false, code: '123456', mails: [], waiting: new Set() }
   const session = async user => {
     const [{ id, email }] = await admin('select id, email from auth.users where id = $1', [user])
     const exp = Math.floor(Date.now() / 1000) + 3600
@@ -22,13 +22,21 @@ export function api({ admin, as }) {
     if (path === 'token' && url.searchParams.get('grant_type') === 'refresh_token') return reply(200, await session(body.refresh_token))
     if (path === 'token') {
       const id = await find(body.email)
+      if (state.waiting.has(id)) return refuse(400, 'email_not_confirmed', 'Email not confirmed')
       return id && await matches(id, body.password) ? reply(200, await session(id)) : refuse(400, 'invalid_credentials', 'Invalid login credentials')
+    }
+    if (path === 'signup') {
+      const [{ id }] = await admin(`insert into auth.users (id, email, encrypted_password, raw_user_meta_data) values (gen_random_uuid(), $1, extensions.crypt($2, extensions.gen_salt('bf', 4)), $3) returning id`,
+        [body.email, body.password, body.data])
+      state.waiting.add(id) // Until the code from the mail is used
+      return reply(200, (await session(id)).user)
     }
     if (path === 'recover' || path === 'resend') { state.mails.push([path, body.email]); return reply(200, {}) }
     if (path === 'verify') {
       const id = await find(body.email)
       if (!id || !state.code || body.token !== state.code) return refuse(403, 'otp_expired', 'Token has expired or is invalid')
       state.code = '' // A code works once.
+      state.waiting.delete(id)
       return reply(200, await session(id))
     }
     if (!user) return refuse(403, 'bad_jwt', 'invalid JWT')
@@ -45,8 +53,9 @@ export function api({ admin, as }) {
     const values = [], put = value => '$' + values.push(value)
     if (path.startsWith('rpc/')) {
       const args = Object.entries(body ?? {}).map(([key, value]) => name(key) + ' => ' + put(value))
-      const [{ proretset }] = await admin('select proretset from pg_proc where proname = $1', [name(path.slice(4))])
-      const rows = await as(user, `select ${proretset ? 'coalesce(json_agg(r), \'[]\')' : 'to_json(r)'} as value from ${path.slice(4)}(${args}) r`, values)
+      const [found] = await admin('select proretset from pg_proc where proname = $1', [name(path.slice(4))])
+      if (!found) return reply(404, { code: 'PGRST202', message: 'Could not find the function' })
+      const rows = await as(user, `select ${found.proretset ? 'coalesce(json_agg(r), \'[]\')' : 'to_json(r)'} as value from ${path.slice(4)}(${args}) r`, values)
       return reply(200, rows[0].value === '' ? null : rows[0].value)
     }
     let order = '', columns = '*', filters = []

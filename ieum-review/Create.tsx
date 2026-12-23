@@ -11,11 +11,11 @@ import { Clash } from './Agenda'
 import { Empty, Go, Guest } from './Shared'
 import s from './Review.module.css'
 
-function initial(meal?: Meal, place?: Venue) {
+function initial(meal: Meal | undefined, place: Venue | undefined, home: string) {
   const at = meal && new Date(meal.meetAt)
   return {
     title: meal?.title ?? '', menuCategory: meal?.menuCategory ?? place?.menu ?? MENU_CATEGORIES[0],
-    area: meal?.area ?? place?.area ?? '둔산동', location: meal?.location ?? (place ? place.name + ' 입구' : ''),
+    area: meal?.area ?? place?.area ?? home, location: meal?.location ?? (place ? place.name + ' 입구' : ''),
     date: at ? dateInput(at) : day(1), time: at ? at.toTimeString().slice(0, 5) : '19:00',
     maxParticipants: meal?.maxParticipants ?? 2, price: String(meal?.estimatedCost ?? ''),
     description: meal?.description ?? '', venue: meal?.venue ?? place?.id,
@@ -38,9 +38,11 @@ export function Create() {
 }
 
 function Editor({ draftKey, user, meal, place }: { draftKey: string; user: string; meal?: Meal; place?: Venue }) {
-  const { requests } = useReview()
+  const { requests, meals, person } = useReview()
+  // The demo has a fixed list of neighbourhoods. Real meals can be anywhere.
+  const home = account ? person(user)?.preferredArea ?? '' : '둔산동'
   const [found] = useState(() => readDraft<FormValues>(draftKey))
-  const [form, setForm] = useState(found ?? initial(meal, place))
+  const [form, setForm] = useState(found ?? initial(meal, place, home))
   const [conflict, setConflict] = useState(!!place && !!found && found.venue !== place.id)
   const [restored, setRestored] = useState(!!found && !conflict)
   const { run, error } = useAction()
@@ -54,11 +56,11 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
   function patch(change: Partial<FormValues>) {
     const next = { ...form, ...change }
     setForm(next)
-    saveDraft(draftKey, same(next, initial(meal, place)) ? undefined : next)
+    saveDraft(draftKey, same(next, initial(meal, place, home)) ? undefined : next)
   }
   function settle(keep: boolean) {
     if (!keep) {
-      setForm(initial(meal, place))
+      setForm(initial(meal, place, home))
       saveDraft(draftKey)
     }
     setConflict(false)
@@ -106,8 +108,11 @@ function Editor({ draftKey, user, meal, place }: { draftKey: string; user: strin
           <label>메뉴<select name="menu" value={form.menuCategory}
             onChange={e => patch({ menuCategory: e.target.value as MenuCategory })}>
             {MENU_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></label>
-          <label>동네<select name="area" value={form.area} onChange={e => patch({ area: e.target.value, venue: undefined })}>
-            {[...new Set(venues.map(v => v.area))].map(a => <option key={a}>{a}</option>)}</select></label>
+          {account ? <label>동네<input name="area" required maxLength={20} list="areas" placeholder="예) 대전 둔산동" pattern=".*\S.*" title="동네를 적어 주세요"
+            value={form.area} onChange={e => patch({ area: e.target.value })} />
+            <datalist id="areas">{[...new Set(meals.map(m => m.area))].map(a => <option key={a} value={a} />)}</datalist></label>
+            : <label>동네<select name="area" value={form.area} onChange={e => patch({ area: e.target.value, venue: undefined })}>
+              {[...new Set(venues.map(v => v.area))].map(a => <option key={a}>{a}</option>)}</select></label>}
         </div>
         <label>만날 장소<input name="location" required maxLength={70} placeholder="예) 시청역 5번 출구"
           value={form.location} onChange={e => patch({ location: e.target.value })} /></label>

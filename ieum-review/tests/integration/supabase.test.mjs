@@ -9,21 +9,13 @@ import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import { createServer } from 'vite'
 import { people, testProject } from '../../database/build-test-project.mjs'
+import { testSettings } from '../../database/test-project.mjs'
 
 const local = process.env.IEUM_TEST_LOCAL === '1'
-if (!local) try {
-  process.loadEnvFile(process.env.IEUM_TEST_ENV || fileURLToPath(new URL('../../../../.dbtest/test-project.env', import.meta.url)))
-} catch { /* Reported below as missing settings */ }
-let { IEUM_TEST_URL: url, IEUM_TEST_PUBLIC_KEY: key, IEUM_TEST_PASSWORD: password } = process.env
+let { url, key, password } = local ? {} : testSettings()
 const ready = local || !!(url && key && password)
 const skip = !ready && 'No test project yet. Fill in test-project.env first.'
 const onlyReal = skip || (local && 'Needs the real test project.')
-
-function assertPublic(key) {
-  let role
-  try { role = JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role } catch { /* The newer keys are not tokens. */ }
-  if (key.startsWith('sb_secret_') || (role && role !== 'anon')) throw Error('This is a secret key. Use the publishable or anon key, and replace the secret one.')
-}
 
 let fetch, close = async () => {}, vite, load, everyone = []
 const browser = () => createClient(url, key, { global: fetch && { fetch }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
@@ -43,7 +35,6 @@ before(async () => {
     fetch = api(d).fetch
     close = d.close
   }
-  assertPublic(key)
   const mark = await browser().rpc('is_ieum_test_project')
   if (mark.data !== true) throw Error('This is not the IEUM test project, so nothing was tested. ' + (mark.error?.message ?? ''))
   vite = await createServer({ root: fileURLToPath(new URL('../../..', import.meta.url)), configFile: false, appType: 'custom', logLevel: 'error',

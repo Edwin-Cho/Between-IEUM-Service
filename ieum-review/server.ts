@@ -7,7 +7,7 @@ import { device } from './bookmarks'
 import type { AccountRepository, BookmarkRepository, HostRepository, NoticeRepository, Request, Meal, SafetyRepository, Snapshot, Store } from './contracts'
 import { checkCancel, checkDecision, checkDraft, checkEdit, checkMessage, current, isActive, type ReviewDraft } from './rules'
 
-type Team = Pick<Repositories, 'auth' | 'meetings' | 'chat'>
+type Team = Pick<Repositories, 'auth' | 'meetings' | 'chat'> & Partial<Pick<Repositories, 'analytics'>>
 type Person = Pick<Profile, 'id' | 'nickname'>
 
 /** Everything the team's repositories do not offer. supabase.ts provides it on the proposed schema. */
@@ -67,7 +67,8 @@ function toMeal(m: Meeting, cancelReason?: string): Meal {
 }
 function toDraft(draft: MeetingDraft): MeetingDraft {
   const { title, menuCategory, meetAt, maxParticipants, description, estimatedCost } = draft
-  const area = (draft as Partial<ReviewDraft>).area
+  // The first dot separates the two.
+  const area = (draft as Partial<ReviewDraft>).area?.replaceAll('·', ' ').trim()
   return { title, menuCategory, meetAt, maxParticipants, description, estimatedCost,
     location: (area ? area + ' · ' : '') + draft.location.trim() }
 }
@@ -152,6 +153,8 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
     void load()
   }
 
+  /** After it worked, so the figures never count a failed attempt. */
+  const count = (...[name, properties]: Parameters<NonNullable<Team['analytics']>['track']>) => { void team.analytics?.track(name, properties, view.user || null) }
   /** Show the result of an action, or the state that made it fail. */
   async function write<T>(action: () => Promise<T>) {
     try { return await action() } finally { await load() }
@@ -245,14 +248,23 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       },
       create: (hostId, draft) => write(async () => {
         checkDraft(draft)
-        return toMeal(await team.meetings.create(hostId, toDraft(draft)))
+        const m = toMeal(await team.meetings.create(hostId, toDraft(draft)))
+        count('meeting_created', { meetingId: m.id, menuCategory: m.menuCategory, maxParticipants: m.maxParticipants })
+        return m
       }),
       update: (id, draft) => write(async () => {
         checkEdit(lookup(id), draft)
         return toMeal(await team.meetings.update(id, toDraft(draft)))
       }),
-      requestJoin: (id, userId) => write(() => team.meetings.requestJoin(id, userId)),
-      cancelJoin: (id, userId) => write(() => team.meetings.cancelJoin(id, userId)),
+      requestJoin: (id, userId) => write(async () => {
+        const request = await team.meetings.requestJoin(id, userId)
+        count('join_requested', { meetingId: id, menuCategory: lookup(id).menuCategory })
+        return request
+      }),
+      cancelJoin: (id, userId) => write(async () => {
+        await team.meetings.cancelJoin(id, userId)
+        count('join_cancelled', { meetingId: id, reason: 'user_cancelled' })
+      }),
       setParticipantStatus: (id, status) => write(async () => {
         const p = view.requests.find(p => p.id === id && isActive(p))
         if (!p) throw Error('처리할 신청이 없어요.')
@@ -270,6 +282,7 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
         checkMessage(lookup(id), content)
         const row = await team.chat.sendMessage(id, senderId, content.trim())
         merge([row])
+        count('chat_message_sent', { meetingId: id, messageLength: row.content.length })
         return row
       },
       async markRead(id) {
@@ -328,6 +341,7 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
         try { await team.auth.signOut() } catch (e) { leaving = false; throw e }
       },
     },
+    insights: team.analytics,
     safety: extras.safety && {
       report: report => extras.safety!.report(report),
       block: id => write(() => extras.safety!.block(id)),

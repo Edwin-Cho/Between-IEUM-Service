@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChartColumn, ChevronRight, Pencil } from 'lucide-react'
 import { BRAND_ARTWORK } from '../src/components/ui/artworkSources'
-import { MENU_CATEGORIES, type Profile as Person } from '../src/types/domain'
-import { account, auth, canChat, signOut, useReview } from './review'
+import { MENU_CATEGORIES, type AnalyticsSummary, type Profile as Person } from '../src/types/domain'
+import { account, auth, canChat, insights, signOut, useReview } from './review'
 import { useAction } from './navigation'
 import { Go, Guest, SavedLink, Status, Summary } from './Shared'
 import { Blocked } from './Safety'
@@ -70,7 +70,44 @@ export function Profile() {
   </>
 }
 
-export function Insights() {
+export function Insights() { return insights ? <Figures /> : <Example /> }
+
+function Figures() {
+  const [data, setData] = useState<AnalyticsSummary>()
+  const { run, error } = useAction()
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => { void run(async () => setData(await insights!.getSummary())) /* once for each attempt */ }, [attempt]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visits = (event: string) => data?.funnelSessions.find(step => step.event === event)?.sessions ?? 0
+  const steps = [['방문', 'page_view'], ['모임 조회', 'meeting_viewed'], ['참여 신청', 'join_requested'], ['채팅 시작', 'chat_message_sent']]
+  const popular = data?.categoryStats.filter(c => c.joinCount).sort((a, b) => b.joinCount - a.joinCount).slice(0, 5)
+  return <>
+    <h1>운영 인사이트</h1>
+    <p>지금까지의 이용 기록을 모두 더한 숫자예요. 누구의 기록인지는 볼 수 없어요.</p>
+    {error && <div className={s.problem} role="alert">{error}<button type="button" className={s.small} onClick={() => setAttempt(attempt + 1)}>다시 시도</button></div>}
+    {!data && !error && <p className={s.loading} role="status">불러오는 중이에요.</p>}
+    {data && <>
+      <div className={s.metrics}>
+        {[['만든 모임', data.totalMeetings], ['참여 신청', data.activeJoinRequests], ['확정된 모임', data.confirmedMatches], ['대화한 모임', data.chattedConfirmedMatches]].map(([label, value]) =>
+          <div key={label}><p>{label}</p><b>{value}</b></div>)}
+      </div>
+      <div className={s.nearby}>
+        <section className={s.panel}><h2>방문부터 채팅까지</h2>
+          {steps.map(([label, event]) => <div key={event}>
+            <div className={s.row}>{label}<b>{visits(event)}회</b></div>
+            <progress aria-label={label} max={Math.max(1, visits('page_view'))} value={visits(event)} />
+          </div>)}
+          <small>탭을 열고 닫을 때까지를 1회로 세요.</small>
+        </section>
+        <section className={s.panel}>
+          <h2>신청이 많은 메뉴</h2>
+          {popular?.length ? popular.map(c => <div className={s.line} key={c.menuCategory}>{c.menuCategory}<b>{c.joinCount}명</b></div>) : <p>아직 신청이 없어요.</p>}
+        </section>
+      </div>
+    </>}
+  </>
+}
+
+function Example() {
   const funnel = [['모임 조회', 120], ['참여 신청', 48], ['참여 확정', 36], ['채팅 시작', 27]] as const
   const popular = [['삼겹살', 23], ['닭갈비', 15], ['보쌈', 10]] as const
   return <>

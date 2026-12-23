@@ -4,7 +4,7 @@ import { HashRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { CalendarCheck, CirclePlus, ChevronLeft, ChevronRight, House, Search, UserRound } from 'lucide-react'
 import '../src/styles/global.css'
 import { ToastProvider } from '../src/components/ui/Toast'
-import { account, canChat, reload, useReview } from './review'
+import { account, canChat, reload, track, useReview } from './review'
 import { recoverFocus, useReturn } from './navigation'
 import { useNews } from './news'
 import { Empty, Go, Identity, When } from './Shared'
@@ -43,6 +43,7 @@ export function Review() {
     : pathname.startsWith('/meetings/') ? meals.find(m => m.id === pathname.split('/')[2])?.title ?? '모임을 찾을 수 없어요'
       : editing ? '모임 수정' : pages[pathname] ?? titles[pathname] ?? '페이지를 찾을 수 없어요'
   useEffect(() => { document.title = (phase === 'ready' ? name + ' · ' : '') + 'IEUM.' }, [name, phase])
+  useEffect(() => track('page_view', { path: pathname }), [pathname])
   const again = <button className={phase === 'failed' ? s.primary : s.small} onClick={() => reload().then(() => recoverFocus())}>다시 시도</button>
   return <div className={s.app} data-chat={chat}>
     <header className={s.header}>
