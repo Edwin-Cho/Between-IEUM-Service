@@ -34,13 +34,9 @@ Finding 1 is `team/1-previews.patch`: pull request previews always use sample da
 - `07` uses `pg_cron`. [Supabase supports it](https://supabase.com/docs/guides/cron/install), but no page was found that promises it for the free plan, and [one free user reported](https://github.com/orgs/supabase/discussions/37405) that jobs stopped. So look at the runs after the first nights. Without it the file still applies, with a warning, and somebody has to run `private.purge_old_records()` every day. A free project that is paused deletes nothing until it runs again. The dashboard shows the runs under Integrations → Cron.
 - The database does not refuse people who have not agreed to the terms. The app asks them before anything else.
 
-## A weakness in the live schema today
+## Before anything else
 
-Any signed-in person can save a meal dated `infinity` or in the year 290000 with one direct API call. The team's date functions throw on such a date, and their app has no error boundary, so the list would go blank for everyone. Found on a local copy of `001`, not tried on the shared project. `01` closes it. To close only this one now, after checking that no such meal exists:
-
-```sql
-alter table public.meetings add constraint meetings_meet_at_check check (meet_at < '2100-01-01') not valid;
-```
+This repository is public, so open problems of the live project are not described here. They are in the report that the team received directly.
 
 ## Applying them (team decision, with a backup)
 
