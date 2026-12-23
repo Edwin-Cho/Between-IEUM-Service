@@ -70,6 +70,7 @@ async function visit(path = '/') {
         const user = JSON.parse(Buffer.from(payload.access_token.split('.')[1], 'base64url')).sub
         rooms.add({ topic, join, user, send })
         send([join, ref, topic, 'phx_reply', { status: 'ok', response: { postgres_changes: payload.config.postgres_changes.map(change => ({ id: 1, ...change })) } }])
+        send([join, null, topic, 'system', { channel: topic, extension: 'postgres_changes', message: 'Subscribed to PostgreSQL', status: 'ok' }])
       } else {
         if (event === 'phx_leave') for (const room of rooms) if (room.join === join) rooms.delete(room)
         send([join, ref, topic, 'phx_reply', { status: 'ok', response: {} }])

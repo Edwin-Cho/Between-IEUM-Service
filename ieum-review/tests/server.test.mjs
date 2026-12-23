@@ -294,6 +294,28 @@ test('a chat room merges live messages once, and reads again after a lost connec
   assert.deepEqual(store.snapshot().rooms, {})
 })
 
+test('a chat counts as live only when the database listens', async t => {
+  const { createSupabaseExtras } = await vite.ssrLoadModule(fileURLToPath(new URL('supabase.ts', root)))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let system, joined, removed = 0
+  const channel = { on: (type, _, call) => { if (type === 'system') system = call; return channel }, subscribe: call => { joined = call; return channel } }
+  const seen = [], stop = createSupabaseExtras({ channel: () => channel, removeChannel: () => { removed++ } }).subscribe('meeting-3', () => {}, status => seen.push(status))
+  joined('SUBSCRIBED')
+  system({ extension: 'presence', status: 'ok' })
+  assert.deepEqual(seen, ['connecting'])
+  system({ extension: 'postgres_changes', status: 'ok' })
+  t.mock.timers.tick(20_000)
+  assert.deepEqual(seen.splice(0), ['connecting', 'live'])
+  system({ extension: 'postgres_changes', status: 'error' })
+  joined('SUBSCRIBED') // Back after a lost connection, but the database never answers.
+  t.mock.timers.tick(15_000)
+  assert.deepEqual(seen.splice(0), ['closed', 'closed'])
+  joined('SUBSCRIBED')
+  stop()
+  t.mock.timers.tick(20_000)
+  assert.deepEqual([seen, removed], [[], 1])
+})
+
 test('only live.ts can reach a backend, and the demo page never loads it', async () => {
   const page = await readFile(new URL('index.html', root), 'utf8')
   assert.match(page, /connect-src 'none'/)

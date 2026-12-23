@@ -80,7 +80,7 @@ export function Account() {
       }
     },
     async join() {
-      if (!await signUp(email, value('password'), value('nickname').trim())) show('code', email + '로 코드를 보냈어요. 메일이 없으면 스팸함도 확인해 주세요.')
+      if (!await signUp(email, value('password'), value('nickname').trim())) show('code', email + '로 코드를 보냈어요. 메일이 없으면 스팸함을 확인해 주세요. 이미 가입한 주소라면 코드가 가지 않으니 로그인해 주세요.')
     },
     code: () => confirm(email, value('code')),
     async forgot() {

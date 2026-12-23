@@ -1,7 +1,7 @@
 // Fills the same Snapshot from the team's repositories, plus what their contract does not cover yet.
 // Not connected to anything: no file in this app imports a backend client. See Exchange/SUPABASE-AUDIT.md first.
 import { placeOf, regionOf } from '../src/features/discovery/format'
-import type { AuthRepository, ChatConnectionStatus, Repositories } from '../src/services/types'
+import type { AuthRepository, ChatConnectionStatus, ChatRepository, Repositories } from '../src/services/types'
 import type { Meeting, MeetingDraft, Message, Profile } from '../src/types/domain'
 import { device } from './bookmarks'
 import type { AccountRepository, BookmarkRepository, HostRepository, NoticeRepository, Request, Meal, SafetyRepository, Snapshot, Store } from './contracts'
@@ -32,6 +32,8 @@ export interface Extras {
   version?(): Promise<string>
   host: HostRepository
   notices: NoticeRepository
+  /** Instead of the team's, which says "live" up to a few seconds before messages arrive */
+  subscribe?: ChatRepository['subscribe']
   /** Up to one message, or all of them */
   readChat(meetingId: string, lastMessageId?: string): Promise<void>
   bookmarks: BookmarkRepository
@@ -227,7 +229,7 @@ export function createServerStore(team: Team, extras: Extras = basic(team)): Sto
       let open = true
       const link = (status: ChatConnectionStatus) => { if (open) update({ rooms: { ...view.rooms, [id]: status } }) }
       const read = () => team.chat.listMessages(id).then(rows => { if (open && view.user === user) merge(rows) }, () => link('closed'))
-      const stop = team.chat.subscribe(id, row => { if (open && view.user === user) merge([row]) }, status => {
+      const stop = (extras.subscribe ?? team.chat.subscribe)(id, row => { if (open && view.user === user) merge([row]) }, status => {
         link(status)
         // Read again once live, so nothing sent between the first read and the connection is missed.
         if (open && status === 'live') void read()

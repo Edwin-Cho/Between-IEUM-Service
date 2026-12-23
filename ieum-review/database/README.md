@@ -77,8 +77,23 @@ node --test ieum-review/tests/database-api.test.mjs        the team's adapter an
 node --test ieum-review/tests/live.test.mjs                the live build in two browsers, from sign-up to a cancelled meal
 ```
 
-They use one connection, a copied login function and probably a newer PostgreSQL than Supabase runs. They say nothing about simultaneous actions, real login or live chat. `tests/integration/supabase.test.mjs` checks those on a separate test project that `build-test-project.mjs` prepares. It refuses every other project.
+They use one connection and a copied login function, so they say nothing about simultaneous actions, real login or live chat. `tests/integration/` checks those on a separate test project that `build-test-project.mjs` prepares, and refuses every other project:
+
+```
+supabase.test.mjs   people acting at the same moment, access through the real API, sessions, live chat
+emails.test.mjs     sign-up codes, resend, password reset (Supabase on this computer only, it reads the test inbox)
+journey.test.mjs    the live build in two browsers with real login, emails and live chat (the same)
+```
+
+All of them pass on Supabase running in Docker (PostgreSQL 17). Supabase's online service and delivery to a real mailbox are not tested.
 
 The screens themselves run on the test project with `node node_modules/vite/bin/vite.js build --config ieum-review/live.config.mjs --outDir <folder outside the repository>`. That page refuses every project without the test mark.
 
-Still by hand on the test project, because they send email: sign-up confirmation, resend and password reset. Both email templates must contain `{{ .Token }}`. Since June 2026, new free projects can only edit templates with their own mail service.
+## Settings a real project needs
+
+- Email templates for sign-up and password reset: the two files in `emails/`. Codes are typed in, so both need `{{ .Token }}`. Since June 2026, new free projects can only edit templates with their own mail service.
+- "Confirm email" on, and automatic confirmation of phone numbers off. Otherwise signing up tells anyone whether an address has an account.
+
+## Live chat says "connected" too early
+
+After a quiet time Supabase reports `SUBSCRIBED` at once, but passes messages on only 1 to 2.6 seconds later (measured on Supabase in Docker). A message sent in between never appears in a chat that is already open. The team's adapter treats `SUBSCRIBED` as live, so its chat has the same gap. The fix is in `supabase.ts`, `subscribe`: wait for the `system` message with `extension: 'postgres_changes'` and `status: 'ok'`, then read the messages again.

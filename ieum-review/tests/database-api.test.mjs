@@ -66,8 +66,8 @@ async function open(user, adapter = today) {
   const client = await browser(user), team = adapter(client)
   let deliver = () => {}
   // Live delivery is not part of the stand-in.
-  const chat = { ...team.chat, subscribe: (_, row, status) => { deliver = row; status?.('live'); return () => {} } }
-  const store = createServerStore({ ...team, chat }, createSupabaseExtras(client))
+  const subscribe = (_, row, status) => { deliver = row; status?.('live'); return () => {} }
+  const store = createServerStore(team, { ...createSupabaseExtras(client), subscribe })
   await until(() => store.snapshot().phase !== 'loading')
   assert.equal(store.snapshot().problem, null)
   return { store, client, team, view: store.snapshot, deliver: row => deliver(row), meal: id => store.snapshot().meals.find(m => m.id === id),

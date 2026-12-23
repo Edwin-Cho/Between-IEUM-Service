@@ -11,6 +11,7 @@ interface MealRow { id: string; location: string; confirmed_count: number; cance
 interface RequestRow { id: string; meeting_id: string; user_id: string; status: Request['status']; joined_at: string; ended: string | null }
 interface NoticeRow { id: string; user_id: string; meeting_id: string; kind: Notice['kind']; actor_id: string | null
   before: Notice['before'] | null; created_at: string; read_at: string | null }
+interface MessageRow { id: string; meeting_id: string; sender_id: string; content: string; created_at: string }
 interface Activity { notices: NoticeRow[]; reasons: Record<string, string>; saved: string[]; unread: Record<string, number> }
 
 const nothing: Activity = { notices: [], reasons: {}, saved: [], unread: {} }
@@ -91,6 +92,30 @@ export function createSupabaseExtras(client: SupabaseClient): Extras {
 
     host: { cancel: (id, reason) => ask(client.rpc('cancel_meeting', { p_meeting_id: id, p_reason: reason }), '모임을 취소하지 못했어요.') },
     notices: { markRead: (_, ids) => ask(client.rpc('mark_notices_read', { p_ids: ids })) },
+    subscribe(id, onMessage, onStatus) {
+      onStatus?.('connecting')
+      let slow: ReturnType<typeof setTimeout> | undefined
+      const channel = client.channel('messages:' + id)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'meeting_id=eq.' + id }, ({ new: row }) => {
+          const m = row as MessageRow
+          onMessage({ id: m.id, meetingId: m.meeting_id, senderId: m.sender_id, content: m.content, createdAt: m.created_at })
+        })
+        // SUBSCRIBED comes first. After a quiet time the database starts to listen up to three seconds later, and says so here.
+        .on('system', {}, ({ extension, status }: { extension?: string; status?: string }) => {
+          if (extension !== 'postgres_changes') return
+          clearTimeout(slow)
+          onStatus?.(status === 'ok' ? 'live' : 'closed')
+        })
+        .subscribe(status => {
+          clearTimeout(slow)
+          if (status === 'SUBSCRIBED') slow = setTimeout(() => onStatus?.('closed'), 15_000)
+          else onStatus?.('closed')
+        })
+      return () => {
+        clearTimeout(slow)
+        void client.removeChannel(channel)
+      }
+    },
     readChat: (id, last) => ask(client.rpc('mark_chat_read', { p_meeting_id: id, p_message_id: last ?? null })),
     bookmarks: {
       async set(userId, id, saved) {

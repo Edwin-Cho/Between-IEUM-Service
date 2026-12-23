@@ -194,6 +194,29 @@ test('this app’s data layer runs on it', { skip }, async () => {
   assert.match(store.snapshot().profiles.find(p => p.id === host.id).nickname, /^시험/)
 })
 
+test('a message sent while the chat is still connecting is not lost', { skip: onlyReal, timeout: 30_000 }, async () => {
+  // The first test here that uses live chat. Restart the chat service before the run, or this passes without proving anything.
+  const [{ createSupabaseRepositories }, { createServerStore }, { createSupabaseExtras }] = await Promise.all(
+    ['src/services/supabase/supabaseRepositories.ts', 'ieum-review/server.ts', 'ieum-review/supabase.ts'].map(load))
+  const [host, a] = everyone, id = await meal(host, 4)
+  await apply(a, id); await move(host, id, a, 'CONFIRMED')
+  const store = createServerStore(createSupabaseRepositories(a.client), createSupabaseExtras(a.client)), sent = []
+  const texts = () => store.snapshot().messages.map(m => m.content)
+  for (let i = 0; i < 200 && store.snapshot().phase === 'loading'; i++) await new Promise(resolve => setTimeout(resolve, 50))
+  const close = store.openRoom(id), started = Date.now()
+  // One every 300 ms, from before the connection until well after it.
+  for (let after = 0; after < 3;) {
+    sent.push('말 ' + sent.length)
+    ok(await host.client.from('messages').insert({ meeting_id: id, sender_id: host.id, content: sent.at(-1) }))
+    await new Promise(resolve => setTimeout(resolve, 300))
+    if (store.snapshot().rooms[id] === 'live') after++
+    assert.ok(Date.now() - started < 20_000, 'never live: ' + store.snapshot().rooms[id])
+  }
+  for (let i = 0; i < 50 && texts().length < sent.length; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  close()
+  assert.deepEqual(texts(), sent)
+})
+
 test('sessions: a refused token, a revoked session and a changed password', { skip: onlyReal }, async () => {
   const { createSupabaseExtras } = await load('ieum-review/supabase.ts')
   const broken = createClient(url, key, { auth: { persistSession: false }, global: { headers: { Authorization: 'Bearer ' + ['e30', 'e30', 'x'].join('.') } } })
@@ -213,13 +236,14 @@ test('live chat reaches members only, and stops when someone is removed', { skip
   await move(host, id, a, 'CONFIRMED'); await move(host, id, b, 'CONFIRMED')
   await Promise.all([a, b, outsider].map(p => new Promise((resolve, reject) => {
     heard.set(p, [])
-    p.client.channel('test:' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'meeting_id=eq.' + id },
-      ({ new: row }) => heard.get(p).push(row.content)).subscribe((status, e) => { if (status === 'SUBSCRIBED') resolve(); else if (status !== 'CLOSED') reject(e ?? Error(status)) })
+    // The database starts to listen after SUBSCRIBED, and says so in a system message.
+    p.client.channel('test:' + id).on('system', {}, e => { if (e.extension === 'postgres_changes') { if (e.status === 'ok') resolve(); else reject(Error(e.message)) } })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'meeting_id=eq.' + id },
+      ({ new: row }) => heard.get(p).push(row.content)).subscribe()
   })))
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
   const say = content => host.client.from('messages').insert({ meeting_id: id, sender_id: host.id, content }).then(ok)
   const wait = async text => { for (let i = 0; i < 100 && !heard.get(a).includes(text); i++) await pause(100); await pause(1500) }
-  await pause(2000) // The database side of a new subscription starts a moment after SUBSCRIBED.
   await say('모두에게')
   await wait('모두에게')
   await move(host, id, b, 'CANCELLED')
