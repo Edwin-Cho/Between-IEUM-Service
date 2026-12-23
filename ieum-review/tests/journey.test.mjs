@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { DESKTOP, PHONE, as, button, done, go, open, pressed, until, url } from './helpers.mjs'
+import { DESKTOP, PHONE, as, button, done, go, open, pressed, state, until, url } from './helpers.mjs'
 
 const badge = page => page.locator('#tab-내모임 [aria-hidden]:not(svg)')
 const news = page => page.getByRole('region', { name: /새 소식/ })
@@ -96,7 +96,8 @@ describe('host and guest journey', { concurrency: 6 }, () => {
 
   test('bookmarks survive refresh and a new tab, stay separate per account, and clear on restart', async () => {
     const page = await open()
-    const count = async (p, n) => { await go(p, '/explore'); await p.locator('#saved-link b').getByText(String(n), { exact: true }).waitFor() }
+    const count = async (p, n) => { await go(p, '/explore'); await p.locator('#saved-link b').getByText(String(n), { exact: true }).waitFor()
+      .catch(async e => { throw Error(e.message + '\nThe page then:\n' + await state(p)) }) }
     await go(page, '/explore')
     await page.getByRole('button', { name: '보쌈 정식 함께해요 저장' }).click()
     await page.reload()

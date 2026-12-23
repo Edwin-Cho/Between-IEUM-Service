@@ -35,5 +35,7 @@ export async function as(page, name) {
 export const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 4000 })
 // Focus must land on something meaningful, never fall back to the document body.
 export const focused = page => until(page, () => document.activeElement && document.activeElement !== document.body)
+/** What the page looks like now, for a failure that cannot be repeated. */
+export const state = page => page.evaluate(() => [document.title, location.href, JSON.stringify({ ...localStorage }), document.querySelector('main, body').innerText.slice(0, 200)].join('\n'))
 export async function pressed(page, locator) { await locator.focus(); await page.keyboard.press('Enter') }
 export async function done(page) { assert.deepEqual(page.problems, []); await page.context().close() }
