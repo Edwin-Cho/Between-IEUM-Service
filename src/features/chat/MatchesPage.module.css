@@ -1,0 +1,129 @@
+.page {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* 제목 줄: "내 모임" + 오늘 날짜(흐린 글자) */
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+
+.title {
+  font-size: var(--text-h1);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+
+.date {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 이 화면의 카드: 흰 면 + 크림 헤어라인, 그림자 없음 */
+.page .surface {
+  border-color: var(--color-border);
+  box-shadow: none;
+}
+
+.cardTitle {
+  margin-bottom: var(--space-3);
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  word-break: keep-all;
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* 왼쪽 열: 대화방 목록 카드 + 달력 카드 */
+.side,
+.detail {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* 모바일 단일 열: 선택 행으로 돌아가는 버튼 (960px+ 두 열에서는 숨김) */
+.backBar {
+  display: flex;
+  margin-bottom: calc(var(--space-2) * -1);
+}
+
+.skeletonCard {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.errorCard {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  color: var(--color-error-text);
+}
+
+/* 채팅 카드: 여백 없이 — 모바일 입력줄(sticky)이 카드 밖 스크롤을 따라가도록 잘라내지 않음 */
+.page .chatCard {
+  display: grid;
+  overflow: visible;
+}
+
+.chatFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.pendingCard {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pendingTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pendingTitle {
+  min-width: 0;
+  font-size: 18px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--line-tight);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.pendingText {
+  font-weight: var(--weight-semibold);
+}
+
+.pendingHint {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: 28px;
+  }
+}
+
+@media (min-width: 960px) {
+  .layout {
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .backBar {
+    display: none;
+  }
+}
