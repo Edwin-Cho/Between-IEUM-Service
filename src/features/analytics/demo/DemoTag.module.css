@@ -1,0 +1,5 @@
+.tag {
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  white-space: nowrap;
+}

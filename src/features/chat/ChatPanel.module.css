@@ -1,0 +1,337 @@
+/* 채팅 카드 안쪽 — 카드는 여백 없이(padding none) 쓰고, 머리·대화·입력줄이 각자 여백을 가짐 */
+.panel {
+  display: grid;
+  min-width: 0;
+}
+
+/* 1줄: 모임명 + 모임 날짜 알약 / 2줄: 참여 인원 · 연결 상태 · 안전 안내 · 다시 연결 */
+.header {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.headTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.heading {
+  min-width: 0;
+  font-size: 18px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--line-tight);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.datePill {
+  flex: none;
+  padding: 3px 10px;
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.status {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+
+.members {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 목록 + "새 메시지" 버튼을 겹쳐 놓는 틀 */
+.logWrap {
+  position: relative;
+  min-width: 0;
+}
+
+/* 대화 영역 — 크림 바탕 (position: relative로 긴 대화 시 하단 빈 스크롤 영역 방지, 720~800px 노트북 입력창 노출) */
+.log {
+  position: relative;
+  min-height: 180px;
+  max-height: min(420px, max(180px, calc(100dvh - 410px)));
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--color-bg);
+}
+
+/* 위로 올려 읽는 중 새 메시지가 오면 목록 아래쪽 가운데에 뜨는 버튼 — 누르면 맨 아래로 */
+.newWrap {
+  position: absolute;
+  right: 0;
+  bottom: var(--space-2);
+  left: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.newWrap .newButton {
+  pointer-events: auto;
+  border: 1px solid var(--color-border);
+}
+
+.messages {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 날짜 구분 — 가운데 흰 알약 */
+.day {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.day time {
+  padding: 2px 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+}
+
+/* 받은 메시지: 왼쪽 — 첫 글자 원 + (이름 / 말풍선 · 시각) */
+.message {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: min(88%, 560px);
+}
+
+/* 내 메시지: 오른쪽 */
+.mine {
+  justify-self: end;
+}
+
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-action);
+  font-size: 14px;
+  font-weight: var(--weight-semibold);
+}
+
+.content {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sender {
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+}
+
+.line {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mine .line {
+  flex-direction: row-reverse;
+}
+
+/* 말풍선: 받은 메시지 = 흰 면 + 헤어라인, 내 메시지 = 액션색 면 */
+.bubble {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px 14px 14px 4px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mine .bubble {
+  background: var(--color-action);
+  border-color: var(--color-action);
+  border-radius: 14px 14px 4px 14px;
+  color: var(--color-on-action);
+}
+
+.time {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-3);
+  min-height: 168px;
+  text-align: center;
+}
+
+.emptyArt {
+  width: 120px;
+  border-radius: var(--radius-card);
+}
+
+.emptyText {
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+
+/* 입력 묶음: 빠른 인사말 + 입력줄 — 모바일에서는 하단 탭 바 바로 위에 붙음 */
+.composer {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+@media (max-width: 767px) {
+  .composer {
+    position: sticky;
+    bottom: var(--bottom-inset);
+    z-index: 1;
+  }
+
+  /* 인사말은 한 줄로 두고 옆으로 넘겨 봄 (입력 묶음 높이를 줄임) */
+  .composer .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .composer .chip {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+/* 인사말 칩: 입력창만 채움 (보내지 않음) */
+.chip {
+  min-height: var(--target-min);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.chip:hover:not(:disabled) {
+  background: var(--color-surface-inset);
+}
+
+.chip:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.safetyList {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+  word-break: keep-all;
+}
+
+.skeletons {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.skeletonMine {
+  justify-self: end;
+}
+
+.error {
+  display: grid;
+  padding: var(--space-2);
+  justify-items: start;
+  gap: var(--space-3);
+  color: var(--color-error-text);
+}
+
+/* 입력줄: 문서 흐름 안 (fixed 금지 — 모바일은 composer 가 sticky) */
+.form {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 보내기 버튼: 옆 입력창과 같은 높이 */
+.form .send {
+  flex: none;
+  min-height: var(--target-min);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bubble,
+  .chip,
+  .datePill,
+  .day time {
+    border: 1px solid CanvasText;
+  }
+}

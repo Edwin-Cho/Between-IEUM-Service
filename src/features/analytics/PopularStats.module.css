@@ -1,0 +1,102 @@
+/* 좁은 카드 — 순위 목록 + 얇은 막대 (1위만 액션색, 나머지 옅은 색) */
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.heading {
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  word-break: keep-all;
+}
+
+.subheading {
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  word-break: keep-all;
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: 14px;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.value {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sub {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-normal);
+}
+
+.track {
+  position: relative;
+  display: block;
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  background: var(--color-surface-inset);
+  border-radius: 2px;
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  background: var(--color-tint-coral);
+  border-radius: 2px;
+}
+
+.row:first-child .bar {
+  background: var(--color-action);
+}
+
+.empty {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+@media (min-width: 768px) {
+  .card {
+    padding: var(--space-5);
+  }
+}
+
+@media (forced-colors: active) {
+  .track {
+    border: 1px solid CanvasText;
+  }
+
+  .bar,
+  .row:first-child .bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
