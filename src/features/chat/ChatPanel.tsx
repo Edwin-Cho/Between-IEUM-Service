@@ -4,6 +4,7 @@ import { Badge, BrandArtwork, Button, Input, Modal, Skeleton, useToast, type Bad
 import type { Meeting, Message } from '../../types/domain'
 import { dayKey, errorMessage, formatChatDay, formatFullDate, formatTime, initialOf } from './format'
 import { useChat, type ChatConnection } from './useChat'
+import { readChatDraft, writeChatDraft } from './chatDraft'
 import styles from './ChatPanel.module.css'
 
 const CONNECTION_BADGE: Record<ChatConnection, { label: string; variant: BadgeVariant }> = {
@@ -16,28 +17,6 @@ const QUICK_GREETINGS = ['안녕하세요, 약속 장소에서 봬요', '조금 
 
 /** 맨 아래로 보는 중으로 여길 여유(px) — 이보다 위로 올려 읽는 중이면 새 메시지가 와도 스크롤하지 않음 */
 const BOTTOM_THRESHOLD = 32
-
-/** 방별 작성 중 초안 — sessionStorage (로그아웃 시 ieum.draft.* 일괄 삭제) */
-function draftKey(meetingId: string) {
-  return `ieum.draft.chat.${meetingId}`
-}
-
-function readDraft(meetingId: string): string {
-  try {
-    return sessionStorage.getItem(draftKey(meetingId)) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-function writeDraft(meetingId: string, text: string) {
-  try {
-    if (text) sessionStorage.setItem(draftKey(meetingId), text)
-    else sessionStorage.removeItem(draftKey(meetingId))
-  } catch {
-    // 저장소를 쓸 수 없으면(사생활 보호 모드 등) 초안 보존만 건너뜀
-  }
-}
 
 /** 작성창과 그 아래를 가리는 것(하단 탭 바·화면 키보드) 사이에 남길 여백 */
 const COMPOSER_GAP = 12
@@ -61,16 +40,23 @@ interface ChatPanelProps {
 }
 
 /** 모임 채팅 — 새 메시지는 role=log 로 알리고 포커스는 옮기지 않습니다 */
-export function ChatPanel({ meeting, userId, onLatestMessage }: ChatPanelProps) {
+export function ChatPanel(props: ChatPanelProps) {
+  // 방 또는 사용자가 바뀌면 작성창과 진행 중 비동기 UI도 새로 시작합니다.
+  return <ChatRoom key={JSON.stringify([props.userId, props.meeting.id])} {...props} />
+}
+
+function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
   const toast = useToast()
   const headingId = useId()
   const inputId = useId()
   const logRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const { messages, loadState, loadError, connection, nicknames, reconnect, send } = useChat(meeting.id, userId)
-  // ChatPanel 은 모임마다 key 로 다시 만들어지므로 첫 렌더에서 그 방의 초안을 복원
-  const [draft, setDraft] = useState(() => readDraft(meeting.id))
+  // 사용자·방에 해당하는 초안만 복원
+  const [draft, setDraft] = useState(() => readChatDraft(meeting.id, userId))
   const [sending, setSending] = useState(false)
+  const sendingRef = useRef(false)
+  const activeRef = useRef(false)
   const [hasNew, setHasNew] = useState(false)
   /** 목록을 맨 아래에서 보고 있는지 — 스크롤할 때만 갱신해, 새 메시지가 그려지기 전 위치를 기억 */
   const atBottomRef = useRef(true)
@@ -81,9 +67,16 @@ export function ChatPanel({ meeting, userId, onLatestMessage }: ChatPanelProps) 
   const inputDisabled = loadState !== 'ready'
   const badge = CONNECTION_BADGE[connection]
 
+  useLayoutEffect(() => {
+    activeRef.current = true
+    return () => {
+      activeRef.current = false
+    }
+  }, [])
+
   useEffect(() => {
-    writeDraft(meeting.id, draft)
-  }, [meeting.id, draft])
+    writeChatDraft(meeting.id, userId, draft)
+  }, [meeting.id, userId, draft])
 
   const latest = messages.at(-1)
   useEffect(() => {
@@ -140,14 +133,17 @@ export function ChatPanel({ meeting, userId, onLatestMessage }: ChatPanelProps) 
   }, [messages.length])
 
   const submit = async (text: string) => {
-    if (sending || !text.trim()) return
+    if (!activeRef.current || sendingRef.current || !text.trim()) return
+    sendingRef.current = true
     setSending(true)
     try {
       await send(text)
+      if (!activeRef.current) return
       // 보내는 동안 더 입력했으면 그 내용은 남김. 비우면 초안 저장 효과가 sessionStorage 키도 지움
       setDraft((current) => (current === text ? '' : current))
       caretRef.current = null
     } catch (error) {
+      if (!activeRef.current) return
       // 작성 내용은 그대로 두고 재시도 제공
       toast.show({
         tone: 'error',
@@ -155,7 +151,8 @@ export function ChatPanel({ meeting, userId, onLatestMessage }: ChatPanelProps) 
         action: { label: '다시 시도', onClick: () => void submit(text) },
       })
     } finally {
-      setSending(false)
+      sendingRef.current = false
+      if (activeRef.current) setSending(false)
     }
   }
 

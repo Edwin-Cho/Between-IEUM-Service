@@ -1,27 +1,7 @@
-import { useEffect, useState } from 'react'
-import { repositories } from '../../services'
-import type { AuthUser } from '../../types/domain'
+import { useCurrentUser as useAuthCurrentUser } from '../auth/useCurrentUser'
 
-/** 현재 로그인 사용자 — ready 가 false 면 아직 확인 중 */
-export function useCurrentUser(): { user: AuthUser | null; ready: boolean } {
-  const [state, setState] = useState<{ user: AuthUser | null; ready: boolean }>({ user: null, ready: false })
-
-  useEffect(() => {
-    let active = true
-    let receivedAuthEvent = false
-    repositories.auth
-      .getCurrentUser()
-      .then((user) => active && !receivedAuthEvent && setState({ user, ready: true }))
-      .catch(() => active && !receivedAuthEvent && setState({ user: null, ready: true }))
-    const unsubscribe = repositories.auth.onAuthChange((user) => {
-      receivedAuthEvent = true
-      if (active) setState({ user, ready: true })
-    })
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [])
-
-  return state
+/** 탐색 화면의 기존 ready 인터페이스를 유지합니다. */
+export function useCurrentUser() {
+  const { user, loading } = useAuthCurrentUser()
+  return { user, ready: !loading }
 }

@@ -138,7 +138,7 @@ flowchart LR
 | Purpose | 함께하고자 하는 활동 |
 | Participants | 희망 참여 인원 |
 
-### Planned Features
+### 현재 MVP 제공 기능
 
 - 활동 및 모집 게시글 탐색
 - 위치 및 시간 기반 필터링
@@ -149,8 +149,7 @@ flowchart LR
 - 참여 내역 관리
 - 매칭 이후 채팅 UI
 
-※ 상기 기능은 기획 단계의 개발 예정 기능이며,
-실제 구현 범위는 프로젝트 진행에 따라 변경될 수 있습니다.
+Mock 모드는 브라우저에 데이터를 저장합니다. 실제 계정·실시간 구독은 Supabase 연결이 필요합니다.
 
 ---
 
@@ -283,7 +282,7 @@ flowchart LR
 - 컴포넌트 기반 UI 설계 (CSS Modules + 디자인 토큰)
 - Supabase 기반 데이터베이스, 이메일 인증, RLS 보안 정책, 실시간 채팅
 - 고객 행동 이벤트 수집 및 `/insights` 데이터 분석 대시보드
-- GitHub Actions CI (lint · build) 및 Azure Static Web Apps 배포
+- GitHub Actions CI (lint · test · build) 및 Azure Static Web Apps 배포
 
 ### Mock-First 듀얼 데이터 소스
 
@@ -339,6 +338,12 @@ npm run build
 npm run lint
 ```
 
+### Regression tests
+
+```bash
+npm test
+```
+
 ### Preview
 
 ```bash
@@ -349,27 +354,24 @@ npm run preview
 
 ## 11. Project Structure
 
-초기 프로젝트 구조입니다.
-구현 범위에 따라 변경될 수 있습니다.
-
 ```text
-Between-IEUM-Service/
-├── public/
-├── src/
-│   ├── assets/
-│   ├── App.tsx
-│   └── main.tsx
-├── .gitignore
-├── .nvmrc
-├── index.html
-├── package.json
-├── package-lock.json
-├── tsconfig.json
-├── vite.config.ts
-└── README.md
+.github/workflows/   # PR 검사 및 Azure 배포
+public/              # 정적 파일, Azure 라우팅 설정
+src/app/             # 라우터 및 공통 레이아웃
+src/pages/           # 페이지 진입점
+src/features/        # 기능별 UI와 상태 처리
+src/components/ui/   # 공용 UI
+src/services/        # 저장소 인터페이스 및 Supabase 구현
+src/mocks/           # 로컬 저장소 및 시드
+src/styles/          # 디자인 토큰과 공통 스타일
+src/types/           # 도메인 타입
+supabase/            # 순서대로 적용하는 SQL 마이그레이션과 시드
+tests/               # Node.js 회귀 테스트
 ```
 
 ---
+
+이전 팀별 패치 문서는 [레거시 작업 가이드](docs/archive/member-d/README_팀원D_작업가이드.md)에 보관합니다. 현재 트리에서 과거 패치를 다시 적용하지 마세요.
 
 ## 12. Git Collaboration
 
@@ -380,6 +382,7 @@ GitHub Flow 기반의 기능별 브랜치 전략을 사용합니다.
 | Branch | Description |
 | --- | --- |
 | main | 통합 및 배포 기준 브랜치 |
+| dev | 리뷰 수정의 통합 검증 브랜치. `main`으로 PR 생성 |
 | feat/* | 신규 기능 개발 |
 | fix/* | 버그 및 오류 수정 |
 | refactor/* | 코드 구조 개선 |
@@ -476,33 +479,14 @@ AI가 생성한 결과물은 팀의 검토와 테스트를 거쳐 반영하는 �
 
 ## 14. Development Status
 
-### Project Initialization
+[CI와 Azure 미리보기 교차검증 기록](docs/ci-review.md)
 
-- [x] 서비스 기획
-- [x] 브랜드 아이덴티티 수립
-- [x] 홍보 이미지 제작
-- [x] GitHub Repository 생성
-- [x] React + TypeScript + Vite 초기화
-- [ ] 공통 개발 환경 구성 완료
-- [ ] 프로젝트 아키텍처 확정
+Mock/Supabase 데이터 소스, 모임 탐색·상세·작성, 인증·프로필, 내 모임·채팅, 인사이트 화면이 구현되어 있습니다. 원격 검증 상태는 [GitHub Actions](https://github.com/Edwin-Cho/Between-IEUM-Service/actions)에서 **CI**와 **Azure Static Web Apps**를 각각 확인하세요.
 
-### Frontend Development
-
-- [ ] 공통 디자인 시스템 구현
-- [ ] 공통 컴포넌트 구현
-- [ ] 페이지별 UI 구현
-- [ ] 라우팅 구성
-- [ ] Mock Data 연동
-- [ ] 사용자 인터랙션 구현
-
-### Integration & Testing
-
-- [ ] 기능별 코드 리뷰
-- [ ] 페이지 통합
-- [ ] 반응형 UI 검증
-- [ ] 사용자 시나리오 테스트
-- [ ] 최종 빌드 검증
-- [ ] 프로토타입 배포
+- `main`·`dev` push 및 해당 브랜치를 대상으로 한 PR: 의존성 설치 → lint → 테스트 → 빌드.
+- 독립된 PostgreSQL 16 CI 작업은 임시 DB에서 마이그레이션·시드·권한·정원 경합을 검사합니다. 테스트용 인증 스키마를 사용하므로 실제 Supabase 로그인이나 Realtime 연결을 검증한 것은 아닙니다. [DB 테스트 안내](supabase/tests/README.md)
+- `dev` push는 배포하지 않습니다. Azure 배포 토큰이 있으면 동일 저장소의 일반 PR(대상 `main`)에서만 미리보기를 시도하고, `main` push에서 운영 배포를 시도합니다. 외부 포크와 Dependabot PR은 배포하지 않습니다.
+- 빌드 성공만으로 로그인, RLS, 동시 승인, 브라우저 간 채팅 또는 실제 배포가 검증되지는 않습니다. 운영과 분리된 Supabase 환경에서 계정 두 개 이상으로 확인하세요.
 
 ---
 

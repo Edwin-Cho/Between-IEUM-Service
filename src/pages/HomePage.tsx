@@ -118,14 +118,10 @@ export default function HomePage() {
     const missing = hostIdsKey.split(',').filter((id) => id && !knownHostsRef.current.has(id))
     if (missing.length === 0) return
     missing.forEach((id) => knownHostsRef.current.add(id))
-    void Promise.all(
-      missing.map((id) =>
-        repositories.auth
-          .getProfile(id)
-          .then((p) => [id, p?.nickname ?? null] as const)
-          .catch(() => [id, null] as const),
-      ),
-    ).then((pairs) => setHostNames((prev) => ({ ...prev, ...Object.fromEntries(pairs) })))
+    void repositories.auth
+      .getNicknames(missing)
+      .then((names) => setHostNames((prev) => ({ ...prev, ...names })))
+      .catch(() => missing.forEach((id) => knownHostsRef.current.delete(id)))
   }, [hostIdsKey])
 
   // 상세에서 "← 모임 둘러보기"(state) 또는 브라우저 뒤로 가기(POP)로 왔으면, 목록을 받은 뒤 떠날 때의 스크롤로 복귀

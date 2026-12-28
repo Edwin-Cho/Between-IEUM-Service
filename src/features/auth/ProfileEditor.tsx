@@ -179,7 +179,7 @@ function buildHistoryItem(
 
 /** 호스트 중복을 제거하고 다가오는 약속을 우선 정렬해 최대 5건의 참여 상태를 조회합니다. */
 async function fetchMeetingHistory(userId: string): Promise<HistoryState> {
-  const { hosted, joined } = await repositories.meetings.listMine(userId)
+  const { hosted, joined, myStatus } = await repositories.meetings.listMine(userId)
   const nowMs = Date.now()
 
   const hostedIdSet = new Set(hosted.map((meeting) => meeting.id))
@@ -194,21 +194,11 @@ async function fetchMeetingHistory(userId: string): Promise<HistoryState> {
     })
     .slice(0, HISTORY_LIMIT)
 
-  const rows = await Promise.all(
-    prioritized.map(async (meeting) => {
-      if (hostedIdSet.has(meeting.id)) return buildHistoryItem(meeting, 'host', null, nowMs)
-      let status: ParticipantStatus | null = null
-      if (Date.parse(meeting.meetAt) >= nowMs) {
-        try {
-          const members = await repositories.meetings.listParticipants(meeting.id)
-          status = members.find((member) => member.userId === userId)?.status ?? null
-        } catch {
-          // 개별 모임의 참여 상태 조회 실패 시 기본 '예정' 배지로 폴백
-        }
-      }
-      return buildHistoryItem(meeting, 'joined', status, nowMs)
-    }),
-  )
+  const rows = prioritized.map((meeting) => {
+    if (hostedIdSet.has(meeting.id)) return buildHistoryItem(meeting, 'host', null, nowMs)
+    const status = Date.parse(meeting.meetAt) >= nowMs ? myStatus[meeting.id] ?? null : null
+    return buildHistoryItem(meeting, 'joined', status, nowMs)
+  })
 
   return {
     state: 'ready',

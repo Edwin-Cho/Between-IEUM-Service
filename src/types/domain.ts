@@ -154,7 +154,7 @@ export interface AnalyticsSummary {
   categoryStats: { menuCategory: MenuCategory; meetingCount: number; joinCount: number }[]
   /** CONFIRMED 참여가 1건 이상인 고유 모임 수 */
   confirmedMatches: number
-  /** 그중 chat_message_sent 가 1건 이상 발생한 고유 모임 수 */
+  /** 그중 실제 저장된 메시지가 1건 이상 있는 고유 모임 수 */
   chattedConfirmedMatches: number
   /** 깔때기 단계별 고유 세션 수 (ANALYTICS_FUNNEL 순서). 예전 RPC 응답에는 없을 수 있어 빈 배열로 보강 */
   funnelSessions: FunnelSessionStep[]

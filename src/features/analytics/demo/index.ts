@@ -1,12 +1,15 @@
 /**
  * 팀 과제 시연용 더미 데이터 — 실제 이용 기록이 아님.
- * 실제 운영 전에 `SHOW_DEMO_DATA = false` 로 끄거나, 이 폴더와 `DEMO-DUMMY` 표시 줄을 지우면 된다.
+ * Mock 모드에서만 표시하고 실제 데이터 모드에서는 항상 숨깁니다.
  *   (표시 줄 찾기: git grep -n DEMO-DUMMY)
  *
  * 담긴 것: 시간대별 참여 신청(09~20시), 처리할 운영 기록 6건, "오늘 마감 일괄 처리" 버튼.
  * 집계 원천(시간대별 이벤트, 신고·노쇼·문의 테이블)이 아직 없어 시안 숫자를 그대로 씀.
  */
-export const SHOW_DEMO_DATA = true
+import { dataSourceMode } from '../../../services'
+
+// 실데이터 및 연결 설정 오류 화면에는 예시 데이터를 섞지 않습니다.
+export const SHOW_DEMO_DATA = dataSourceMode === 'mock'
 
 /** 시간대별 참여 신청 (건) — 09시부터 1시간 단위 */
 export const HOURLY_JOINS: { hour: number; count: number }[] = [

@@ -152,23 +152,30 @@ function dayRange(date: string): [string, string] {
 /** PostgREST or/ilike 필터에 넣을 수 있도록 특수문자 제거 */
 const sanitize = (text: string) => text.replace(/[%,()*\\]/g, ' ').trim()
 
+// Bound PostgREST GET URL length and confirmed-count result rows (at most 9 guests per room).
+function idBatches(ids: string[], size = 75): string[][] {
+  const unique = [...new Set(ids)]
+  const batches: string[][] = []
+  for (let i = 0; i < unique.length; i += size) batches.push(unique.slice(i, i + size))
+  return batches
+}
+
 export function createSupabaseRepositories(client: SupabaseClient): Repositories {
   /** 모임 목록에 확정 참여자 수를 붙임 (쿼리 1회 추가) */
   async function withCounts(rows: MeetingRow[]): Promise<Meeting[]> {
     if (rows.length === 0) return []
-    const { data, error } = await client
-      .from('meeting_participants')
-      .select('meeting_id')
-      .eq('status', 'CONFIRMED')
-      .in(
-        'meeting_id',
-        rows.map((r) => r.id),
-      )
-    if (error) fail(error, '참여 인원을 불러오지 못했어요.')
     const counts = new Map<string, number>()
-    ;(data as Pick<ParticipantRow, 'meeting_id'>[]).forEach((p) => {
-      counts.set(p.meeting_id, (counts.get(p.meeting_id) ?? 0) + 1)
-    })
+    for (const ids of idBatches(rows.map((r) => r.id))) {
+      const { data, error } = await client
+        .from('meeting_participants')
+        .select('meeting_id')
+        .eq('status', 'CONFIRMED')
+        .in('meeting_id', ids)
+      if (error) fail(error, '참여 인원을 불러오지 못했어요.')
+      for (const p of data as Pick<ParticipantRow, 'meeting_id'>[]) {
+        counts.set(p.meeting_id, (counts.get(p.meeting_id) ?? 0) + 1)
+      }
+    }
     return rows.map((r) => toMeeting(r, counts.get(r.id) ?? 0))
   }
 
@@ -225,6 +232,16 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
       if (error) fail(error, '프로필을 불러오지 못했어요.')
       return data ? toProfile(data as ProfileRow) : null
+    },
+
+    async getNicknames(userIds) {
+      const entries: [string, string][] = []
+      for (const ids of idBatches(userIds)) {
+        const { data, error } = await client.from('profiles').select('id,nickname').in('id', ids)
+        if (error) fail(error, '프로필을 불러오지 못했어요.')
+        for (const p of data as Pick<ProfileRow, 'id' | 'nickname'>[]) entries.push([p.id, p.nickname])
+      }
+      return Object.fromEntries(entries)
     },
 
     async updateProfile(userId, update) {
@@ -297,23 +314,24 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       const hostedQuery = client.from('meetings').select('*').eq('host_id', userId).order('meet_at')
       const joinedQuery = client
         .from('meeting_participants')
-        .select('meeting_id')
+        .select('meeting_id,status')
         .eq('user_id', userId)
         .neq('status', 'CANCELLED')
       const [hosted, joinedIds] = await Promise.all([hostedQuery, joinedQuery])
       if (hosted.error) fail(hosted.error, '내 모임을 불러오지 못했어요.')
       if (joinedIds.error) fail(joinedIds.error, '참여한 모임을 불러오지 못했어요.')
-      const ids = (joinedIds.data as Pick<ParticipantRow, 'meeting_id'>[]).map((p) => p.meeting_id)
-      let joinedRows: MeetingRow[] = []
-      if (ids.length > 0) {
+      const mine = joinedIds.data as Pick<ParticipantRow, 'meeting_id' | 'status'>[]
+      const myStatus: Record<string, ParticipantStatus> = Object.fromEntries(mine.map((p) => [p.meeting_id, p.status]))
+      const joinedRows: MeetingRow[] = []
+      for (const ids of idBatches(mine.map((p) => p.meeting_id))) {
         const { data, error } = await client.from('meetings').select('*').in('id', ids).order('meet_at')
         if (error) fail(error, '참여한 모임을 불러오지 못했어요.')
-        joinedRows = data as MeetingRow[]
+        joinedRows.push(...(data as MeetingRow[]))
       }
-      return {
-        hosted: await withCounts(hosted.data as MeetingRow[]),
-        joined: await withCounts(joinedRows),
-      }
+      joinedRows.sort((a, b) => Date.parse(a.meet_at) - Date.parse(b.meet_at) || a.id.localeCompare(b.id))
+      const hostedRows = hosted.data as MeetingRow[]
+      const all = await withCounts([...hostedRows, ...joinedRows])
+      return { hosted: all.slice(0, hostedRows.length), joined: all.slice(hostedRows.length), myStatus }
     },
 
     async listParticipants(meetingId) {
@@ -342,6 +360,7 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
             .from('meeting_participants')
             .update({ status: 'PENDING', joined_at: new Date().toISOString() })
             .eq('id', (existing as ParticipantRow).id)
+            .eq('status', 'CANCELLED')
         : client.from('meeting_participants').insert({ meeting_id: meetingId, user_id: userId })
       const { data, error } = await request.select().single()
       if (error) fail(error, '참여 신청을 처리하지 못했어요.')
@@ -349,22 +368,32 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     },
 
     async cancelJoin(meetingId, userId) {
-      const { error } = await client
+      const { data, error } = await client
         .from('meeting_participants')
         .update({ status: 'CANCELLED' })
         .eq('meeting_id', meetingId)
         .eq('user_id', userId)
+        .neq('status', 'CANCELLED')
+        .select('id')
+        .maybeSingle()
       if (error) fail(error, '신청을 취소하지 못했어요.')
+      if (!data) throw new Error('취소할 신청이 없어요. 목록을 다시 확인해 주세요.')
     },
 
-    async setParticipantStatus(participantId, status) {
-      const { data, error } = await client
+    async setParticipantStatus(participantId, status, expectedJoinedAt) {
+      if (status !== 'CONFIRMED' && status !== 'CANCELLED') {
+        throw new Error('잘못된 신청 상태예요.')
+      }
+      let update = client
         .from('meeting_participants')
         .update({ status })
         .eq('id', participantId)
-        .select()
-        .single()
-      if (error) fail(error, '신청 상태를 바꾸지 못했어요.')
+        .eq('status', 'PENDING')
+      // Guard against cancel + reapply reusing the same participant ID.
+      if (expectedJoinedAt !== undefined) update = update.eq('joined_at', expectedJoinedAt)
+      const { data, error } = await update.select().maybeSingle()
+      if (error) fail(error, '신청 상태를 변경하지 못했어요.')
+      if (!data) throw new Error('신청 상태가 변경되었어요. 목록을 다시 확인해 주세요.')
       return toParticipant(data as ParticipantRow)
     },
   }
@@ -375,9 +404,29 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
         .from('messages')
         .select('*')
         .eq('meeting_id', meetingId)
-        .order('created_at')
+        .order('created_at').order('id')
       if (error) fail(error, '메시지를 불러오지 못했어요.')
       return (data as MessageRow[]).map(toMessage)
+    },
+
+    async listLastMessages(meetingIds) {
+      const latest: [string, Message][] = []
+      for (const ids of idBatches(meetingIds)) {
+        // Apply limit to each embedded room, not to the global message result.
+        // Existing RLS still filters messages to host/confirmed participants.
+        const { data, error } = await client
+          .from('meetings')
+          .select('id,messages(id,meeting_id,sender_id,content,created_at)')
+          .in('id', ids)
+          .order('created_at', { referencedTable: 'messages', ascending: false })
+          .order('id', { referencedTable: 'messages', ascending: false })
+          .limit(1, { referencedTable: 'messages' })
+        if (error) fail(error, '메시지를 불러오지 못했어요.')
+        for (const row of data as { id: string; messages: MessageRow[] }[]) {
+          if (row.messages[0]) latest.push([row.id, toMessage(row.messages[0])])
+        }
+      }
+      return Object.fromEntries(latest)
     },
 
     async sendMessage(meetingId, senderId, content) {

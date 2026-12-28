@@ -16,7 +16,7 @@ const PHONE_INPUT_ID = 'profile-phone'
 
 /** 프로필 화면의 로컬 부가 설정(연락처·알림·평균 도착 지표)을 관리하는 훅 */
 export function useDemoProfile(userId: string) {
-  const [initial] = useState(() => loadDemoProfile(userId))
+  const [initial] = useState(() => SHOW_DEMO_DATA ? loadDemoProfile(userId) : { phone: '', notify: 'off' as const })
   const [phone, setPhone] = useState(initial.phone)
   const [notify, setNotify] = useState<NotifySetting>(initial.notify)
   const [phoneValidationError, setPhoneValidationError] = useState<string>()

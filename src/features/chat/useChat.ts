@@ -1,118 +1,164 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { repositories } from '../../services'
 import type { ChatConnectionStatus } from '../../services'
-import type { Message } from '../../types/domain'
+import { createChatState, mergeMessages, updateChatState, type ChatScope, type ChatState } from './chatState'
 import { errorMessage } from './format'
 
 export type ChatConnection = ChatConnectionStatus
-export type ChatLoadState = 'loading' | 'ready' | 'error'
+export type { ChatLoadState } from './chatState'
 
-/** id 로 중복을 걸러 합치고 작성 시각 순으로 정렬 */
-function mergeMessages(current: Message[], incoming: Message[]): Message[] {
-  const byId = new Map(current.map((m) => [m.id, m]))
-  let changed = false
-  incoming.forEach((m) => {
-    if (!byId.has(m.id)) {
-      byId.set(m.id, m)
-      changed = true
-    }
-  })
-  if (!changed) return current
-  return Array.from(byId.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+interface ProfileRequests {
+  scope: ChatScope
+  attempt: number
+  requested: Set<string>
 }
 
 /**
- * 모임 채팅 — 구독(subscribe) 후 목록을 불러와 합칩니다.
- * 재연결은 구독 해제 → 목록 다시 조회 → 재구독이며, 메시지는 id 로 중복 제거됩니다.
- * 연결 상태는 subscribe 의 onStatus 콜백으로만 바뀝니다.
+ * 구독 후 목록을 조회하고 연결 완료 시 다시 조회해 연결 중 누락을 방지합니다.
+ * 방 또는 사용자가 바뀌면 상태를 초기화하며 이전 비동기 응답은 새 상태에 반영하지 않습니다.
  */
 export function useChat(meetingId: string, userId: string) {
-  const [messages, setMessages] = useState<Message[]>([])
-  const [loadState, setLoadState] = useState<ChatLoadState>('loading')
-  const [loadError, setLoadError] = useState('')
-  const [connection, setConnection] = useState<ChatConnection>('connecting')
-  const [attempt, setAttempt] = useState(0)
-  const [nicknames, setNicknames] = useState<Record<string, string>>({})
-  const requestedProfiles = useRef(new Set<string>())
+  const [stored, setStored] = useState(() => createChatState(meetingId, userId))
+  const state =
+    stored.scope.meetingId === meetingId && stored.scope.userId === userId
+      ? stored
+      : createChatState(meetingId, userId)
+  if (state !== stored) setStored(state)
+
+  const { scope, messages, loadState, loadError, connection, attempt, nicknames } = state
+  const live = connection === 'live'
+  const profileRequests = useRef<ProfileRequests | null>(null)
+  const update = useCallback(
+    (apply: (previous: ChatState) => ChatState) => {
+      setStored((previous) => updateChatState(previous, scope, apply))
+    },
+    [scope],
+  )
 
   useEffect(() => {
-    // active 는 이 구독 회차의 토큰 — 정리(cleanup) 때 먼저 false 로 바꾸므로,
-    // 재연결·언마운트 중 우리 unsubscribe 가 보내는 'closed' 등 지난 구독의 콜백은 무시됩니다.
     let active = true
     let unsubscribe: (() => void) | undefined
+    let requests = 0
+
+    const updateAttempt = (apply: (previous: ChatState) => ChatState) => {
+      if (active) update((previous) => (previous.attempt === attempt ? apply(previous) : previous))
+    }
+
+    const refresh = async () => {
+      const request = ++requests
+      try {
+        const list = await repositories.chat.listMessages(scope.meetingId)
+        if (request === requests) {
+          updateAttempt((previous) => ({
+            ...previous,
+            messages: mergeMessages(previous.messages, list, scope.meetingId),
+            loadState: 'ready',
+            loadError: '',
+          }))
+        }
+      } catch (error) {
+        if (request === requests) {
+          updateAttempt((previous) => ({
+            ...previous,
+            loadState: 'error',
+            loadError: errorMessage(error, '메시지를 불러오지 못했어요.'),
+          }))
+        }
+      }
+    }
 
     try {
       unsubscribe = repositories.chat.subscribe(
-        meetingId,
-        (message) => {
-          if (active) setMessages((prev) => mergeMessages(prev, [message]))
-        },
+        scope.meetingId,
+        (message) => updateAttempt((previous) => ({
+          ...previous,
+          messages: mergeMessages(previous.messages, [message], scope.meetingId),
+        })),
         (status) => {
-          if (active) setConnection(status)
+          updateAttempt((previous) => ({ ...previous, connection: status }))
+          if (status === 'live' && active) void refresh()
         },
       )
     } catch {
-      // 구독 자체가 실패하면 상태 콜백이 오지 않으므로 끊김으로 표시
-      queueMicrotask(() => {
-        if (active) setConnection('closed')
-      })
+      queueMicrotask(() => updateAttempt((previous) => ({ ...previous, connection: 'closed' })))
     }
 
-    void (async () => {
-      try {
-        const list = await repositories.chat.listMessages(meetingId)
-        if (!active) return
-        setMessages((prev) => mergeMessages(prev, list))
-        setLoadState('ready')
-      } catch (error) {
-        if (!active) return
-        setLoadError(errorMessage(error, '메시지를 불러오지 못했어요.'))
-        setLoadState('error')
-      }
-    })()
+    // 동기적으로 연결되는 Mock 구독은 이미 조회를 시작했으므로 중복 조회하지 않음
+    if (requests === 0) void refresh()
 
     return () => {
       active = false
       unsubscribe?.()
     }
-  }, [meetingId, attempt])
+  }, [scope, attempt, update])
 
-  // 보낸 사람 닉네임 (처음 보는 사람만 조회)
+  // 재연결 시 실패/누락 조회를 다시 시도하고 이전 요청의 응답을 폐기합니다.
   useEffect(() => {
+    const requests: ProfileRequests = { scope, attempt, requested: new Set() }
+    profileRequests.current = requests
+    return () => {
+      if (profileRequests.current === requests) profileRequests.current = null
+    }
+  }, [scope, attempt, live])
+
+  useEffect(() => {
+    const requests = profileRequests.current
+    if (!requests || requests.scope !== scope || requests.attempt !== attempt) return
+
     const missing = Array.from(new Set(messages.map((m) => m.senderId))).filter(
-      (id) => id !== userId && !requestedProfiles.current.has(id),
+      (id) => id !== scope.userId && !requests.requested.has(id),
     )
     if (missing.length === 0) return
-    missing.forEach((id) => requestedProfiles.current.add(id))
-    void Promise.all(
-      missing.map((id) =>
-        repositories.auth
-          .getProfile(id)
-          .then((profile) => [id, profile?.nickname ?? '참여자'] as const)
-          .catch(() => [id, '참여자'] as const),
-      ),
-    ).then((entries) => setNicknames((prev) => ({ ...prev, ...Object.fromEntries(entries) })))
-  }, [messages, userId])
+    missing.forEach((id) => requests.requested.add(id))
+
+    void repositories.auth.getNicknames(missing).then(
+      (names) => {
+        if (profileRequests.current !== requests) return
+        const found = missing.filter((id) => Object.hasOwn(names, id) && typeof names[id] === 'string')
+        for (const id of missing) {
+          if (!found.includes(id)) requests.requested.delete(id)
+        }
+        if (found.length > 0) {
+          update((previous) => ({
+            ...previous,
+            nicknames: { ...previous.nicknames, ...Object.fromEntries(found.map((id) => [id, names[id]])) },
+          }))
+        }
+      },
+      () => {
+        if (profileRequests.current !== requests) return
+        // 실패한 이름은 캐시하지 않고 새 메시지 또는 재연결 시 재조회합니다.
+        missing.forEach((id) => requests.requested.delete(id))
+      },
+    )
+  }, [messages, scope, attempt, live, update])
 
   const reconnect = useCallback(() => {
-    setConnection('connecting')
-    setLoadState((state) => (state === 'error' ? 'loading' : state))
-    setAttempt((n) => n + 1)
-  }, [])
+    update((previous) => ({
+      ...previous,
+      connection: 'connecting',
+      loadState: previous.loadState === 'error' ? 'loading' : previous.loadState,
+      loadError: '',
+      attempt: previous.attempt + 1,
+    }))
+  }, [update])
 
-  /** 성공하면 메시지를 반영하고 chat_message_sent 를 한 번 기록 (원문은 기록하지 않음). 실패 시 throw */
+  /** 성공하면 메시지를 반영하고 원문 없이 이벤트를 기록합니다. */
   const send = useCallback(
     async (text: string) => {
-      const message = await repositories.chat.sendMessage(meetingId, userId, text)
-      setMessages((prev) => mergeMessages(prev, [message]))
+      const message = await repositories.chat.sendMessage(scope.meetingId, scope.userId, text)
+      update((previous) => ({
+        ...previous,
+        messages: mergeMessages(previous.messages, [message], scope.meetingId),
+      }))
       void repositories.analytics.track(
         'chat_message_sent',
-        { meetingId, messageLength: message.content.length },
-        userId,
-      )
+        { meetingId: scope.meetingId, messageLength: message.content.length },
+        scope.userId,
+      ).catch(() => {})
       return message
     },
-    [meetingId, userId],
+    [scope, update],
   )
 
   return { messages, loadState, loadError, connection, nicknames, reconnect, send }
