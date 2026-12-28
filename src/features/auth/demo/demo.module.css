@@ -1,0 +1,13 @@
+/* 로컬 부가 프로필 항목 스타일 */
+
+.field select {
+  background: var(--color-bg);
+}
+
+.stat > .statNote {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: var(--weight-normal);
+  white-space: nowrap;
+}
