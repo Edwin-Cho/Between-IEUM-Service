@@ -2,7 +2,10 @@
  * 브라우저 로컬 저장소 기반 부가 프로필 설정(연락처·알림 설정·평균 도착 지표).
  * 서버 스키마에 포함되지 않은 개인 기기 설정을 localStorage에 분리 저장합니다.
  */
-export const SHOW_DEMO_DATA = true
+import { dataSourceMode } from '../../../services'
+
+// 실데이터 및 연결 설정 오류 화면에는 예시 데이터를 섞지 않습니다.
+export const SHOW_DEMO_DATA = dataSourceMode === 'mock'
 
 export const DEMO_NOTE = '이 기기 브라우저에만 저장돼요'
 

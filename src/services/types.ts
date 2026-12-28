@@ -31,6 +31,8 @@ export interface AuthRepository {
   /** 로그인 상태 변화 구독 — 반환된 함수를 호출하면 구독 해제 */
   onAuthChange(callback: (user: AuthUser | null) => void): () => void
   getProfile(userId: string): Promise<Profile | null>
+  /** Batch nickname lookup; missing profiles are omitted. */
+  getNicknames(userIds: string[]): Promise<Record<string, string>>
   updateProfile(userId: string, update: ProfileUpdate): Promise<Profile>
 }
 
@@ -41,13 +43,17 @@ export interface MeetingRepository {
   create(hostId: string, draft: MeetingDraft): Promise<Meeting>
   update(id: string, draft: MeetingDraft): Promise<Meeting>
   /** 내가 만든 모임과 내가 신청(PENDING/CONFIRMED)한 모임 */
-  listMine(userId: string): Promise<{ hosted: Meeting[]; joined: Meeting[] }>
+  listMine(userId: string): Promise<{ hosted: Meeting[]; joined: Meeting[]; myStatus: Record<string, ParticipantStatus> }>
   listParticipants(meetingId: string): Promise<MeetingParticipant[]>
   /** 참여 신청 (취소했던 신청은 다시 PENDING 으로) — OPEN 모임만 가능 */
   requestJoin(meetingId: string, userId: string): Promise<MeetingParticipant>
   cancelJoin(meetingId: string, userId: string): Promise<void>
   /** 호스트가 신청을 승인(CONFIRMED)하거나 거절(CANCELLED) — 정원이 차면 모임은 FULL */
-  setParticipantStatus(participantId: string, status: ParticipantStatus): Promise<MeetingParticipant>
+  setParticipantStatus(
+    participantId: string,
+    status: Extract<ParticipantStatus, 'CONFIRMED' | 'CANCELLED'>,
+    expectedJoinedAt?: string,
+  ): Promise<MeetingParticipant>
 }
 
 export type ChatConnectionStatus = 'connecting' | 'live' | 'closed'
@@ -55,6 +61,8 @@ export type ChatConnectionStatus = 'connecting' | 'live' | 'closed'
 export interface ChatRepository {
   /** 호스트 또는 CONFIRMED 참여자만 조회 가능 (작성 시각 오름차순) */
   listMessages(meetingId: string): Promise<Message[]>
+  /** At most one latest message per requested room visible to the current user. */
+  listLastMessages(meetingIds: string[]): Promise<Record<string, Message>>
   sendMessage(meetingId: string, senderId: string, content: string): Promise<Message>
   /** 새 메시지 실시간 구독 — 반환된 함수를 호출하면 구독 해제. onStatus 로 연결 상태 전달 */
   subscribe(

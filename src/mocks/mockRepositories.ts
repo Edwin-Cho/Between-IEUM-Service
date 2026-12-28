@@ -185,14 +185,27 @@ const mockAuth: AuthRepository = {
 
   onAuthChange(callback) {
     authListeners.add(callback)
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea === localStorage && (event.key === CURRENT_USER_KEY || event.key === null)) {
+        callback(currentUser(loadDb()))
+      }
+    }
+    window.addEventListener('storage', onStorage)
     return () => {
       authListeners.delete(callback)
+      window.removeEventListener('storage', onStorage)
     }
   },
 
   async getProfile(userId) {
     await delay()
     return loadDb().profiles.find((p) => p.id === userId) ?? null
+  },
+
+  async getNicknames(userIds) {
+    await delay()
+    const ids = new Set(userIds)
+    return Object.fromEntries(loadDb().profiles.filter((p) => ids.has(p.id)).map((p) => [p.id, p.nickname]))
   },
 
   async updateProfile(userId, update) {
@@ -246,12 +259,11 @@ const mockMeetings: MeetingRepository = {
     return mutate((db) => {
       const meeting = db.meetings.find((m) => m.id === id)
       if (!meeting) throw new Error('모임을 찾을 수 없어요.')
-      const wasPast = Date.parse(meeting.meetAt) <= Date.now()
-      Object.assign(meeting, draft)
-      // 지난 모임의 일시를 미래로 옮기면 정원에 따라 다시 OPEN/FULL 재계산
-      if (wasPast && Date.parse(meeting.meetAt) > Date.now() && meeting.status === 'CLOSED') {
-        meeting.status = 'OPEN'
+      if (draft.maxParticipants !== meeting.maxParticipants && draft.maxParticipants < confirmedCount(db, id) + 1) {
+        throw new Error('이미 확정된 인원보다 최대 인원을 줄일 수 없어요.')
       }
+      // A persisted CLOSED status stays closed, including after rescheduling.
+      Object.assign(meeting, draft)
       syncMeetingStatus(db, id)
       return withCount(db, meeting)
     })
@@ -260,13 +272,14 @@ const mockMeetings: MeetingRepository = {
   async listMine(userId) {
     await delay()
     const db = loadDb()
-    const joinedIds = new Set(
-      db.participants.filter((p) => p.userId === userId && p.status !== 'CANCELLED').map((p) => p.meetingId),
-    )
+    const mine = db.participants.filter((p) => p.userId === userId && p.status !== 'CANCELLED')
+    const joinedIds = new Set(mine.map((p) => p.meetingId))
+    const myStatus = Object.fromEntries(mine.map((p) => [p.meetingId, p.status]))
     const byTime = (a: StoredMeeting, b: StoredMeeting) => a.meetAt.localeCompare(b.meetAt)
     return {
       hosted: db.meetings.filter((m) => m.hostId === userId).sort(byTime).map((m) => withCount(db, m)),
       joined: db.meetings.filter((m) => joinedIds.has(m.id)).sort(byTime).map((m) => withCount(db, m)),
+      myStatus,
     }
   },
 
@@ -278,6 +291,7 @@ const mockMeetings: MeetingRepository = {
   async requestJoin(meetingId, userId) {
     await delay()
     return mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('본인만 신청할 수 있어요.')
       const meeting = db.meetings.find((m) => m.id === meetingId)
       if (!meeting) throw new Error('모임을 찾을 수 없어요.')
       if (meeting.hostId === userId) throw new Error('내가 만든 모임에는 신청할 수 없어요.')
@@ -305,6 +319,7 @@ const mockMeetings: MeetingRepository = {
   async cancelJoin(meetingId, userId) {
     await delay()
     mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('본인만 신청을 취소할 수 있어요.')
       const meeting = db.meetings.find((m) => m.id === meetingId)
       if (meeting && Date.parse(meeting.meetAt) <= Date.now()) {
         throw new Error('이미 지난 모임은 참여를 취소할 수 없어요.')
@@ -316,23 +331,23 @@ const mockMeetings: MeetingRepository = {
     })
   },
 
-  async setParticipantStatus(participantId, status) {
+  async setParticipantStatus(participantId, status, expectedJoinedAt) {
     await delay()
     return mutate((db) => {
       const participant = db.participants.find((p) => p.id === participantId)
-      if (!participant) throw new Error('신청 내역을 찾을 수 없어요.')
+      if (!participant) throw new Error('신청 정보를 찾을 수 없어요.')
       const meeting = db.meetings.find((m) => m.id === participant.meetingId)
       const actor = currentUser(db)
       const isHost = !!actor && meeting?.hostId === actor.id
       const isSelfCancel = !!actor && actor.id === participant.userId && status === 'CANCELLED'
-      if (!isHost && !isSelfCancel) throw new Error('모임 호스트만 신청을 승인하거나 거절할 수 있어요.')
-      if (
-        status === 'CONFIRMED' &&
-        participant.status !== 'CONFIRMED' &&
-        meeting &&
-        confirmedCount(db, meeting.id) + 1 >= meeting.maxParticipants
-      ) {
-        throw new Error('정원이 가득 찼어요.')
+      if (!meeting || (!isHost && !isSelfCancel)) throw new Error('모임 호스트만 신청을 승인하거나 거절할 수 있어요.')
+      if (status !== 'CONFIRMED' && status !== 'CANCELLED') throw new Error('잘못된 신청 상태예요.')
+      if (participant.status !== 'PENDING' || (expectedJoinedAt !== undefined && participant.joinedAt !== expectedJoinedAt)) {
+        throw new Error('신청 상태가 변경되었어요. 목록을 다시 확인해 주세요.')
+      }
+      if (Date.parse(meeting.meetAt) <= Date.now()) throw new Error('이미 지난 모임의 신청은 변경할 수 없어요.')
+      if (status === 'CONFIRMED' && (meeting.status === 'CLOSED' || confirmedCount(db, meeting.id) + 1 >= meeting.maxParticipants)) {
+        throw new Error('모집이 마감되었거나 정원이 가득 찼어요.')
       }
       participant.status = status
       syncMeetingStatus(db, participant.meetingId)
@@ -345,6 +360,10 @@ const mockMeetings: MeetingRepository = {
 
 const chatListeners = new Map<string, Set<(message: Message) => void>>()
 
+function compareMessages(a: Message, b: Message): number {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+}
+
 const mockChat: ChatRepository = {
   async listMessages(meetingId) {
     await delay()
@@ -353,14 +372,30 @@ const mockChat: ChatRepository = {
     if (!user || !isMember(db, meetingId, user.id)) throw new Error('확정된 참여자만 채팅을 볼 수 있어요.')
     return db.messages
       .filter((m) => m.meetingId === meetingId)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .sort(compareMessages)
+  },
+
+  async listLastMessages(meetingIds) {
+    await delay()
+    const db = loadDb()
+    const user = currentUser(db)
+    if (!user) return {}
+    const allowed = new Set(meetingIds.filter((id) => isMember(db, id, user.id)))
+    const latest = new Map<string, Message>()
+    for (const message of db.messages) {
+      if (!allowed.has(message.meetingId)) continue
+      const previous = latest.get(message.meetingId)
+      if (!previous || compareMessages(previous, message) < 0) latest.set(message.meetingId, message)
+    }
+    return Object.fromEntries(latest)
   },
 
   async sendMessage(meetingId, senderId, content) {
     const text = content.trim()
     if (!text) throw new Error('메시지를 입력해 주세요.')
+    if (Array.from(text).length > 1000) throw new Error('메시지는 1000자 이하로 입력해 주세요.')
     const message = mutate((db) => {
-      if (!isMember(db, meetingId, senderId)) throw new Error('확정된 참여자만 메시지를 보낼 수 있어요.')
+      if (currentUser(db)?.id !== senderId || !isMember(db, meetingId, senderId)) throw new Error('확정된 참여자만 메시지를 보낼 수 있어요.')
       const created: Message = {
         id: `msg-${crypto.randomUUID()}`,
         meetingId,
@@ -376,21 +411,52 @@ const mockChat: ChatRepository = {
   },
 
   subscribe(meetingId, onMessage, onStatus) {
-    const listeners = chatListeners.get(meetingId) ?? new Set()
-    listeners.add(onMessage)
-    chatListeners.set(meetingId, listeners)
-    onStatus?.('live') // 같은 탭 안의 리스너라 구독 즉시 연결됨
-    return () => {
-      listeners.delete(onMessage)
+    const initial = loadDb()
+    const user = currentUser(initial)
+    if (!user || !isMember(initial, meetingId, user.id)) {
+      onStatus?.('closed')
+      return () => {}
+    }
+    let active = true
+    const seen = new Set(initial.messages.filter((m) => m.meetingId === meetingId).map((m) => m.id))
+    const listeners = chatListeners.get(meetingId) ?? new Set<(message: Message) => void>()
+    const canRead = (db: MockDatabase) => currentUser(db)?.id === user.id && isMember(db, meetingId, user.id)
+    const deliver = (message: Message) => {
+      if (!active || message.meetingId !== meetingId || seen.has(message.id)) return
+      seen.add(message.id)
+      onMessage(message)
+    }
+    const onLocalMessage = (message: Message) => {
+      if (!canRead(loadDb())) return close()
+      deliver(message)
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage ||
+          (event.key !== DB_KEY && event.key !== CURRENT_USER_KEY && event.key !== null)) return
+      const db = loadDb()
+      if (!canRead(db)) return close()
+      if (event.key === DB_KEY) db.messages.filter((m) => m.meetingId === meetingId).sort(compareMessages).forEach(deliver)
+    }
+    const close = () => {
+      if (!active) return
+      active = false
+      listeners.delete(onLocalMessage)
+      if (listeners.size === 0) chatListeners.delete(meetingId)
+      window.removeEventListener('storage', onStorage)
       onStatus?.('closed')
     }
+    listeners.add(onLocalMessage)
+    chatListeners.set(meetingId, listeners)
+    window.addEventListener('storage', onStorage)
+    onStatus?.('live')
+    return close
   },
 }
 
 // ---------------------------------------------------------------- Analytics
 
 /** 이벤트·모임·신청 데이터로 익명 집계 (Supabase RPC get_analytics_summary 와 같은 형태) */
-function summarize(db: Pick<MockDatabase, 'events' | 'meetings' | 'participants'>): AnalyticsSummary {
+function summarize(db: Pick<MockDatabase, 'events' | 'meetings' | 'participants' | 'messages'>): AnalyticsSummary {
   const eventCounts = Object.fromEntries(ANALYTICS_EVENT_NAMES.map((name) => [name, 0])) as Record<
     AnalyticsEventName,
     number
@@ -408,12 +474,7 @@ function summarize(db: Pick<MockDatabase, 'events' | 'meetings' | 'participants'
     }
   }).filter((stat) => stat.meetingCount > 0)
   const confirmedIds = new Set(db.participants.filter((p) => p.status === 'CONFIRMED').map((p) => p.meetingId))
-  const chattedIds = new Set(
-    db.events
-      .filter((e) => e.eventName === 'chat_message_sent')
-      .map((e) => e.properties.meetingId)
-      .filter((id): id is string => typeof id === 'string' && confirmedIds.has(id)),
-  )
+  const chattedIds = new Set(db.messages.map((m) => m.meetingId).filter((id) => confirmedIds.has(id)))
   const sessionsBy = (event: AnalyticsEventName) =>
     new Set(db.events.filter((e) => e.eventName === event).map((e) => e.sessionId))
   const funnelSessions = ANALYTICS_FUNNEL.map((event, index) => {

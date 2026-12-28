@@ -37,32 +37,10 @@ interface MyMeetings {
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: MyMeetings }
 
 async function loadMyMeetings(userId: string): Promise<MyMeetings> {
-  const { hosted, joined } = await repositories.meetings.listMine(userId)
-  const entries = await Promise.all(
-    joined.map(async (meeting) => {
-      const participants = await repositories.meetings.listParticipants(meeting.id)
-      const rows = participants.filter((p) => p.userId === userId)
-      const active = rows.find((p) => p.status !== 'CANCELLED')
-      // 살아 있는 신청이 없고 취소 기록만 있으면 취소됨
-      const status: ParticipantStatus = active?.status ?? (rows.length > 0 ? 'CANCELLED' : 'PENDING')
-      return [meeting.id, status] as const
-    }),
-  )
-  const myStatus: Record<string, ParticipantStatus> = Object.fromEntries(entries)
-  // 마지막 메시지는 목록 꾸밈용 — 실패해도 화면은 그대로 (방마다 따로 조회)
-  const chatRooms = [...hosted, ...joined.filter((m) => myStatus[m.id] === 'CONFIRMED')]
-  const lasts = await Promise.all(
-    chatRooms.map((meeting) =>
-      repositories.chat
-        .listMessages(meeting.id)
-        .then((messages) => [meeting.id, messages.at(-1)] as const)
-        .catch(() => [meeting.id, undefined] as const),
-    ),
-  )
-  const lastMessages: Record<string, Message> = {}
-  lasts.forEach(([id, message]) => {
-    if (message) lastMessages[id] = message
-  })
+  const { hosted, joined, myStatus } = await repositories.meetings.listMine(userId)
+  const roomIds = [...hosted, ...joined.filter((m) => myStatus[m.id] === 'CONFIRMED')].map((m) => m.id)
+  // Preview failures must not block the room list.
+  const lastMessages = await repositories.chat.listLastMessages(roomIds).catch(() => ({}))
   return { userId, hosted, joined, myStatus, lastMessages, loadedAt: Date.now() }
 }
 
@@ -112,15 +90,19 @@ export default function MatchesPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [tabChoice, setTabChoice] = useState<TabId | null>(null)
   /** 열려 있는 채팅에서 받은 최신 메시지 — 불러온 마지막 메시지보다 새것이면 목록에 반영 */
-  const [liveLast, setLiveLast] = useState<Record<string, Message>>({})
+  const userId = user?.id ?? null
+  const [liveLast, setLiveLast] = useState<{ userId: string | null; messages: Record<string, Message> }>({ userId: null, messages: {} })
   const onLatestMessage = useCallback((meetingId: string, message: Message) => {
-    setLiveLast((prev) => (prev[meetingId]?.id === message.id ? prev : { ...prev, [meetingId]: message }))
-  }, [])
+    setLiveLast((prev) => {
+      const messages = prev.userId === userId ? prev.messages : {}
+      if (messages[meetingId]?.id === message.id) return prev
+      return { userId, messages: { ...messages, [meetingId]: message } }
+    })
+  }, [userId])
   /** 사용자가 목록에서 고르거나 ?meeting= 로 직접 진입한 모임 id */
   const focusTarget = useRef<string | null>(paramId)
   const listRef = useRef<HTMLDivElement>(null)
   const detailRef = useRef<HTMLDivElement>(null)
-  const userId = user?.id ?? null
 
   useEffect(() => {
     if (!userId) return
@@ -231,8 +213,10 @@ export default function MatchesPage() {
     if (joinedRoom && status === 'CANCELLED') return '참여를 취소한 모임이에요'
     if (joinedRoom && status !== 'CONFIRMED') return '호스트 승인을 기다리고 있어요'
     const loaded = data.lastMessages[meeting.id]
-    const live = liveLast[meeting.id]
-    const last = live && (!loaded || live.createdAt >= loaded.createdAt) ? live : loaded
+    const live = liveLast.userId === user.id ? liveLast.messages[meeting.id] : undefined
+    const liveIsNewer = live && (!loaded || Date.parse(live.createdAt) > Date.parse(loaded.createdAt) ||
+      (Date.parse(live.createdAt) === Date.parse(loaded.createdAt) && live.id >= loaded.id))
+    const last = liveIsNewer ? live : loaded
     if (!last) return '아직 대화가 없어요'
     return last.senderId === user.id ? `나: ${last.content}` : last.content
   }

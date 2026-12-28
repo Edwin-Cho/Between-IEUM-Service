@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -17,12 +17,13 @@ jobs:
   lint-and-build:
     name: Lint & Build
     runs-on: ubuntu-latest
-    env:
-      GIT_DEFAULT_HASH: sha256
     steps:
-      - uses: actions/checkout@v4
+      # v6.0.3+ negotiates the remote Git object format, including SHA-256.
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -33,5 +34,37 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Regression tests
+        run: npm test
+
       - name: Type check & build
         run: npm run build
+
+  postgres-regression:
+    name: PostgreSQL regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        # A per-job disposable DB; these are fixture values, not project secrets.
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_fixture
+          POSTGRES_DB: ieum_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ieum_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Apply migrations and test database contracts
+        env:
+          LOCAL_TEST_DSN: postgresql://postgres:ci_fixture@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/ieum_test
+        run: bash supabase/tests/run-postgres-regression.sh

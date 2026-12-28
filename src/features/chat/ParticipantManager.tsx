@@ -20,12 +20,8 @@ type LoadState = { status: 'loading' } | { status: 'error'; message: string } | 
 async function loadRows(meetingId: string): Promise<ParticipantRow[]> {
   const participants = await repositories.meetings.listParticipants(meetingId)
   const active = participants.filter((p) => p.status !== 'CANCELLED')
-  return Promise.all(
-    active.map(async (p) => {
-      const profile = await repositories.auth.getProfile(p.userId).catch(() => null)
-      return { ...p, nickname: profile?.nickname ?? '참여자' }
-    }),
-  )
+  const nicknames = await repositories.auth.getNicknames(active.map((p) => p.userId)).catch(() => ({} as Record<string, string>))
+  return active.map((p) => ({ ...p, nickname: nicknames[p.userId] ?? '참여자' }))
 }
 
 /** 호스트용 신청자 관리 — 대기 신청 승인/거절, 정원이 차면 승인 차단 */
@@ -35,6 +31,11 @@ export function ParticipantManager({ meeting, onChanged }: ParticipantManagerPro
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -55,13 +56,15 @@ export function ParticipantManager({ meeting, onChanged }: ParticipantManagerPro
   const rows = state.status === 'ready' ? state.rows : []
   const confirmed = rows.filter((r) => r.status === 'CONFIRMED').length
   const isFull = confirmed + 1 >= meeting.maxParticipants
+  const isPast = Date.parse(meeting.meetAt) <= now
+  const isClosed = meeting.status === 'CLOSED' || isPast
   const pendingCount = rows.filter((r) => r.status === 'PENDING').length
 
   const decide = async (row: ParticipantRow, status: Extract<ParticipantStatus, 'CONFIRMED' | 'CANCELLED'>) => {
     if (busyId) return
     setBusyId(row.id)
     try {
-      await repositories.meetings.setParticipantStatus(row.id, status)
+      await repositories.meetings.setParticipantStatus(row.id, status, row.joinedAt)
       toast.show({
         tone: 'success',
         message: status === 'CONFIRMED' ? `${row.nickname}님의 참여를 승인했어요.` : `${row.nickname}님의 신청을 거절했어요.`,
@@ -130,7 +133,7 @@ export function ParticipantManager({ meeting, onChanged }: ParticipantManagerPro
                         <Button
                           size="sm"
                           onClick={() => void decide(row, 'CONFIRMED')}
-                          disabled={isFull || (busyId !== null && busyId !== row.id)}
+                          disabled={isClosed || isFull || (busyId !== null && busyId !== row.id)}
                           loading={busyId === row.id}
                           aria-label={`${row.nickname}님 승인`}
                         >
@@ -140,7 +143,7 @@ export function ParticipantManager({ meeting, onChanged }: ParticipantManagerPro
                           size="sm"
                           variant="secondary"
                           onClick={() => void decide(row, 'CANCELLED')}
-                          disabled={busyId !== null}
+                          disabled={isPast || busyId !== null}
                           aria-label={`${row.nickname}님 거절`}
                         >
                           거절

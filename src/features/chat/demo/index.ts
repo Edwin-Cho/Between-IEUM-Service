@@ -1,12 +1,15 @@
 /**
  * 팀 과제 시연용 더미 데이터 — 실제 이용 기록이 아님.
- * 실제 운영 전에 `SHOW_DEMO_DATA = false` 로 끄거나, 이 폴더와 `DEMO-DUMMY` 표시 줄을 지우면 된다.
+ * Mock 모드에서만 표시하고 실제 데이터 모드에서는 항상 숨깁니다.
  *   (표시 줄 찾기: git grep -n DEMO-DUMMY)
  *
  * 담긴 것: 대화방 목록의 "안 읽은 메시지" 숫자 (모임 id 로 정해지는 0~4, 방을 열면 이 탭 동안 0).
  * 지난 방 · 참여 취소 · 승인 대기 방에는 MatchesPage 가 0 을 넘겨 숫자를 그리지 않음.
  */
-export const SHOW_DEMO_DATA = true
+import { dataSourceMode } from '../../../services'
+
+// 실데이터 및 연결 설정 오류 화면에는 예시 데이터를 섞지 않습니다.
+export const SHOW_DEMO_DATA = dataSourceMode === 'mock'
 
 const READ_KEY = (meetingId: string) => `ieum.demo.read.${meetingId}`
 

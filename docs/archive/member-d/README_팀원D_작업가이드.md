@@ -1,5 +1,7 @@
 # 팀원 D 작업 가이드 (`feat/chat-and-analytics` · PR #4)
 
+> **보관 자료입니다.** 아래 절차는 과거 팀 D 패치 인수용입니다. 현재 저장소에 재적용하지 마세요. 최신 개발 절차는 [프로젝트 README](../../../README.md)를 확인하세요.
+
 > **담당 브랜치**: `feat/chat-and-analytics` (**PR #4 — 팀원 A PR #1 Merge 이후 분기**)
 > **담당 파일**: `src/features/chat/*`, `src/pages/MatchesPage.tsx`, `src/features/analytics/*`, `src/pages/InsightsPage.tsx` (23개 파일)
 > **담당 기획문서 (`docs/`)**: `07-customer-data-analytics.md`, `08-kpi-performance-management.md`
