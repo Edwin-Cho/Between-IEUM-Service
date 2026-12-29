@@ -48,7 +48,9 @@ export function fixtureSdk() {
   class Places {keywordSearch(query,cb){window.__qaKakaoCalls.keyword++;queueMicrotask(()=>cb([{id:window.__qaKakaoMismatch ? "999999999" : search.id,place_name:search.name,road_address_name:search.address,address_name:search.address,category_name:'음식점 > 한식',phone:'',x:String(search.lng),y:String(search.lat),place_url:'https://place.map.kakao.com/'+search.id,distance:''}], 'OK',{hasNextPage:false}));}
     categorySearch(query,cb){window.__qaKakaoCalls.category++;this.keywordSearch(query,cb);}}
   class Geocoder {coord2Address(lng,lat,cb){window.__qaKakaoCalls.geocode++;queueMicrotask(()=>cb([{address:{address_name:clicked.address},road_address:{address_name:clicked.address,building_name:''}}], 'OK'));}
-    addressSearch(query,cb){window.__qaKakaoCalls.geocode++;queueMicrotask(()=>cb([{address_name:search.address,x:String(search.lng),y:String(search.lat),road_address:{address_name:search.address},address:{address_name:search.address}}], 'OK'));}}
+    addressSearch(query,cb){window.__qaKakaoCalls.geocode++;
+      if(query==='서울특별시 강남구') return queueMicrotask(()=>cb([{address_name:query,address_type:'REGION',x:String(search.lng),y:String(search.lat),address:{b_code:'1168000000'}}], 'OK'));
+      queueMicrotask(()=>cb([{address_name:search.address,x:String(search.lng),y:String(search.lat),road_address:{address_name:search.address},address:{address_name:search.address}}], 'OK'));}}
   window.kakao={maps:{load:cb=>queueMicrotask(cb),Map,Marker,InfoWindow,LatLng,LatLngBounds,
     event:{addListener(target,type,handler){let events=mapListeners.get(target);if(!events){events=new globalThis.Map();mapListeners.set(target,events);}events.set(type,[...(events.get(type)||[]),handler]);},removeListener(target,type,handler){const events=mapListeners.get(target);if(events)events.set(type,(events.get(type)||[]).filter(x=>x!==handler));}},
     services:{Places,Geocoder,Status:{OK:'OK',ZERO_RESULT:'ZERO_RESULT',ERROR:'ERROR'},SortBy:{DISTANCE:'DISTANCE',ACCURACY:'ACCURACY'}}}};

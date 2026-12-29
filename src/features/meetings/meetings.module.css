@@ -322,3 +322,6 @@
 @media (prefers-reduced-motion: reduce) {
   .progressList li { transition: none; }
 }
+
+.menuExample { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--space-3); align-items: center; color: var(--color-text-muted); font-size: var(--text-label); }
+.menuExample > div { border-radius: var(--radius-photo); }

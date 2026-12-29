@@ -191,3 +191,7 @@ Explicit SQL NULL clears it; ordinary unrelated edits keep it.
 The disposable bootstrap also creates a minimal Storage metadata fixture. Migration 007 requires existing Storage metadata RLS and intentionally refuses a pre-existing avatars bucket. The runner tests owner-scoped profile paths, bucket limits, anonymous and cross-user metadata access, upload/delete rules, immutable uploads, active-reference deletion, and restrictive protection against permissive existing Storage policies. Legacy profiles retain null avatars.
 
 The fixture does not verify public object delivery, image encoding, MIME/size enforcement in Storage's transport layer or CDN behavior. Verify those separately on a non-production Storage project using synthetic images. See [profile avatar release checks](../../docs/profile-avatar-release.md).
+
+### 008 공개 메뉴 사진 · 009 지역
+
+008은 검증 완료 레지스트리와 호스트/모임 범위, 익명·타회원·직접 Storage 쓰기/삭제 거부, 변경 전 연결·은퇴 후 재연결 방지를 검사합니다. 두 개의 독립적인 PostgreSQL 연결이 실제로 잠금을 기다렸는지 확인하여 연결과 파일 은퇴가 서로 다른 순서로 겹친 경우도 검사합니다. PGlite 단일 연결은 이 동시성 검사를 대신하지 않습니다. 009는 공식 지역 선택 및 기존 텍스트 위치의 단계적 보존을 검증합니다. 실제 Supabase HTTP 인증/Storage 및 CDN 상태 검증은 별도의 스테이징 시험입니다.

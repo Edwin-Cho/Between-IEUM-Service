@@ -46,6 +46,14 @@ export interface KakaoPlaceResult {
   distance: string
 }
 
+export interface KakaoRegionAddress {
+  address_type?: string
+  address_name?: string
+  address?: { address_name?: string; b_code?: string } | null
+  x: string
+  y: string
+}
+
 export interface KakaoPlacesSearchOptions {
   location?: KakaoLatLng
   radius?: number
@@ -78,6 +86,9 @@ export interface KakaoMapsNamespace {
     removeListener(target: unknown, type: string, handler: (event: KakaoMapMouseEvent) => void): void
   }
   services: {
+    Geocoder: new () => {
+      addressSearch(query: string, callback: (rows: KakaoRegionAddress[], status: string) => void): void
+    }
     Places: new () => KakaoPlacesService
     Status: {
       OK: string

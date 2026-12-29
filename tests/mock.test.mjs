@@ -146,3 +146,16 @@ test('a host must not act on a withdrawn application until the applicant reappli
   assert.equal((await repos.meetings.setParticipantStatus(reapplied.id, 'CONFIRMED', reapplied.joinedAt)).status, 'CONFIRMED')
   assert.equal((await repos.meetings.getById('meeting-7')).status, 'FULL')
 })
+
+test('legacy and canonical meeting district names share the same home region filter', async () => {
+  const db=createSeedDatabase()
+  const old=db.meetings.find(m=>m.id==='meeting-1')
+  assert.ok(old.location.startsWith('서울 강남구'))
+  db.meetings.push({...old,id:'canonical-region-fixture',regionCode:'1168000000',location:'서울특별시 강남구 · 정식 장소'})
+  local.setItem(dbKey,JSON.stringify(db))
+  for(const name of ['서울 강남구','서울특별시 강남구']){
+    const result=await repos.meetings.list({location:name})
+    const ids=result.map(m=>m.id)
+    assert.ok(ids.includes(old.id) && ids.includes('canonical-region-fixture'))
+  }
+})

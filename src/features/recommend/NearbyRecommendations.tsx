@@ -1,6 +1,6 @@
-import { useContext, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { UNSAFE_DataRouterContext, useLocation } from 'react-router-dom'
-import { ArrowUpRight, LocateFixed, MapPin, Navigation } from 'lucide-react'
+import { ArrowUpRight, MapPin, Navigation } from 'lucide-react'
 import { Button, ButtonLink, Card } from '../../components/ui'
 import { getKakaoMapKey, loadKakaoMapsSdk } from '../restaurants/kakaoMapLoader'
 import { formatDistance } from '../restaurants/categoryMap'
@@ -9,7 +9,7 @@ import styles from './NearbyRecommendations.module.css'
 
 type Phase = 'idle' | 'locating' | 'searching' | 'denied' | 'unavailable' | 'timeout' | 'failed' | 'empty' | 'done'
 const messages: Record<Phase, string> = {
-  idle: '위치를 허용하면 가까운 식당을 최대 3곳까지 보여드려요.',
+  idle: '위의 ‘내 위치로 식당 찾기’ 탭을 누르면 가까운 식당을 최대 3곳까지 보여드려요.',
   locating: '현재 위치를 확인하고 있어요. 브라우저의 위치 요청을 확인해 주세요.',
   searching: '카카오맵에서 가까운 식당을 찾고 있어요.',
   denied: '위치 권한이 꺼져 있어요. 브라우저의 사이트 설정에서 위치를 허용한 뒤 다시 시도해 주세요.',
@@ -20,7 +20,9 @@ const messages: Record<Phase, string> = {
   done: '가까운 순으로 골랐어요. 영업 여부와 이용 시간은 방문 전에 확인해 주세요.',
 }
 
-export function NearbyRecommendations({ onMenu }: { onMenu: () => void }) {
+export interface NearbyControls { start: () => void; reset: () => void }
+
+export function NearbyRecommendations({ ref }: { ref: Ref<NearbyControls> }) {
   const configured = Boolean(getKakaoMapKey())
   const [phase, setPhase] = useState<Phase>('idle')
   const [choices, setChoices] = useState<NearbyChoice[]>([])
@@ -43,6 +45,12 @@ export function NearbyRecommendations({ onMenu }: { onMenu: () => void }) {
     return () => { unsubscribe?.(); abort() }
   }, [router, routeKey])
   const busy = phase === 'locating' || phase === 'searching'
+  function reset() {
+    current.current?.abort()
+    current.current = null
+    setChoices([])
+    setPhase('idle')
+  }
   function start() {
     if (!configured || current.current || !routeIsCurrent()) return
     setChoices([])
@@ -72,19 +80,18 @@ export function NearbyRecommendations({ onMenu }: { onMenu: () => void }) {
       })
     } catch { finish('unavailable') }
   }
+  // The mode selector calls start synchronously in a deliberate user gesture.
+  // Mounting, routing, changing account or moving focus cannot trigger GPS.
+  useImperativeHandle(ref, () => ({ start, reset }))
   return (
     <Card as="section" padding="lg" className={styles.card} aria-labelledby="nearby-heading">
       <div className={styles.intro}>
         <span className={styles.symbol} aria-hidden="true"><Navigation size={25} /></span>
         <div><span className={styles.eyebrow}>카카오맵 · 반경 1.5km</span><h2 id="nearby-heading">내 주변 가게 추천</h2></div>
       </div>
-      <p className={styles.privacy}>버튼을 누르고 위치를 허용하면 카카오맵에 현재 좌표를 보내 식당을 찾아요. 이음은 위치와 검색 결과를 저장하지 않아요.</p>
-      <div className={styles.actions}>
-        {configured && <Button onClick={start} loading={busy} loadingText={phase === 'locating' ? '위치 확인 중…' : '식당 찾는 중…'} icon={<LocateFixed size={17} />}>
-          {phase === 'idle' ? '내 위치로 식당 추천받기' : '내 위치로 다시 찾기'}
-        </Button>}
-        <Button variant="secondary" onClick={onMenu}>위치 없이 메뉴 고르기</Button>
-      </div>
+      {busy && <div className={styles.actions}>
+        <Button variant="secondary" onClick={reset}>검색 취소</Button>
+      </div>}
       <p role="status" aria-live="polite" className={styles.message}>{configured ? messages[phase] : '이 환경에는 카카오맵이 연결되어 있지 않아 실제 주변 가게를 추천할 수 없어요. 위치 권한은 요청하지 않아요.'}</p>
       {choices.length > 0 && <ol className={styles.list} aria-label="가까운 추천 식당">
         {choices.map((item, i) => <li key={item.id} className={styles.place}>

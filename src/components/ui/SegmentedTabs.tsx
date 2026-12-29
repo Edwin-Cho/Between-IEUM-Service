@@ -5,6 +5,10 @@ import { useSlidingIndicator } from '../../features/discovery/useSlidingIndicato
 export interface SegmentedTabItem<T extends string> {
   id: T
   label: string
+  /** Explicit click/Enter/Space only; moving focus never runs this action. */
+  onActivate?: () => void
+  describedBy?: string
+  disabled?: boolean
 }
 
 export interface SegmentedTabsProps<T extends string> {
@@ -37,12 +41,15 @@ export function SegmentedTabs<T extends string>({
   const panelId = (i: number) => `${baseId}-panel-${i}`
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const last = items.length - 1
+    const enabled = items.map((item, i) => item.disabled ? -1 : i).filter(i => i !== -1)
+    const pos = enabled.indexOf(index)
+    const count = enabled.length
+    if (pos < 0) return
     const next =
-      e.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
-      : e.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? last
+      e.key === 'ArrowRight' ? enabled[(pos + 1) % count]
+      : e.key === 'ArrowLeft' ? enabled[(pos + count - 1) % count]
+      : e.key === 'Home' ? enabled[0]
+      : e.key === 'End' ? enabled[count - 1]
       : null
     if (next === null) return
     e.preventDefault()
@@ -67,9 +74,11 @@ export function SegmentedTabs<T extends string>({
               id={tabId(i)}
               aria-selected={active}
               aria-controls={panelId(i)}
+              aria-describedby={item.describedBy}
+              disabled={item.disabled}
               tabIndex={active ? 0 : -1}
               className={active ? `${styles.tab} ${styles.active}` : styles.tab}
-              onClick={() => onChange(item.id)}
+              onClick={() => { onChange(item.id); item.onActivate?.() }}
               onKeyDown={(e) => onKeyDown(e, i)}
             >
               {item.label}
