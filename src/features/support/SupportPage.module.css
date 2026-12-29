@@ -304,3 +304,24 @@
     transition: none;
   }
 }
+
+/* Mobile list/detail is a single decision at a time. Desktop keeps both panes. */
+.mobileBack { display: none; }
+.demoNotice {
+  font-size: var(--text-label);
+  line-height: var(--line-body);
+  padding: var(--space-3);
+  background: var(--color-surface-inset);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+}
+.itemTitle, .detailTitle, .detailBody {
+  overflow-wrap: anywhere;
+}
+.detailTitle { scroll-margin-top: 100px; }
+@media (max-width: 899px) {
+  .mobileListHidden, .mobileDetailHidden { display: none; }
+  .mobileBack { display: block; }
+  .page { gap: var(--space-4); }
+  .header { align-items: flex-start; gap: var(--space-2); }
+}

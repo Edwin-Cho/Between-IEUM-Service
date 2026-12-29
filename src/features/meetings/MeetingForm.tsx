@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Chip, Input, Modal, Select, Skeleton, Textarea, useToast } from '../../components/ui'
 import { repositories } from '../../services'
-import { MENU_CATEGORIES, type Meeting } from '../../types/domain'
+import { MENU_CATEGORIES, type Meeting, type RestaurantPromotion } from '../../types/domain'
+import { formatPromotionMeetingNote, promotionMeetingPlace, promotionToday } from '../partners/promotionMeeting'
 import {
   COST_MAX,
   DESCRIPTION_MAX,
@@ -11,7 +12,9 @@ import {
   PARTICIPANTS_MAX,
   PARTICIPANTS_MIN,
   TITLE_MAX,
+  descriptionWithPromotion,
   isSameValues,
+  promotionMeetingIssue,
   toLocalDate,
   validateMeetingForm,
   valuesFromMeeting,
@@ -22,7 +25,7 @@ import {
   type MeetingPrefillSource,
 } from './meetingFormModel'
 import { CreateGuide } from './CreateGuide'
-import { loadMeetingDraft, meetingDraftKey, removeMeetingDraft, saveMeetingDraft } from './meetingDraft'
+import { legacyMeetingDraftKey, loadMeetingDraft, meetingDraftKey, removeMeetingDraft, saveMeetingDraft } from './meetingDraft'
 import styles from './meetings.module.css'
 
 const KEEP_EDITING_BTN_ID = 'meeting-keep-editing'
@@ -38,8 +41,18 @@ const COST_PRESETS: { label: string; value: string }[] = [
 
 const PREFILL_LABELS: Record<MeetingPrefillSource, string> = {
   restaurant: '맛집 탐방에서 선택한 식당 정보를 채워 두었어요.',
-  partner: '식당 홍보에서 선택한 매장·혜택 정보를 채워 두었어요.',
+  partner: '식당 홍보에서 선택한 매장 정보를 채워 두었어요. 혜택 보장은 아니에요.',
   recommend: '오늘의 메뉴 추천 결과를 채워 두었어요.',
+}
+
+type PromotionLookup =
+  | { status: 'loading' }
+  | { status: 'ready'; promotion: RestaurantPromotion | null }
+  | { status: 'error' }
+
+async function lookupPromotion(id: string): Promise<RestaurantPromotion | null> {
+  const promotions = await repositories.partners.list({ activeOnly: true })
+  return promotions.find((promotion) => promotion.id === id) ?? null
 }
 
 interface MeetingFormProps {
@@ -56,16 +69,38 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   const [initialValues] = useState<MeetingFormValues>(() =>
     meeting ? valuesFromMeeting(meeting) : prefill ? prefill.values : EMPTY_VALUES,
   )
-  const draftKey = meetingDraftKey(meeting?.id)
-  const [restoredDraft] = useState(() => (prefill ? null : loadMeetingDraft(draftKey, userId, initialValues)))
-  const [values, setValues] = useState<MeetingFormValues>(restoredDraft ?? initialValues)
+  const draftKey = meetingDraftKey(userId, meeting?.id, prefill)
+  const legacyKey = prefill ? undefined : legacyMeetingDraftKey(meeting?.id)
+  const [restoredDraft] = useState(() => loadMeetingDraft(draftKey, userId, initialValues, legacyKey))
+  const hasStoredDraft = useRef(Boolean(restoredDraft))
+  const [values, setValues] = useState<MeetingFormValues>(restoredDraft?.values ?? initialValues)
+  const [prefillDetached, setPrefillDetached] = useState(restoredDraft?.prefillDetached ?? false)
   const [showDraftBanner, setShowDraftBanner] = useState(
-    () => restoredDraft !== null && !isSameValues(restoredDraft, initialValues),
+    () => Boolean(restoredDraft && (restoredDraft.prefillDetached || !isSameValues(restoredDraft.values, initialValues))),
   )
-  const [showPrefillBanner, setShowPrefillBanner] = useState(() => !meeting && Boolean(prefill))
   const [hasSubmitted, setHasSubmitted] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [leaveModalOpen, setLeaveModalOpen] = useState(false)
+  const [discardModal, setDiscardModal] = useState<'reset' | 'empty' | null>(null)
+  const [promotionLookup, setPromotionLookup] = useState<PromotionLookup>(
+    () => prefill?.promotionId ? { status: 'loading' } : { status: 'ready', promotion: null },
+  )
+  const [promotionRetry, setPromotionRetry] = useState(0)
+  const linkedPromotion = !isEditMode && prefill?.source === 'partner' && !prefillDetached
+  const promotionId = linkedPromotion ? prefill?.promotionId : undefined
+
+  useEffect(() => {
+    if (!promotionId) return
+    let active = true
+    lookupPromotion(promotionId)
+      .then((promotion) => {
+        if (active) setPromotionLookup({ status: 'ready', promotion })
+      })
+      .catch(() => {
+        if (active) setPromotionLookup({ status: 'error' })
+      })
+    return () => { active = false }
+  }, [promotionId, promotionRetry])
 
   const keepEditingRef = useMemo<RefObject<HTMLElement | null>>(
     () => ({
@@ -77,22 +112,63 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   )
 
   const minParticipants = meeting ? Math.max(PARTICIPANTS_MIN, meeting.confirmedCount + 1) : PARTICIPANTS_MIN
-  const isDirty = !isSameValues(values, initialValues)
+  const isDirty = prefillDetached || !isSameValues(values, initialValues)
+  const promotion = linkedPromotion && promotionLookup.status === 'ready' ? promotionLookup.promotion : null
+  const promotionNote = promotion ? formatPromotionMeetingNote(promotion) : ''
+  const promotionIssue = linkedPromotion
+    ? promotionLookup.status === 'loading'
+      ? '현재 식당 홍보 조건을 확인하고 있어요.'
+      : promotionLookup.status === 'error'
+        ? '식당 홍보를 조회하지 못했어요. 다시 조회하거나 일반 모임으로 전환해 주세요.'
+        : promotionMeetingIssue(values, promotion, promotionToday(), promotion ? promotionMeetingPlace(promotion) : '')
+    : null
 
   useEffect(() => {
-    if (isDirty) saveMeetingDraft(draftKey, userId, values)
-    else removeMeetingDraft(draftKey)
-  }, [isDirty, draftKey, userId, values])
+    if (isDirty) {
+      if (saveMeetingDraft(draftKey, userId, { values, prefillDetached }, legacyKey)) hasStoredDraft.current = true
+    } else if (hasStoredDraft.current) {
+      removeMeetingDraft(draftKey, userId, legacyKey)
+      hasStoredDraft.current = false
+    }
+  }, [isDirty, draftKey, userId, values, prefillDetached, legacyKey])
 
   const handleClearDraft = () => {
-    removeMeetingDraft(draftKey)
+    removeMeetingDraft(draftKey, userId, legacyKey)
     setValues(initialValues)
+    setPrefillDetached(false)
+    if (prefill?.promotionId) {
+      setPromotionLookup({ status: 'loading' })
+      setPromotionRetry((n) => n + 1)
+    }
     setHasSubmitted(false)
     setShowDraftBanner(false)
-    toast.show({ tone: 'info', message: '작성 중이던 초안을 지웠어요.' })
+    setDiscardModal(null)
+    toast.show({ tone: 'info', message: '이 작성 화면의 초안을 지웠어요.' })
   }
 
-  const liveValidation = validateMeetingForm(values, { minParticipants })
+  const handleEmptyPrefill = () => {
+    setValues({ ...EMPTY_VALUES })
+    setPrefillDetached(true)
+    setHasSubmitted(false)
+    setShowDraftBanner(false)
+    setDiscardModal(null)
+  }
+
+  const handleDetachPromotion = () => {
+    setPrefillDetached(true)
+    setHasSubmitted(false)
+    toast.show({ tone: 'info', message: '입력 내용은 유지하고 식당 홍보 안내만 제외했어요.' })
+  }
+
+  const validate = (note: string) => {
+    const next = validateMeetingForm(values, { minParticipants })
+    if (note && descriptionWithPromotion(values.description, note).length > DESCRIPTION_MAX) {
+      next.description = `홍보 안내와 모임 소개를 합해 ${DESCRIPTION_MAX}자 이내로 입력해 주세요.`
+    }
+    return next
+  }
+
+  const liveValidation = validate(promotionNote)
   const errors = hasSubmitted ? liveValidation : {}
   const seatCount = Number(values.maxParticipants)
   const perPersonCost = Number(values.estimatedCost)
@@ -118,7 +194,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
     event.preventDefault()
     if (isSubmitting) return
 
-    const nextErrors = validateMeetingForm(values, { minParticipants })
+    const nextErrors = validate(promotionNote)
     setHasSubmitted(true)
     const firstError = FIELD_ORDER.find(({ field }) => nextErrors[field])
     if (firstError) {
@@ -126,17 +202,44 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
       return
     }
 
-    const draftPayload = valuesToDraft(values)
+    let draftPayload = valuesToDraft(values)
     setIsSubmitting(true)
     try {
+      if (linkedPromotion) {
+        // 등록 직전에 현재 게시된 조건을 다시 조회합니다. 최대 인원/날짜는
+        // 방문 시 적용 확정이 아니며, 최신 홍보 안내를 소개와 별도로 덧붙입니다.
+        let latest: RestaurantPromotion | null
+        try {
+          latest = promotionId ? await lookupPromotion(promotionId) : null
+          setPromotionLookup({ status: 'ready', promotion: latest })
+        } catch {
+          setPromotionLookup({ status: 'error' })
+          throw new Error('홍보 조건을 다시 조회하지 못했어요. 다시 시도하거나 일반 모임으로 전환해 주세요.')
+        }
+        const issue = promotionMeetingIssue(values, latest, promotionToday(), latest ? promotionMeetingPlace(latest) : '')
+        if (issue || !latest) {
+          throw new Error(issue ?? '홍보 조건을 확인할 수 없어요.')
+        }
+        const latestNote = formatPromotionMeetingNote(latest)
+        if (!promotion || latestNote !== promotionNote) {
+          throw new Error('최신 식당 홍보 안내를 확인한 뒤 다시 등록해 주세요.')
+        }
+        const checkedDescription = descriptionWithPromotion(values.description, latestNote)
+        if (checkedDescription.length > DESCRIPTION_MAX) {
+          focusFieldById('meeting-description')
+          throw new Error(`홍보 안내와 모임 소개를 합해 ${DESCRIPTION_MAX}자 이내로 입력해 주세요.`)
+        }
+        draftPayload = { ...draftPayload, description: checkedDescription }
+      }
+
       if (meeting) {
         const updated = await repositories.meetings.update(meeting.id, draftPayload)
-        removeMeetingDraft(draftKey)
+        removeMeetingDraft(draftKey, userId, legacyKey)
         toast.show({ tone: 'success', message: '변경사항을 저장했어요.' })
         navigate(`/meetings/${updated.id}`)
       } else {
         const created = await repositories.meetings.create(userId, draftPayload)
-        removeMeetingDraft(draftKey)
+        removeMeetingDraft(draftKey, userId, legacyKey)
         void repositories.analytics.track(
           'meeting_created',
           {
@@ -176,36 +279,66 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
       </h2>
 
       <form className={styles.form} noValidate onSubmit={handleSubmit} aria-labelledby="meeting-form-title">
-        {showPrefillBanner && prefill && (
-          <div role="status" className={styles.draftNotice}>
-            <p className={styles.draftNoticeText}>{PREFILL_LABELS[prefill.source]}</p>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={styles.draftClear}
-              onClick={() => {
-                removeMeetingDraft(draftKey)
-                setValues(EMPTY_VALUES)
-                setShowPrefillBanner(false)
-                setHasSubmitted(false)
-              }}
-              disabled={isSubmitting}
-            >
-              비우기
+        {!prefillDetached && prefill && (
+          <div className={styles.draftNotice}>
+            <p role="status" className={styles.draftNoticeText}>{PREFILL_LABELS[prefill.source]}</p>
+            {prefill.source !== 'partner' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className={styles.draftClear}
+                onClick={() => isDirty ? setDiscardModal('empty') : handleEmptyPrefill()}
+                disabled={isSubmitting}
+              >
+                입력값 비우기
+              </Button>
+            )}
+          </div>
+        )}
+        {linkedPromotion && (
+          <div className={styles.draftNotice}>
+            <div className={styles.draftNoticeText}>
+              {promotion && (
+                <>
+                  <p>{promotion.restaurantName} · {promotion.address}</p>
+                  <p>등록 시 현재 홍보 안내를 모임 소개에 추가해요.</p>
+                  <p style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{promotionNote}</p>
+                </>
+              )}
+              {promotionIssue && <p role="status">{promotionIssue}</p>}
+            </div>
+            {promotionLookup.status === 'error' && promotionId && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setPromotionLookup({ status: 'loading' })
+                  setPromotionRetry((n) => n + 1)
+                }}
+              >
+                다시 조회
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" disabled={isSubmitting} onClick={handleDetachPromotion}>
+              일반 모임으로 전환
             </Button>
           </div>
         )}
+        {prefill?.source === 'partner' && prefillDetached && (
+          <p role="status" className={styles.draftNoticeText}>식당 홍보 안내 없이 일반 모임으로 작성하고 있어요.</p>
+        )}
         {showDraftBanner && (
-          <div role="status" className={styles.draftNotice}>
-            <p className={styles.draftNoticeText}>이전에 작성하던 내용을 불러왔어요.</p>
+          <div className={styles.draftNotice}>
+            <p role="status" className={styles.draftNoticeText}>이전에 작성하던 내용을 불러왔어요.</p>
             <Button
               variant="ghost"
               size="sm"
               className={styles.draftClear}
-              onClick={handleClearDraft}
+              onClick={() => setDiscardModal('reset')}
               disabled={isSubmitting}
             >
-              초안 지우기
+              이 초안 지우기
             </Button>
           </div>
         )}
@@ -238,6 +371,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
             <div className={styles.groupBody}>
               <Input
                 id="meeting-title"
+                disabled={isSubmitting}
                 label="모임 제목"
                 required
                 maxLength={TITLE_MAX}
@@ -249,6 +383,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               />
               <Select
                 id="meeting-menu"
+                disabled={isSubmitting}
                 label="메뉴"
                 required
                 options={MENU_SELECT_OPTIONS}
@@ -259,9 +394,12 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               />
               <Textarea
                 id="meeting-description"
+                disabled={isSubmitting}
                 label="소개"
                 maxLength={DESCRIPTION_MAX}
-                hint={`선택 · ${values.description.length}/${DESCRIPTION_MAX}자`}
+                hint={promotionNote
+                  ? `홍보 안내 포함 · ${descriptionWithPromotion(values.description, promotionNote).length}/${DESCRIPTION_MAX}자`
+                  : `선택 · ${values.description.length}/${DESCRIPTION_MAX}자`}
                 placeholder="만날 장소, 비용 분담 방법, 모임 분위기를 적어 주세요."
                 value={values.description}
                 error={errors.description}
@@ -277,6 +415,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
             <div className={`${styles.groupBody} ${styles.pairs}`}>
               <Input
                 id="meeting-region"
+                disabled={isSubmitting}
                 label="지역"
                 required
                 placeholder="예: 서울 성수"
@@ -286,6 +425,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               />
               <Input
                 id="meeting-place"
+                disabled={isSubmitting}
                 label="장소"
                 required
                 placeholder="예: 성수역 2번 출구"
@@ -295,6 +435,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               />
               <Input
                 id="meeting-date"
+                disabled={isSubmitting}
                 label="날짜"
                 required
                 type="date"
@@ -305,6 +446,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               />
               <Input
                 id="meeting-time"
+                disabled={isSubmitting}
                 label="시간"
                 required
                 type="time"
@@ -322,6 +464,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
             <div className={`${styles.groupBody} ${styles.pairs}`}>
               <Input
                 id="meeting-max"
+                disabled={isSubmitting}
                 label="최대 인원"
                 required
                 type="number"
@@ -336,6 +479,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               />
               <Input
                 id="meeting-cost"
+                disabled={isSubmitting}
                 label="예상 비용 (원, 선택)"
                 type="number"
                 inputMode="numeric"
@@ -354,6 +498,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               {COST_PRESETS.map((preset) => (
                 <Chip
                   key={preset.label}
+                  disabled={isSubmitting}
                   pressed={values.estimatedCost.trim() === preset.value}
                   onPressedChange={() => updateField('estimatedCost', preset.value)}
                 >
@@ -384,7 +529,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
         open={leaveModalOpen}
         onClose={() => setLeaveModalOpen(false)}
         title="작성을 그만둘까요?"
-        description="저장하지 않은 입력 내용은 사라져요."
+        description="이 작성 화면의 초안을 유지하거나 삭제하고 나갈 수 있어요."
         initialFocusRef={keepEditingRef}
         footer={
           <>
@@ -392,14 +537,44 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               계속 작성
             </Button>
             <Button
-              variant="danger"
+              variant="secondary"
               onClick={() => {
+                if (!saveMeetingDraft(draftKey, userId, { values, prefillDetached }, legacyKey)) {
+                  toast.show({ tone: 'error', message: '이 브라우저에 초안을 저장할 수 없어요. 입력 내용을 유지했어요.' })
+                  return
+                }
                 setLeaveModalOpen(false)
-                removeMeetingDraft(draftKey)
                 navigateBack()
               }}
             >
-              나가기
+              초안 유지하고 나가기
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setLeaveModalOpen(false)
+                removeMeetingDraft(draftKey, userId, legacyKey)
+                navigateBack()
+              }}
+            >
+              초안 삭제하고 나가기
+            </Button>
+          </>
+        }
+      />
+      <Modal
+        open={discardModal !== null}
+        onClose={() => setDiscardModal(null)}
+        title="이 작성 화면의 초안을 지울까요?"
+        description="다른 작성 화면의 초안은 유지돼요."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDiscardModal(null)}>계속 작성</Button>
+            <Button
+              variant="danger"
+              onClick={discardModal === 'empty' ? handleEmptyPrefill : handleClearDraft}
+            >
+              {discardModal === 'empty' ? '입력값 모두 비우기' : '이 초안 삭제'}
             </Button>
           </>
         }

@@ -1,4 +1,5 @@
-import { MENU_CATEGORIES, type Meeting, type MeetingDraft, type MenuCategory } from '../../types/domain'
+import { MENU_CATEGORIES, type Meeting, type MeetingDraft, type MenuCategory, type RestaurantPromotion } from '../../types/domain'
+import { promotionToday } from '../partners/promotionMeeting'
 
 /** 모집글 폼 입력 상태 (제출 시 MeetingDraft 도메인 타입으로 변환) */
 export interface MeetingFormValues {
@@ -18,6 +19,7 @@ export type MeetingFormErrors = Partial<Record<MeetingFormField, string>>
 
 export const TITLE_MAX = 80
 export const DESCRIPTION_MAX = 1000
+export const LOCATION_MAX = 120
 export const PARTICIPANTS_MIN = 2
 export const PARTICIPANTS_MAX = 10
 export const COST_MAX = 1_000_000
@@ -117,6 +119,9 @@ export function validateMeetingForm(
   if (!values.region.trim()) errors.region = '지역을 입력해 주세요.'
   else if (values.region.includes('·')) errors.region = '지역에는 · 기호를 사용할 수 없어요.'
   if (!values.place.trim()) errors.place = '장소를 입력해 주세요.'
+  else if (Array.from(values.region.trim() + LOCATION_SEPARATOR + values.place.trim()).length > LOCATION_MAX) {
+    errors.place = `지역과 장소를 합해 ${LOCATION_MAX}자 이내로 입력해 주세요.`
+  }
 
   const maxSeats = Number(values.maxParticipants)
   if (
@@ -166,19 +171,41 @@ export type MeetingPrefillSource = 'restaurant' | 'partner' | 'recommend'
 export interface MeetingPrefill {
   source: MeetingPrefillSource
   values: MeetingFormValues
+  /** 링크의 ID는 조회 단서일 뿐 혜택이나 조건에 대한 인증이 아닙니다. */
+  promotionId?: string
+}
+
+export function normalizeMeetingRegion(region: string): string {
+  return region.trim().replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/** 쿼리의 순서/인코딩에 좌우되지 않는 초안 범위. 같은 홍보 ID는 최신 링크에서도 초안을 복원합니다. */
+export function meetingPrefillIdentity(prefill: MeetingPrefill | null): string {
+  if (!prefill) return ''
+  if (prefill.source === 'partner' && prefill.promotionId) {
+    return JSON.stringify(['partner', prefill.promotionId])
+  }
+  return JSON.stringify([prefill.source, prefill.values])
 }
 
 /**
- * Phase 2 연동 쿼리(?from=restaurant|partner|recommend&title=...&menu=...&region=...&place=...&note=...&min=...)
- * 를 MeetingFormValues 로 파싱합니다. 유효한 프리필 항목이 하나도 없으면 null 을 반환합니다.
+ * Phase 2 연동 쿼리를 폼 값으로 파싱합니다. 홍보 링크의 note/title은 혜택
+ * 확정 문구로 복사하지 않으며 서버에서 현재 홍보 조건을 별도로 확인합니다.
  */
 export function prefillFromSearchParams(params: URLSearchParams): MeetingPrefill | null {
   const rawTitle = params.get('title')?.trim() ?? ''
   const rawMenu = params.get('menu')?.trim() ?? ''
-  const rawRegion = (params.get('region')?.trim() ?? '').replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
+  const rawRegion = normalizeMeetingRegion(params.get('region') ?? '')
   const rawPlace = params.get('place')?.trim() ?? ''
   const rawNote = params.get('note')?.trim() ?? ''
   const rawMin = params.get('min')?.trim() ?? ''
+  const rawFrom = params.get('from')?.trim()
+  const source: MeetingPrefillSource =
+    rawFrom === 'restaurant' || rawFrom === 'partner' || rawFrom === 'recommend' ? rawFrom : 'restaurant'
+  const rawPromotionId = params.get('promotion')?.trim() ?? ''
+  const promotionId = source === 'partner' && /^[a-z0-9_-]{1,128}$/i.test(rawPromotionId)
+    ? rawPromotionId
+    : undefined
 
   const menuCategory = isMenuCategory(rawMenu) ? rawMenu : ''
   const minCount = Number(rawMin)
@@ -187,23 +214,59 @@ export function prefillFromSearchParams(params: URLSearchParams): MeetingPrefill
       ? String(minCount)
       : EMPTY_VALUES.maxParticipants
 
-  const hasAny = Boolean(rawTitle || menuCategory || rawRegion || rawPlace || rawNote)
+  const hasAny = Boolean(rawTitle || menuCategory || rawRegion || rawPlace || rawNote || promotionId)
   if (!hasAny) return null
 
-  const rawFrom = params.get('from')?.trim()
-  const source: MeetingPrefillSource =
-    rawFrom === 'restaurant' || rawFrom === 'partner' || rawFrom === 'recommend' ? rawFrom : 'restaurant'
+  const restaurantName = rawPlace.split(' (')[0].trim()
+  const title = source === 'partner'
+    ? (restaurantName ? `${restaurantName}에서 함께 식사해요` : '함께 식사할 모임')
+    : rawTitle
 
   return {
     source,
+    ...(promotionId ? { promotionId } : {}),
     values: {
       ...EMPTY_VALUES,
-      title: rawTitle.slice(0, TITLE_MAX),
+      title: title.slice(0, TITLE_MAX),
       menuCategory,
       region: rawRegion,
       place: rawPlace,
       maxParticipants,
-      description: rawNote.slice(0, DESCRIPTION_MAX),
+      description: source === 'partner' ? '' : rawNote.slice(0, DESCRIPTION_MAX),
     },
   }
+}
+
+/** 이미 조회한 홍보를 모임 입력과 비교합니다. 링크에 담긴 유효기간/최소 인원은 신뢰하지 않습니다. */
+export function promotionMeetingIssue(
+  values: MeetingFormValues,
+  promotion: RestaurantPromotion | null,
+  today: string,
+  expectedPlace: string,
+): string | null {
+  if (!promotion || promotion.status !== 'ACTIVE' || promotion.validUntil < today) {
+    return '현재 적용 가능한 식당 홍보를 확인할 수 없어요. 일반 모임으로 전환해 주세요.'
+  }
+  if (
+    normalizeMeetingRegion(values.region) !== normalizeMeetingRegion(promotion.region) ||
+    values.place.trim() !== expectedPlace ||
+    values.menuCategory !== promotion.menuCategory
+  ) {
+    return '홍보에 기재된 메뉴·지역·장소와 달라요. 장소 정보를 맞추거나 일반 모임으로 전환해 주세요.'
+  }
+  const participants = Number(values.maxParticipants)
+  if (!Number.isInteger(participants) || participants < promotion.minParticipants) {
+    return `최대 인원은 매장 방문 조건인 ${promotion.minParticipants}명 이상이어야 해요. 일반 모임으로 전환할 수도 있어요.`
+  }
+  const meetAt = values.date && values.time ? new Date(`${values.date}T${values.time}`) : null
+  const meetingDay = meetAt && !Number.isNaN(meetAt.getTime()) ? promotionToday(meetAt) : values.date
+  if (meetingDay && (meetingDay < today || meetingDay > promotion.validUntil)) {
+    return `모임 일자는 홍보 유효기간(${today}~${promotion.validUntil}, 한국 시간) 안이어야 해요. 일반 모임으로 전환할 수도 있어요.`
+  }
+  return null
+}
+
+/** 사용자 소개에 최신 홍보 조건을 별도 안내로 덧붙입니다. */
+export function descriptionWithPromotion(description: string, notice: string): string {
+  return [notice.trim(), description.trim()].filter(Boolean).join('\n\n')
 }

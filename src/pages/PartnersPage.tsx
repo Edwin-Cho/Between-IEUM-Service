@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Calendar, Check, Copy, MapPin, Pencil, Phone, Plus, Store, Tag, Ticket } from 'lucide-react'
+import { Calendar, Check, Copy, MapPin, Pencil, Phone, Plus, SlidersHorizontal, Store, Tag, Ticket } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -16,11 +16,13 @@ import {
   useToast,
 } from '../components/ui'
 import { useCurrentUser } from '../features/auth/useCurrentUser'
-import { toLocalDate } from '../features/meetings/meetingFormModel'
-import { repositories } from '../services'
+import { useMountedMutation } from '../features/auth/useMountedMutation'
+import { buildMeetingLinkFromPromotion, DEFAULT_PROMOTION_GUIDE, formatPromotionMeetingNote, promotionToday } from '../features/partners/promotionMeeting'
+import { dataSourceMode, repositories } from '../services'
 import {
   MENU_CATEGORIES,
   PROMOTION_BENEFIT_TYPES,
+  type AuthUser,
   type MenuCategory,
   type Profile,
   type PromotionBenefitType,
@@ -55,40 +57,16 @@ function formatValidUntil(dateStr: string): string {
 
 function getDdayBadge(validUntil: string, isClosed: boolean): { label: string; urgent: boolean } {
   if (isClosed) return { label: '종료', urgent: false }
-  const today = new Date(`${toLocalDate(new Date())}T00:00:00`).getTime()
-  const target = new Date(`${validUntil}T00:00:00`).getTime()
+  const today = Date.parse(promotionToday())
+  const target = Date.parse(validUntil)
   const diffDays = Math.round((target - today) / 86_400_000)
   if (diffDays < 0) return { label: '종료', urgent: false }
   if (diffDays === 0) return { label: '오늘 마감', urgent: true }
   return { label: `D-${diffDays}`, urgent: diffDays <= 5 }
 }
 
-function buildMeetingLinkFromPromotion(promo: RestaurantPromotion): string {
-  const params = new URLSearchParams()
-  params.set('from', 'partner')
-  params.set('title', `${promo.restaurantName} (${promo.benefitTitle})`)
-  params.set('menu', promo.menuCategory)
-  params.set('region', promo.region.replace(/·/g, ' ').trim())
-  params.set('place', `${promo.restaurantName} (${promo.address})`)
-  params.set('min', String(promo.minParticipants))
-  params.set(
-    'note',
-    [
-      `[식당 홍보 혜택] ${promo.benefitTitle}`,
-      promo.benefitDetail,
-      `인증 방법: ${promo.usageGuide}`,
-      `유효기간: ${formatValidUntil(promo.validUntil)}`,
-    ]
-      .filter(Boolean)
-      .join('\n'),
-  )
-  return `/meetings/new?${params.toString()}`
-}
-
 function defaultValidUntil(): string {
-  const date = new Date()
-  date.setDate(date.getDate() + 14)
-  return toLocalDate(date)
+  return promotionToday(new Date(Date.now() + 14 * 86_400_000))
 }
 
 interface FormValues {
@@ -116,20 +94,26 @@ function emptyForm(): FormValues {
     benefitDetail: '',
     minParticipants: '4',
     validUntil: defaultValidUntil(),
-    usageGuide: '결제 시 IEUM 모임 채팅방 화면을 제시해 주세요.',
+    usageGuide: DEFAULT_PROMOTION_GUIDE,
     contactPhone: '',
   }
 }
 
 export default function PartnersPage() {
   const { user } = useCurrentUser()
+  return <PartnersContent key={user?.id ?? 'visitor'} user={user} />
+}
+
+function PartnersContent({ user }: { user: AuthUser | null }) {
   const toast = useToast()
+  const mounted = useMountedMutation()
 
   const [profileEntry, setProfileEntry] = useState<{ userId: string; profile: Profile | null } | null>(null)
   const [regionQuery, setRegionQuery] = useState('')
   const [menuFilter, setMenuFilter] = useState<MenuCategory | ''>('')
   const [benefitFilter, setBenefitFilter] = useState<PromotionBenefitType | ''>('')
   const [activeOnly, setActiveOnly] = useState(true)
+  const [moreFilters, setMoreFilters] = useState(false)
   const [reloadTick, setReloadTick] = useState(0)
 
   const [listState, setListState] = useState<{
@@ -144,6 +128,7 @@ export default function PartnersPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [pendingStatusId, setPendingStatusId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user) return
@@ -219,9 +204,10 @@ export default function PartnersPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (submitting) return
+    if (submitting || !user) return
+    const expectedUserId = user.id
     const minCount = Number(form.minParticipants)
-    const today = toLocalDate(new Date())
+    const today = promotionToday()
 
     if (!form.restaurantName.trim()) {
       setFormError('식당 이름을 입력해 주세요.')
@@ -258,7 +244,7 @@ export default function PartnersPage() {
       benefitDetail: form.benefitDetail.trim(),
       minParticipants: minCount,
       validUntil: form.validUntil,
-      usageGuide: form.usageGuide.trim() || '결제 시 IEUM 모임 채팅방 화면을 제시해 주세요.',
+      usageGuide: form.usageGuide.trim() || DEFAULT_PROMOTION_GUIDE,
       contactPhone: form.contactPhone.trim() || null,
     }
 
@@ -266,47 +252,55 @@ export default function PartnersPage() {
     setFormError(null)
     try {
       if (editing) {
-        await repositories.partners.update(editing.id, payload)
+        await repositories.partners.update(editing.id, payload, { expectedUserId })
+        if (!mounted.current) return
         toast.show({ tone: 'success', message: '식당 홍보 정보를 수정했어요.' })
       } else {
-        await repositories.partners.create(payload)
-        toast.show({ tone: 'success', message: '식당 홍보를 등록했어요.' })
+        await repositories.partners.create(payload, { expectedUserId })
+        if (!mounted.current) return
+        toast.show({ tone: 'success', message: dataSourceMode === 'mock' ? '체험용 홍보를 이 브라우저에 저장했어요.' : '미확인 홍보가 공개 목록에 등록됐어요.' })
       }
       setModalOpen(false)
       triggerReload()
     } catch (error) {
-      setFormError(error instanceof Error && error.message ? error.message : '홍보를 저장하지 못했어요.')
+      if (mounted.current) setFormError(error instanceof Error && error.message ? error.message : '홍보를 저장하지 못했어요.')
     } finally {
-      setSubmitting(false)
+      if (mounted.current) setSubmitting(false)
     }
   }
 
   const handleToggleStatus = async (promo: RestaurantPromotion) => {
+    if (!user || pendingStatusId) return
     const nextStatus = promo.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE'
+    setPendingStatusId(promo.id)
     try {
-      await repositories.partners.setStatus(promo.id, nextStatus)
+      const saved = await repositories.partners.setStatus(promo.id, nextStatus, { expectedUserId: user.id })
+      if (!mounted.current) return
       toast.show({
         tone: 'success',
-        message: nextStatus === 'CLOSED' ? '홍보를 마감 처리했어요.' : '홍보를 다시 열었어요.',
+        message: saved.status === 'CLOSED' ? '홍보가 종료 상태예요.' : '홍보를 다시 열었어요.',
       })
       triggerReload()
     } catch (error) {
-      toast.show({
+      if (mounted.current) toast.show({
         tone: 'error',
         message: error instanceof Error && error.message ? error.message : '상태를 변경하지 못했어요.',
       })
+    } finally {
+      if (mounted.current) setPendingStatusId(null)
     }
   }
 
   const handleCopyBenefit = async (promo: RestaurantPromotion) => {
-    const summary = `[IEUM 식당 혜택] ${promo.restaurantName} (${promo.region}) — ${promo.benefitTitle} · ${promo.usageGuide}`
+    const summary = `${promo.restaurantName} (${promo.region})\n${formatPromotionMeetingNote(promo)}`
     try {
       await navigator.clipboard.writeText(summary)
+      if (!mounted.current) return
       setCopiedId(promo.id)
       toast.show({ tone: 'success', message: '식당 혜택 안내를 복사했어요.' })
-      window.setTimeout(() => setCopiedId((prev) => (prev === promo.id ? null : prev)), 1800)
+      window.setTimeout(() => { if (mounted.current) setCopiedId((prev) => (prev === promo.id ? null : prev)) }, 1800)
     } catch {
-      toast.show({ tone: 'info', message: promo.benefitTitle })
+      if (mounted.current) toast.show({ tone: 'info', message: promo.benefitTitle })
     }
   }
 
@@ -317,14 +311,13 @@ export default function PartnersPage() {
       <header className={styles.header}>
         <div className={styles.headerCopy}>
           <h1 className={styles.title}>식당 홍보</h1>
-          <p className={styles.subtitle}>
-            IEUM 모임으로 방문하면 할인 쿠폰과 단체 혜택을 받을 수 있는 제휴 매장을 모아 보여 드려요.
-          </p>
+          <p className={styles.subtitle}>이용자가 등록한 단체 할인·혜택이에요. IEUM이 인증한 제휴가 아니며 방문 전 매장에 직접 확인해 주세요.</p>
+          {dataSourceMode === 'mock' && <p className={styles.demoNotice}>체험용 가상 혜택이에요. 실제 매장에 방문하거나 연락하지 마세요.</p>}
         </div>
 
         {user ? (
-          <Button onClick={openCreateModal} icon={<Store size={18} aria-hidden="true" />}>
-            홍보 등록하기
+          <Button variant="secondary" onClick={openCreateModal} icon={<Store size={18} aria-hidden="true" />}>
+            매장 홍보 등록하기
           </Button>
         ) : (
           <ButtonLink to="/profile?redirect=%2Fpartners" variant="secondary" icon={<Store size={18} aria-hidden="true" />}>
@@ -334,7 +327,7 @@ export default function PartnersPage() {
       </header>
 
       <Card as="section" padding="md" className={styles.filters} aria-label="식당 홍보 필터">
-        <div className={styles.filterRow}>
+        <div className={styles.filterSearch}>
           <Input
             id="partner-region"
             label="지역·매장명 검색"
@@ -342,6 +335,10 @@ export default function PartnersPage() {
             value={regionQuery}
             onChange={(e) => setRegionQuery(e.target.value)}
           />
+          <Button variant="secondary" size="sm" className={styles.filterToggle} aria-expanded={moreFilters} aria-controls="partner-extra-filters" onClick={() => setMoreFilters((shown) => !shown)} icon={<SlidersHorizontal size={16} aria-hidden="true" />}>{moreFilters ? '닫기' : '필터'}</Button>
+        </div>
+        <div id="partner-extra-filters" className={`${styles.filterExtras} ${!moreFilters ? styles.filterExtrasCollapsed : ''}`}>
+          <div className={styles.filterRow}>
           <Select
             id="partner-menu"
             label="메뉴 카테고리"
@@ -356,13 +353,15 @@ export default function PartnersPage() {
             value={benefitFilter}
             onChange={(e) => setBenefitFilter(e.target.value as PromotionBenefitType | '')}
           />
-        </div>
+          </div>
 
-        <div className={styles.chipRow}>
-          <span className={styles.filterLabel}>상태</span>
-          <Chip size="sm" pressed={activeOnly} onPressedChange={setActiveOnly}>
-            진행 중인 혜택만 보기
-          </Chip>
+          <div className={styles.chipRow}>
+          {user && <>
+            <span className={styles.filterLabel}>상태</span>
+            <Chip size="sm" pressed={!activeOnly} onPressedChange={(showClosed) => setActiveOnly(!showClosed)}>
+              {isAdmin ? '종료 혜택 포함(관리용)' : '종료된 내 홍보도 보기'}
+            </Chip>
+          </>}
           {(regionQuery || menuFilter || benefitFilter || !activeOnly) && (
             <Button
               variant="ghost"
@@ -377,6 +376,7 @@ export default function PartnersPage() {
               필터 초기화
             </Button>
           )}
+          </div>
         </div>
       </Card>
 
@@ -384,7 +384,7 @@ export default function PartnersPage() {
         <span role="status" aria-live="polite">
           총 {promotions.length}개의 식당 혜택
         </span>
-        <span>유효기간이 지난 혜택은 자동으로 종료 표시돼요.</span>
+        <span>유효기간은 한국 시간 기준이에요.</span>
       </div>
 
       {loadError ? (
@@ -402,7 +402,7 @@ export default function PartnersPage() {
         <div className={styles.grid} aria-busy="true">
           {[0, 1, 2].map((i) => (
             <Card key={i} padding="md">
-              <Skeleton width="100%" height={150} shape="rect" />
+              <Skeleton width="65%" height={24} shape="rect" />
               <Skeleton width="45%" height={20} />
               <Skeleton width="80%" height={24} />
               <Skeleton width="100%" height={44} />
@@ -413,7 +413,7 @@ export default function PartnersPage() {
         <Card padding="lg">
           <EmptyState
             title="조건에 맞는 식당 혜택이 없어요"
-            description="다른 지역이나 메뉴를 선택하거나 진행 중인 혜택 필터를 해제해 보세요."
+            description="다른 지역이나 메뉴를 선택하거나 필터를 초기화해 보세요."
             action={
               <Button
                 variant="secondary"
@@ -421,10 +421,10 @@ export default function PartnersPage() {
                   setRegionQuery('')
                   setMenuFilter('')
                   setBenefitFilter('')
-                  setActiveOnly(false)
+                  setActiveOnly(true)
                 }}
               >
-                전체 혜택 보기
+                진행 중인 혜택 전체 보기
               </Button>
             }
           />
@@ -432,9 +432,9 @@ export default function PartnersPage() {
       ) : (
         <ul className={styles.grid}>
           {promotions.map((promo, index) => {
-            const isClosed = promo.status === 'CLOSED'
+            const isExpired = promo.validUntil < promotionToday()
+            const isClosed = promo.status === 'CLOSED' || isExpired
             const canManage = Boolean(user && (promo.ownerId === user.id || isAdmin))
-            const isExpired = promo.validUntil < toLocalDate(new Date())
             const dday = getDdayBadge(promo.validUntil, isClosed)
             const copied = copiedId === promo.id
 
@@ -446,47 +446,28 @@ export default function PartnersPage() {
                 style={{ animationDelay: `${Math.min(index * 45, 220)}ms` }}
                 className={`${styles.card} ${isClosed ? styles.cardClosed : ''}`}
               >
-                <div className={styles.artworkWrap}>
-                  <CategoryArtwork category={promo.menuCategory} className={styles.artwork} />
-                  <span className={`${styles.ddayPill} ${dday.urgent ? styles.ddayUrgent : ''}`}>{dday.label}</span>
-                </div>
-
                 <div className={styles.cardBody}>
                   <div className={styles.cardTop}>
-                    <div className={styles.badges}>
-                      <Badge variant={isClosed ? 'closed' : 'open'}>{isClosed ? '종료' : '진행 중'}</Badge>
-                      <Badge variant="neutral">{BENEFIT_LABELS[promo.benefitType]}</Badge>
-                      <Badge variant="pending">{promo.minParticipants}인 이상</Badge>
-                      <Badge variant="neutral">{promo.menuCategory}</Badge>
+                    <div className={styles.cardHeading}>
+                      <div className={styles.benefitCopy}>
+                        <div className={styles.badges}>
+                          <Badge variant={isClosed ? 'closed' : 'open'}>{isClosed ? '종료' : '진행 중'}</Badge>
+                          <Badge variant="neutral">{dataSourceMode === 'mock' ? '가상 예시' : '미확인'}</Badge>
+                        </div>
+                        <h2 className={styles.benefitTitle}>{promo.benefitTitle}</h2>
+                        <p className={styles.storeName}>{promo.restaurantName} · {promo.region}</p>
+                      </div>
+                      <CategoryArtwork category={promo.menuCategory} className={styles.artwork} />
                     </div>
-
-                    <p className={styles.storeName}>
-                      {promo.restaurantName} · {promo.region}
-                    </p>
-                    <h2 className={styles.benefitTitle}>{promo.benefitTitle}</h2>
-                    {promo.benefitDetail && <p className={styles.benefitDetail}>{promo.benefitDetail}</p>}
-
-                    <ul className={styles.metaList}>
-                      <li className={styles.metaItem}>
-                        <MapPin size={14} aria-hidden="true" className={styles.metaIcon} />
-                        <span>{promo.address}</span>
-                      </li>
-                      <li className={styles.metaItem}>
-                        <Calendar size={14} aria-hidden="true" className={styles.metaIcon} />
-                        <span>{formatValidUntil(promo.validUntil)}</span>
-                      </li>
-                      {promo.contactPhone && (
-                        <li className={styles.metaItem}>
-                          <Phone size={14} aria-hidden="true" className={styles.metaIcon} />
-                          <span>{promo.contactPhone}</span>
-                        </li>
-                      )}
-                    </ul>
-
-                    <p className={styles.usageGuide}>
-                      <Ticket size={13} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 6 }} />
-                      {promo.usageGuide}
-                    </p>
+                    <div className={styles.badges}>
+                      <Badge variant="pending">{promo.minParticipants}인 이상</Badge>
+                      <Badge variant="neutral">{BENEFIT_LABELS[promo.benefitType]}</Badge>
+                      <span className={`${styles.ddayPill} ${dday.urgent ? styles.ddayUrgent : ''}`}>{dday.label}</span>
+                    </div>
+                    <div className={styles.metaItem}>
+                      <Calendar size={14} aria-hidden="true" className={styles.metaIcon} />
+                      <span>{formatValidUntil(promo.validUntil)}</span>
+                    </div>
                   </div>
 
                   <div className={styles.cardActions}>
@@ -497,7 +478,7 @@ export default function PartnersPage() {
                           size="sm"
                           icon={<Plus size={16} aria-hidden="true" />}
                         >
-                          이 식당 혜택으로 모임 만들기
+                          이 식당으로 모임 만들기
                         </ButtonLink>
                         <Button
                           variant="ghost"
@@ -527,6 +508,7 @@ export default function PartnersPage() {
                             variant="ghost"
                             size="sm"
                             icon={<Tag size={14} aria-hidden="true" />}
+                            disabled={pendingStatusId !== null}
                             onClick={() => void handleToggleStatus(promo)}
                           >
                             {promo.status === 'ACTIVE' ? '마감' : '재개'}
@@ -535,6 +517,16 @@ export default function PartnersPage() {
                       </div>
                     )}
                   </div>
+                  <details className={styles.details}>
+                    <summary>매장 위치·혜택 조건 보기</summary>
+                    {promo.benefitDetail && <p className={styles.benefitDetail}>{promo.benefitDetail}</p>}
+                    <ul className={styles.metaList}>
+                      <li className={styles.metaItem}><MapPin size={14} aria-hidden="true" className={styles.metaIcon} /><span>{promo.address}</span></li>
+                      {promo.contactPhone && <li className={styles.metaItem}><Phone size={14} aria-hidden="true" className={styles.metaIcon} /><span>등록된 미확인 연락처: {promo.contactPhone}</span></li>}
+                    </ul>
+                    <p className={styles.usageGuide}><Ticket size={13} aria-hidden="true" /> 등록자가 제공한 조건: {promo.usageGuide}</p>
+                    <p className={styles.safeContact}>매장 공식 연락처로 조건을 재확인하세요. 채팅방 내용·참가자 개인정보를 보여주지 마세요.</p>
+                  </details>
                 </div>
               </Card>
             )
@@ -546,7 +538,7 @@ export default function PartnersPage() {
         open={modalOpen}
         onClose={() => !submitting && setModalOpen(false)}
         title={editing ? '식당 홍보 수정' : '식당 홍보 등록하기'}
-        description="IEUM 모임 방문 고객에게 제공할 할인이나 단체 혜택을 등록해 주세요."
+        description={dataSourceMode === 'mock' ? '체험용 가상 데이터만 입력해 주세요. 실제 매장이나 연락처 정보를 입력하지 마세요.' : '등록 내용은 공개되며 IEUM 인증이 아니에요. 매장 홍보 권한을 갖고 있고 공개에 동의한 정보만 입력해 주세요.'}
       >
         <form className={styles.form} onSubmit={handleSubmit} noValidate>
           {formError && (
@@ -643,13 +635,14 @@ export default function PartnersPage() {
               label="유효기간"
               required
               type="date"
-              min={editing ? undefined : toLocalDate(new Date())}
+              min={editing ? undefined : promotionToday()}
               value={form.validUntil}
               onChange={(e) => setForm((prev) => ({ ...prev, validUntil: e.target.value }))}
             />
             <Input
               id="promo-phone"
-              label="매장 연락처 (선택)"
+              label="공개된 매장 업무용 연락처 (선택)"
+              hint="개인 휴대전화 등 비공개 번호는 입력하지 마세요."
               maxLength={30}
               placeholder="예: 02-462-1180"
               value={form.contactPhone}
@@ -659,9 +652,10 @@ export default function PartnersPage() {
 
           <Input
             id="promo-guide"
-            label="사용 조건 / 인증 안내"
+            label="매장 이용 조건"
+            hint="채팅방 화면·참가자 개인정보 공개를 요구하지 마세요."
             maxLength={300}
-            placeholder="결제 시 IEUM 모임 채팅방 화면을 제시해 주세요."
+            placeholder={DEFAULT_PROMOTION_GUIDE}
             value={form.usageGuide}
             onChange={(e) => setForm((prev) => ({ ...prev, usageGuide: e.target.value }))}
           />

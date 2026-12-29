@@ -4,7 +4,7 @@
   max-width: none;
   /* 첫·끝 칩의 포커스 링이 잘리지 않게 여백을 두고, 같은 만큼 바깥으로 당겨 칩을 피드 제목·카드의 왼쪽 선에 맞춤 */
   margin-inline: -12px;
-  padding: var(--space-2) var(--space-3);
+  padding: 6px var(--space-3);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-padding-inline: 12px;

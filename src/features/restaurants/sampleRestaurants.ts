@@ -1,5 +1,5 @@
 import type { MenuCategory } from '../../types/domain'
-import { distanceBetweenMeters, type RestaurantItem } from './categoryMap'
+import { distanceBetweenMeters, SEARCH_RADIUS_METERS, type RestaurantItem } from './categoryMap'
 
 export interface SeoulDistrictPreset {
   id: string
@@ -261,5 +261,6 @@ export function querySampleRestaurants(options: {
       placeUrl: `https://map.kakao.com/link/search/${encodeURIComponent(seed.name)}`,
       highlight: seed.highlight,
     }))
+    .filter((item) => Number.isFinite(item.distanceMeters) && item.distanceMeters <= SEARCH_RADIUS_METERS)
     .sort((a, b) => a.distanceMeters - b.distanceMeters)
 }

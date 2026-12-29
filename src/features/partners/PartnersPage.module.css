@@ -289,3 +289,58 @@
     transform: none;
   }
 }
+
+/* Benefit first: compact thumbnail, eligibility and CTA precede expanded details. */
+.filterSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+.filterExtras { display: grid; gap: var(--space-3); }
+.filterToggle { display: none; }
+.filterRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card { grid-template-rows: 1fr; }
+.cardBody { align-content: start; }
+.cardTop { gap: var(--space-2); }
+.cardHeading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px;
+  align-items: start;
+  gap: var(--space-2);
+}
+.benefitCopy { min-width: 0; display: grid; gap: var(--space-1); }
+.benefitTitle, .storeName, .benefitDetail, .metaItem, .usageGuide {
+  overflow-wrap: anywhere;
+}
+.artwork { border-radius: var(--radius-control); }
+.ddayPill {
+  position: static;
+  padding: 3px 8px;
+  box-shadow: none;
+}
+.metaItem { font-size: var(--text-label); color: var(--color-text-muted); }
+.cardActions { align-items: center; }
+.ownerActions { width: 100%; margin-left: 0; }
+.details {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+  font-size: var(--text-label);
+}
+.details summary { cursor: pointer; font-weight: var(--weight-semibold); }
+.details[open] > :not(summary) { margin-top: var(--space-2); }
+.usageGuide svg { display: inline; vertical-align: -2px; margin-right: 4px; }
+.safeContact, .demoNotice {
+  font-size: var(--text-badge);
+  line-height: var(--line-body);
+  color: var(--color-text);
+}
+.demoNotice { padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+@media (max-width: 767px) {
+  .page { gap: var(--space-3); }
+  .header, .filters { gap: var(--space-2); }
+  .filterToggle { display: inline-flex; }
+  .filterExtrasCollapsed { display: none; }
+  .cardHeading { grid-template-columns: minmax(0, 1fr) 68px; }
+  .cardBody { gap: var(--space-2); padding: var(--space-3); }
+}

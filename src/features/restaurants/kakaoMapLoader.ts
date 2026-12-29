@@ -42,6 +42,7 @@ export interface KakaoPlacesSearchOptions {
   radius?: number
   sort?: string
   size?: number
+  category_group_code?: string
 }
 
 export interface KakaoPlacesService {
@@ -90,73 +91,78 @@ declare global {
 
 const SCRIPT_ID = 'ieum-kakao-maps-sdk'
 let loaderPromise: Promise<KakaoMapsNamespace> | null = null
+let retryFailedScript = false
 
 export function getKakaoMapKey(): string {
   return import.meta.env.VITE_KAKAO_MAP_KEY?.trim() ?? ''
 }
 
-export function loadKakaoMapsSdk(): Promise<KakaoMapsNamespace> {
-  const apiKey = getKakaoMapKey()
-  if (!apiKey) {
-    return Promise.reject(new Error('VITE_KAKAO_MAP_KEY is not configured'))
-  }
-
-  if (window.kakao?.maps?.services) {
-    return Promise.resolve(window.kakao.maps)
-  }
-
+export function loadKakaoMapsSdk(
+  apiKey = getKakaoMapKey(),
+  timeoutMs = 12_000,
+): Promise<KakaoMapsNamespace> {
+  if (!apiKey) return Promise.reject(new Error('Kakao Maps key is not configured'))
   if (loaderPromise) return loaderPromise
 
-  loaderPromise = new Promise<KakaoMapsNamespace>((resolve, reject) => {
+  // Always wait for maps.load, even if a script already created the namespace.
+  // Remove failed/expired tags so remounting starts a fresh attempt.
+  const pending = new Promise<KakaoMapsNamespace>((resolve, reject) => {
+    let settled = false
+    let script: HTMLScriptElement | null = null
+    const cleanup = () => {
+      window.clearTimeout(timeout)
+      script?.removeEventListener('load', finish)
+      script?.removeEventListener('error', onError)
+    }
+    const fail = (message: string) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      script?.remove()
+      retryFailedScript = true
+      reject(new Error(message))
+    }
+    const onError = () => fail('Kakao Maps SDK script failed to load')
     const finish = () => {
-      const maps = window.kakao?.maps
-      if (!maps) {
-        loaderPromise = null
-        reject(new Error('Kakao Maps SDK namespace missing'))
-        return
+      if (settled) return
+      try {
+        const maps = window.kakao?.maps
+        if (!maps) return fail('Kakao Maps SDK namespace missing')
+        maps.load(() => {
+          if (settled) return
+          const loaded = window.kakao?.maps
+          if (!loaded?.services || !loaded.Map || !loaded.LatLng) {
+            return fail('Kakao Maps services library failed to initialize')
+          }
+          settled = true
+          retryFailedScript = false
+          cleanup()
+          resolve(loaded)
+        })
+      } catch {
+        fail('Kakao Maps SDK initialization failed')
       }
-      maps.load(() => {
-        if (window.kakao?.maps?.services) resolve(window.kakao.maps)
-        else {
-          loaderPromise = null
-          reject(new Error('Kakao Maps services library failed to initialize'))
-        }
-      })
     }
 
-    const existing = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null
-    if (existing) {
-      if (window.kakao?.maps) {
-        finish()
-        return
-      }
-      existing.addEventListener('load', finish, { once: true })
-      existing.addEventListener(
-        'error',
-        () => {
-          loaderPromise = null
-          reject(new Error('Kakao Maps SDK script failed to load'))
-        },
-        { once: true },
-      )
+    const timeout = window.setTimeout(() => fail('Kakao Maps SDK timed out'), timeoutMs)
+    script = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null
+    if (window.kakao?.maps && !retryFailedScript) {
+      finish()
       return
     }
-
-    const script = document.createElement('script')
+    if (script) script.remove()
+    script = document.createElement('script')
     script.id = SCRIPT_ID
     script.async = true
     script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(apiKey)}&libraries=services&autoload=false`
     script.addEventListener('load', finish, { once: true })
-    script.addEventListener(
-      'error',
-      () => {
-        loaderPromise = null
-        reject(new Error('Kakao Maps SDK script failed to load'))
-      },
-      { once: true },
-    )
+    script.addEventListener('error', onError, { once: true })
     document.head.appendChild(script)
   })
-
-  return loaderPromise
+  loaderPromise = pending
+  // Reset only failed attempts; keep successful promise for route remounts.
+  void pending.catch(() => {
+    if (loaderPromise === pending) loaderPromise = null
+  })
+  return pending
 }

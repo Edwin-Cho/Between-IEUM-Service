@@ -150,7 +150,7 @@ export const MENU_CATALOG: readonly MenuCandidate[] = [
     costRange: '1인 약 14,000~18,000원',
     mealTimes: ['LUNCH', 'DINNER', 'LATE_NIGHT'],
     partySizes: ['2', '3-4', '5+'],
-    budgets: ['UNDER_15K', 'AROUND_20K'],
+    budgets: ['AROUND_20K'],
   },
   {
     id: 'rec-chinese-2',
@@ -180,7 +180,7 @@ export const MENU_CATALOG: readonly MenuCandidate[] = [
     costRange: '1인 약 14,000~19,000원',
     mealTimes: ['LUNCH', 'DINNER'],
     partySizes: ['3-4', '5+'],
-    budgets: ['UNDER_15K', 'AROUND_20K'],
+    budgets: ['AROUND_20K'],
   },
   {
     id: 'rec-etc-1',
@@ -190,7 +190,7 @@ export const MENU_CATALOG: readonly MenuCandidate[] = [
     costRange: '1인 약 15,000~19,000원',
     mealTimes: ['LUNCH', 'DINNER'],
     partySizes: ['2', '3-4', '5+'],
-    budgets: ['UNDER_15K', 'AROUND_20K'],
+    budgets: ['AROUND_20K'],
   },
   {
     id: 'rec-etc-2',
@@ -211,17 +211,18 @@ export interface RecommendPoolResult {
 
 /**
  * 조건에 맞는 메뉴 후보를 필터링합니다.
- * 제외 메뉴(excludedCategories)는 항상 존중하며, 세부 조건 조합이 0건일 때만 시간·인원·예산 조건을 완화합니다.
+ * 제외 메뉴와 예산은 항상 존중하며, 후보가 0건일 때만 시간·인원 조건을 완화합니다.
  */
 export function filterMenuCandidates(criteria: RecommendCriteria): RecommendPoolResult {
   const excluded = new Set(criteria.excludedCategories)
-  const allowed = MENU_CATALOG.filter((item) => !excluded.has(item.category))
+  const allowed = MENU_CATALOG.filter((item) =>
+    !excluded.has(item.category) && (criteria.budget === 'ANY' || item.budgets.includes(criteria.budget)),
+  )
   if (allowed.length === 0) return { candidates: [], relaxed: false }
 
   const strict = allowed.filter((item) => {
     if (criteria.mealTime !== 'ANY' && !item.mealTimes.includes(criteria.mealTime)) return false
     if (!item.partySizes.includes(criteria.partySize)) return false
-    if (criteria.budget !== 'ANY' && !item.budgets.includes(criteria.budget)) return false
     return true
   })
 

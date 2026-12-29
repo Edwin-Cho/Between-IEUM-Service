@@ -29,6 +29,7 @@ import type {
   SupportRepository,
 } from '../services/types'
 import { getSessionId } from '../services/session'
+import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../features/partners/promotionMeeting'
 import {
   createSeedDatabase,
   DEMO_USER_ID,
@@ -564,6 +565,26 @@ function validateInquiryDraft(title: string, content: string): { title: string; 
   return { title: trimmedTitle, content: trimmedContent }
 }
 
+// 관리자 시연은 현재 체험 계정의 글과 다른 작성자의 고정 가상 예시만 사용합니다.
+// 다른 이용자가 브라우저에 입력한 실제·임의 문장을 '관리자' 토글로 공개하지 않습니다.
+const demoSamples = new Map<string, StoredInquiry[]>()
+function getDemoSamples(userId: string) {
+  let samples = demoSamples.get(userId)
+  if (!samples) {
+    samples = createSeedDatabase().inquiries
+      .filter((item) => item.authorId !== userId)
+      .map((item) => ({ ...item, id: `demo-sample-${item.id}` }))
+    demoSamples.set(userId, samples)
+  }
+  return samples
+}
+
+function assertExpectedUser(user: AuthUser | null, expectedUserId?: string) {
+  if (expectedUserId && user?.id !== expectedUserId) {
+    throw new Error('로그인 계정이 바뀌었어요. 다시 시도해 주세요.')
+  }
+}
+
 const mockSupport: SupportRepository = {
   async list(options) {
     await delay()
@@ -571,17 +592,18 @@ const mockSupport: SupportRepository = {
     const user = currentUser(db)
     if (!user) throw new Error('로그인 후 문의를 확인할 수 있어요.')
     const admin = isMockAdmin(db, user.id, options?.asAdmin)
-    return db.inquiries
-      .filter((item) => admin || item.authorId === user.id)
+    const own = db.inquiries.filter((item) => item.authorId === user.id)
+    return [...own, ...(admin ? getDemoSamples(user.id) : [])]
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
       .map((item) => toInquiry(db, item))
   },
 
-  async create(draft) {
+  async create(draft, scope) {
     await delay()
     const clean = validateInquiryDraft(draft.title, draft.content)
     return mutate((db) => {
       const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
       if (!user) throw new Error('로그인 후 문의를 등록할 수 있어요.')
       const now = new Date().toISOString()
       const created: StoredInquiry = {
@@ -601,11 +623,12 @@ const mockSupport: SupportRepository = {
     })
   },
 
-  async update(id, draft) {
+  async update(id, draft, scope) {
     await delay()
     const clean = validateInquiryDraft(draft.title, draft.content)
     return mutate((db) => {
       const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
       if (!user) throw new Error('로그인 후 문의를 수정할 수 있어요.')
       const target = db.inquiries.find((item) => item.id === id)
       if (!target) throw new Error('문의를 찾을 수 없어요.')
@@ -632,11 +655,13 @@ const mockSupport: SupportRepository = {
     }
     return mutate((db) => {
       const user = currentUser(db)
+      assertExpectedUser(user, options?.expectedUserId)
       if (!user || !isMockAdmin(db, user.id, options?.asAdmin)) {
         throw new Error('관리자만 답변을 등록하거나 상태를 변경할 수 있어요.')
       }
-      const target = db.inquiries.find((item) => item.id === id)
-      if (!target) throw new Error('문의를 찾을 수 없어요.')
+      const target = db.inquiries.find((item) => item.id === id && item.authorId === user.id)
+        ?? getDemoSamples(user.id).find((item) => item.id === id)
+      if (!target) throw new Error('시연할 수 있는 문의를 찾을 수 없어요.')
       const now = new Date().toISOString()
       target.status = status
       target.adminReply = trimmedReply
@@ -650,7 +675,7 @@ const mockSupport: SupportRepository = {
 // ---------------------------------------------------------------- Partners (식당 홍보)
 
 function todayLocalKey(): string {
-  return toLocalDate(new Date().toISOString())
+  return promotionToday()
 }
 
 function effectivePromotionStatus(promo: StoredPromotion): PromotionStatus {
@@ -672,7 +697,7 @@ function validatePromotionDraft(draft: Omit<StoredPromotion, 'id' | 'ownerId' | 
   const address = draft.address.trim()
   const benefitTitle = draft.benefitTitle.trim()
   const benefitDetail = draft.benefitDetail.trim()
-  const usageGuide = draft.usageGuide.trim() || '결제 시 IEUM 모임 채팅방 화면을 제시해 주세요.'
+  const usageGuide = draft.usageGuide.trim() || DEFAULT_PROMOTION_GUIDE
   const contactPhone = draft.contactPhone?.trim() || null
   if (!restaurantName || restaurantName.length > 60) throw new Error('식당 이름을 1~60자로 입력해 주세요.')
   if (!region || region.length > 40) throw new Error('지역을 1~40자로 입력해 주세요.')
@@ -701,12 +726,14 @@ const mockPartners: PartnersRepository = {
     await delay()
     const db = loadDb()
     const regionQuery = filter.region?.trim().toLowerCase() ?? ''
+    const user = currentUser(db)
+    const admin = Boolean(user && isMockAdmin(db, user.id))
     return db.promotions
       .map((item) => toPromotion(db, item))
       .filter((item) => {
         if (filter.menuCategory && item.menuCategory !== filter.menuCategory) return false
         if (filter.benefitType && item.benefitType !== filter.benefitType) return false
-        if (filter.activeOnly && item.status !== 'ACTIVE') return false
+        if (item.status !== 'ACTIVE' && (filter.activeOnly || (!admin && item.ownerId !== user?.id))) return false
         if (regionQuery) {
           const hay = `${item.region} ${item.address} ${item.restaurantName} ${item.benefitTitle}`.toLowerCase()
           if (!hay.includes(regionQuery)) return false
@@ -719,7 +746,7 @@ const mockPartners: PartnersRepository = {
       })
   },
 
-  async create(draft) {
+  async create(draft, scope) {
     await delay()
     const clean = validatePromotionDraft(draft)
     if (clean.validUntil < todayLocalKey()) {
@@ -727,6 +754,7 @@ const mockPartners: PartnersRepository = {
     }
     return mutate((db) => {
       const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
       if (!user) throw new Error('로그인 후 식당 홍보를 등록할 수 있어요.')
       const created: StoredPromotion = {
         ...clean,
@@ -740,11 +768,12 @@ const mockPartners: PartnersRepository = {
     })
   },
 
-  async update(id, draft) {
+  async update(id, draft, scope) {
     await delay()
     const clean = validatePromotionDraft(draft)
     return mutate((db) => {
       const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
       if (!user) throw new Error('로그인 후 수정할 수 있어요.')
       const target = db.promotions.find((item) => item.id === id)
       if (!target) throw new Error('홍보 글을 찾을 수 없어요.')
@@ -756,15 +785,19 @@ const mockPartners: PartnersRepository = {
     })
   },
 
-  async setStatus(id, status) {
+  async setStatus(id, status, scope) {
     await delay()
     return mutate((db) => {
       const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
       if (!user) throw new Error('로그인 후 상태를 변경할 수 있어요.')
       const target = db.promotions.find((item) => item.id === id)
       if (!target) throw new Error('홍보 글을 찾을 수 없어요.')
       if (target.ownerId !== user.id && !isMockAdmin(db, user.id)) {
         throw new Error('본인이 등록한 홍보 글만 마감하거나 다시 열 수 있어요.')
+      }
+      if (status === 'ACTIVE' && target.validUntil < todayLocalKey()) {
+        throw new Error('유효기간이 지난 홍보는 기간을 갱신한 뒤 재개해 주세요.')
       }
       target.status = status
       return toPromotion(db, target)

@@ -125,3 +125,37 @@ The app's default transaction isolation, READ COMMITTED, is explicitly
 covered by the two-session procedure above. Actual concurrent execution,
 migration apply and reset must be verified in the target runtime before
 production rollout.
+
+## Phase 2 integrity (005)
+
+Migration 005 tightens only the already-established inquiry and promotion
+contracts. Existing API payloads work without sending UUIDs or server-created
+audit columns. Authenticated members cannot overwrite those columns or grant
+themselves ADMIN; administrators can review and reply but cannot rewrite
+someone else's report. A reply is mandatory for ANSWERED. Existing
+answerless/whitespace-only completed tickets are changed to IN_REVIEW; actual
+ticket content and nonblank historical replies are preserved. Unknown historical
+reply actors/timestamps are not fabricated. Check the number of affected rows
+in the target database and use the normal backup/migration procedure before
+production deployment.
+
+    select count(*) from public.inquiries
+    where status='ANSWERED'
+      and (admin_reply is null or admin_reply !~ '[^[:space:]]');
+
+Current ACTIVE promotions are public through the Korean calendar expiration
+date, including their published contact number. Closed/expired offers can be
+read only by their owner and administrators. Explicit ACTIVE creation/reopening
+is rejected for an already expired promotion; updating the validity date of
+an existing offer to expire it remains supported. Publicly advertised numbers on
+current offers are still public data; this does not verify a business's identity
+or make already-published contact information private retroactively.
+
+The same disposable PostgreSQL CI harness now creates an intentional legacy
+fixture immediately after 004, verifies migration 005 safely repairs it, removes
+the fixture, then runs the complete 005 role/RLS suite in a rolled-back
+transaction, alongside the earlier 003 concurrency regression. The legacy
+fixture deliberately grants broad table/column access, so **never run it on
+an application or production database**. The local fixture exercises actual
+PostgreSQL roles (anon, authenticated owner/peer/admin), not a real Supabase
+Auth JWT, PostgREST gateway or production database.

@@ -5,7 +5,7 @@ import { repositories } from '../services'
 import type { AuthUser, Meeting } from '../types/domain'
 import { CreateGuide } from '../features/meetings/CreateGuide'
 import { MeetingForm, MeetingFormSkeleton } from '../features/meetings/MeetingForm'
-import { prefillFromSearchParams } from '../features/meetings/meetingFormModel'
+import { meetingPrefillIdentity, prefillFromSearchParams } from '../features/meetings/meetingFormModel'
 import { useCurrentUser } from '../features/meetings/useCurrentUser'
 import styles from '../features/meetings/meetings.module.css'
 
@@ -79,7 +79,7 @@ function EditMeetingSection({ meetingId, user }: { meetingId: string; user: Auth
 
   return (
     <div className={styles.layout}>
-      <MeetingForm key={result.meeting.id} userId={user.id} meeting={result.meeting} />
+      <MeetingForm key={JSON.stringify([user.id, result.meeting.id])} userId={user.id} meeting={result.meeting} />
       <CreateGuide />
     </div>
   )
@@ -91,7 +91,7 @@ export default function CreateMeetingPage() {
   const location = useLocation()
   const editId = searchParams.get('edit')?.trim() || null
   const prefill = editId ? null : prefillFromSearchParams(searchParams)
-  const prefillKey = prefill ? `${location.search}` : ''
+  const prefillKey = meetingPrefillIdentity(prefill)
 
   const redirectPath = encodeURIComponent(`${location.pathname}${location.search}`)
 
@@ -117,7 +117,7 @@ export default function CreateMeetingPage() {
   } else {
     pageContent = (
       <div className={styles.layout}>
-        <MeetingForm key={`new:${user.id}:${prefillKey}`} userId={user.id} prefill={prefill} />
+        <MeetingForm key={JSON.stringify([user.id, prefillKey, prefill?.values])} userId={user.id} prefill={prefill} />
         <CreateGuide />
       </div>
     )

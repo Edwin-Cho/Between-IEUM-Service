@@ -1,49 +1,78 @@
-import type { MeetingFormValues } from './meetingFormModel'
+import { meetingPrefillIdentity, type MeetingFormValues, type MeetingPrefill } from './meetingFormModel'
 
-/** 로그아웃 시 일괄 삭제되는 sessionStorage 초안 키 접두사 */
+/** 로그아웃 정책(ieum.draft.* 전체 제거)을 유지하고, 로그인 사용자와 작성 경로별로 격리합니다. */
 const DRAFT_PREFIX = 'ieum.draft.'
 
-export function meetingDraftKey(meetingId?: string): string {
+export function meetingDraftKey(userId: string, meetingId?: string, prefill?: MeetingPrefill | null): string {
+  const scope = meetingId ? ['edit', meetingId] : prefill ? ['prefill', meetingPrefillIdentity(prefill)] : ['new']
+  return `${DRAFT_PREFIX}meeting.v2.${JSON.stringify([userId, ...scope])}`
+}
+
+/** Phase 1 일반 작성/수정 초안은 소유자 확인 후 같은 경로에서만 이전합니다. */
+export function legacyMeetingDraftKey(meetingId?: string): string {
   return meetingId ? `${DRAFT_PREFIX}edit-meeting.${meetingId}` : `${DRAFT_PREFIX}create-meeting`
 }
 
-interface StoredDraft {
-  userId: string
+export interface MeetingDraftSnapshot {
   values: MeetingFormValues
+  prefillDetached: boolean
 }
 
-/** 동일 사용자의 유효한 작성 초안이 있을 때만 복원합니다. */
-export function loadMeetingDraft(key: string, userId: string, base: MeetingFormValues): MeetingFormValues | null {
+interface StoredDraft extends MeetingDraftSnapshot {
+  userId: string
+}
+
+function readStored(key: string): Partial<StoredDraft> | null {
   try {
     const raw = sessionStorage.getItem(key)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<StoredDraft> | null
-    if (!parsed || parsed.userId !== userId || typeof parsed.values !== 'object' || !parsed.values) return null
-
-    const stored = parsed.values as unknown as Record<string, unknown>
-    const restored = { ...base }
-    for (const field of Object.keys(base) as (keyof MeetingFormValues)[]) {
-      if (typeof stored[field] !== 'string') return null
-      restored[field] = stored[field]
-    }
-    return restored
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    return parsed && typeof parsed === 'object' ? parsed as Partial<StoredDraft> : null
   } catch {
     return null
   }
 }
 
-export function saveMeetingDraft(key: string, userId: string, values: MeetingFormValues) {
+/** 현재 사용자와 경로에 해당하는 유효한 초안만 복원합니다. */
+export function loadMeetingDraft(
+  key: string,
+  userId: string,
+  base: MeetingFormValues,
+  legacyKey?: string,
+): MeetingDraftSnapshot | null {
+  const stored = readStored(key) ?? (legacyKey ? readStored(legacyKey) : null)
+  if (!stored || stored.userId !== userId || typeof stored.values !== 'object' || !stored.values) return null
+  const input = stored.values as unknown as Record<string, unknown>
+  const values = { ...base }
+  for (const field of Object.keys(base) as (keyof MeetingFormValues)[]) {
+    if (typeof input[field] !== 'string') return null
+    values[field] = input[field]
+  }
+  return { values, prefillDetached: stored.prefillDetached === true }
+}
+
+function removeOwnedLegacyDraft(legacyKey: string | undefined, userId: string) {
+  if (legacyKey && readStored(legacyKey)?.userId === userId) sessionStorage.removeItem(legacyKey)
+}
+
+export function saveMeetingDraft(
+  key: string, userId: string, snapshot: MeetingDraftSnapshot, legacyKey?: string,
+) {
   try {
-    sessionStorage.setItem(key, JSON.stringify({ userId, values } satisfies StoredDraft))
+    sessionStorage.setItem(key, JSON.stringify({ userId, ...snapshot } satisfies StoredDraft))
+    // 새 저장 성공을 확인한 후에만 이전 형식을 제거합니다.
+    removeOwnedLegacyDraft(legacyKey, userId)
+    return true
   } catch {
-    // 스토리지 용량 부족 또는 접근 차단 시 초안 저장 생략
+    // 저장소가 막혔거나 용량을 넘은 경우 기존 초안은 보존합니다.
+    return false
   }
 }
 
-export function removeMeetingDraft(key: string) {
+export function removeMeetingDraft(key: string, userId: string, legacyKey?: string) {
   try {
-    sessionStorage.removeItem(key)
+    if (readStored(key)?.userId === userId) sessionStorage.removeItem(key)
+    removeOwnedLegacyDraft(legacyKey, userId)
   } catch {
-    // 무시
+    // no-op
   }
 }

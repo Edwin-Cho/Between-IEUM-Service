@@ -1,3 +1,4 @@
+import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../../features/partners/promotionMeeting'
 /**
  * Supabase Repository — supabase/migrations/001_init.sql 의 5개 테이블 대응 어댑터
  * DB(snake_case) ↔ 도메인 타입(camelCase) 변환과 한국어 오류 메시지를 담당합니다.
@@ -123,10 +124,7 @@ const toProfile = (r: ProfileRow): Profile => ({
 })
 
 function todayLocalDate(): string {
-  const now = new Date()
-  const mm = String(now.getMonth() + 1).padStart(2, '0')
-  const dd = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${mm}-${dd}`
+  return promotionToday()
 }
 
 const toInquiry = (r: InquiryRow, nickname: string): Inquiry => ({
@@ -567,17 +565,35 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     },
   }
 
+  async function phase2MutationActor(expectedUserId?: string) {
+    const user = await auth.getCurrentUser()
+    if (expectedUserId && user?.id !== expectedUserId) {
+      throw new Error('로그인 계정이 바뀌었어요. 다시 시도해 주세요.')
+    }
+    return user
+  }
+
+  // 성공한 변경의 별도 닉네임 조회 실패는 저장 실패가 아닙니다.
+  // 네트워크 단절 때에는 저장 여부가 불확실하므로 사용자가 먼저 목록을 확인합니다.
+  const phase2Names = async (ids: string[]): Promise<Record<string, string>> => {
+    try { return await auth.getNicknames(ids) } catch { return {} }
+  }
+  function phase2MutationFail(error: DbError, fallback: string): never {
+    if (!error.code) throw new Error('저장 여부를 확인하지 못했어요. 다시 등록하기 전에 목록을 새로 확인해 주세요.')
+    return fail(error, fallback)
+  }
+
   const support: SupportRepository = {
     async list() {
       const { data, error } = await client.from('inquiries').select('*').order('created_at', { ascending: false })
       if (error) fail(error, '문의 목록을 불러오지 못했어요.')
       const rows = data as InquiryRow[]
-      const names = rows.length > 0 ? await auth.getNicknames(rows.map((r) => r.author_id)) : {}
+      const names = rows.length > 0 ? await phase2Names(rows.map((r) => r.author_id)) : {}
       return rows.map((r) => toInquiry(r, names[r.author_id] ?? '회원'))
     },
 
-    async create(draft) {
-      const user = await auth.getCurrentUser()
+    async create(draft, scope) {
+      const user = await phase2MutationActor(scope?.expectedUserId)
       if (!user) throw new Error('로그인 후 문의를 등록할 수 있어요.')
       const { data, error } = await client
         .from('inquiries')
@@ -590,13 +606,14 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
         })
         .select()
         .single()
-      if (error) fail(error, '문의를 등록하지 못했어요.')
+      if (error) phase2MutationFail(error, '문의를 등록하지 못했어요.')
       const row = data as InquiryRow
-      const names = await auth.getNicknames([row.author_id])
+      const names = await phase2Names([row.author_id])
       return toInquiry(row, names[row.author_id] ?? '회원')
     },
 
-    async update(id, draft) {
+    async update(id, draft, scope) {
+      if (scope?.expectedUserId) await phase2MutationActor(scope.expectedUserId)
       const { data, error } = await client
         .from('inquiries')
         .update({
@@ -607,13 +624,14 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
         .eq('id', id)
         .select()
         .single()
-      if (error) fail(error, '문의를 수정하지 못했어요.')
+      if (error) phase2MutationFail(error, '문의를 수정하지 못했어요.')
       const row = data as InquiryRow
-      const names = await auth.getNicknames([row.author_id])
+      const names = await phase2Names([row.author_id])
       return toInquiry(row, names[row.author_id] ?? '회원')
     },
 
-    async reply(id, status, adminReply) {
+    async reply(id, status, adminReply, options) {
+      if (options?.expectedUserId) await phase2MutationActor(options.expectedUserId)
       const text = adminReply?.trim() || null
       const { data, error } = await client
         .from('inquiries')
@@ -621,9 +639,9 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
         .eq('id', id)
         .select()
         .single()
-      if (error) fail(error, '문의 답변을 저장하지 못했어요.')
+      if (error) phase2MutationFail(error, '문의 답변을 저장하지 못했어요.')
       const row = data as InquiryRow
-      const names = await auth.getNicknames([row.author_id])
+      const names = await phase2Names([row.author_id])
       return toInquiry(row, names[row.author_id] ?? '회원')
     },
   }
@@ -641,14 +659,14 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       const { data, error } = await query
       if (error) fail(error, '식당 홍보 목록을 불러오지 못했어요.')
       const rows = data as PromotionRow[]
-      const names = rows.length > 0 ? await auth.getNicknames(rows.map((r) => r.owner_id)) : {}
+      const names = rows.length > 0 ? await phase2Names(rows.map((r) => r.owner_id)) : {}
       return rows
         .map((r) => toPromotion(r, names[r.owner_id] ?? '점주'))
         .sort((a, b) => (a.status === b.status ? 0 : a.status === 'ACTIVE' ? -1 : 1))
     },
 
-    async create(draft) {
-      const user = await auth.getCurrentUser()
+    async create(draft, scope) {
+      const user = await phase2MutationActor(scope?.expectedUserId)
       if (!user) throw new Error('로그인 후 식당 홍보를 등록할 수 있어요.')
       const { data, error } = await client
         .from('restaurant_promotions')
@@ -663,19 +681,20 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
           benefit_detail: draft.benefitDetail.trim(),
           min_participants: draft.minParticipants,
           valid_until: draft.validUntil,
-          usage_guide: draft.usageGuide.trim() || '결제 시 IEUM 모임 채팅방 화면을 제시해 주세요.',
+          usage_guide: draft.usageGuide.trim() || DEFAULT_PROMOTION_GUIDE,
           contact_phone: draft.contactPhone?.trim() || null,
           status: 'ACTIVE',
         })
         .select()
         .single()
-      if (error) fail(error, '식당 홍보를 등록하지 못했어요.')
+      if (error) phase2MutationFail(error, '식당 홍보를 등록하지 못했어요.')
       const row = data as PromotionRow
-      const names = await auth.getNicknames([row.owner_id])
+      const names = await phase2Names([row.owner_id])
       return toPromotion(row, names[row.owner_id] ?? '점주')
     },
 
-    async update(id, draft) {
+    async update(id, draft, scope) {
+      if (scope?.expectedUserId) await phase2MutationActor(scope.expectedUserId)
       const { data, error } = await client
         .from('restaurant_promotions')
         .update({
@@ -688,28 +707,29 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
           benefit_detail: draft.benefitDetail.trim(),
           min_participants: draft.minParticipants,
           valid_until: draft.validUntil,
-          usage_guide: draft.usageGuide.trim() || '결제 시 IEUM 모임 채팅방 화면을 제시해 주세요.',
+          usage_guide: draft.usageGuide.trim() || DEFAULT_PROMOTION_GUIDE,
           contact_phone: draft.contactPhone?.trim() || null,
         })
         .eq('id', id)
         .select()
         .single()
-      if (error) fail(error, '식당 홍보를 수정하지 못했어요.')
+      if (error) phase2MutationFail(error, '식당 홍보를 수정하지 못했어요.')
       const row = data as PromotionRow
-      const names = await auth.getNicknames([row.owner_id])
+      const names = await phase2Names([row.owner_id])
       return toPromotion(row, names[row.owner_id] ?? '점주')
     },
 
-    async setStatus(id, status) {
+    async setStatus(id, status, scope) {
+      if (scope?.expectedUserId) await phase2MutationActor(scope.expectedUserId)
       const { data, error } = await client
         .from('restaurant_promotions')
         .update({ status })
         .eq('id', id)
         .select()
         .single()
-      if (error) fail(error, '홍보 상태를 변경하지 못했어요.')
+      if (error) phase2MutationFail(error, '홍보 상태를 변경하지 못했어요.')
       const row = data as PromotionRow
-      const names = await auth.getNicknames([row.owner_id])
+      const names = await phase2Names([row.owner_id])
       return toPromotion(row, names[row.owner_id] ?? '점주')
     },
   }
