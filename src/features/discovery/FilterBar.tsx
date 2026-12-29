@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
-import { Button, Card, Input, Select, type SelectOption } from '../../components/ui'
+import { Button, Card, Input, FilterSelect, type SelectOption } from '../../components/ui'
 import { DateCalendar } from './DateCalendar'
 import styles from './FilterBar.module.css'
 
@@ -32,8 +32,8 @@ export function FilterBar({ keyword, values, regionOptions, today, onKeywordChan
       </Button>
       {selected && !open && <span className={styles.summary}>선택한 조건: {selected}</span>}
       <div id={panelId} className={styles.selects + (open ? ' ' + styles.open : '')}>
-        <Select label="지역" placeholderOption="전체 지역" options={regionOptions} value={values.region}
-          onChange={(e) => onChange('region', e.target.value)} />
+        <FilterSelect id="home-filter-region" label="지역" placeholderOption="전체 지역" options={regionOptions} value={values.region}
+          onValueChange={(value) => onChange('region', value)} />
         <DateCalendar value={values.date} today={today} onChange={(day) => onChange('date', day)} />
       </div>
     </Card>

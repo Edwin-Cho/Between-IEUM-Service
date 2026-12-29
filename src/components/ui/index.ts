@@ -26,3 +26,5 @@ export { SegmentedTabs, type SegmentedTabItem, type SegmentedTabsProps } from '.
 export { Skeleton, type SkeletonProps } from './Skeleton'
 export { ToastProvider } from './Toast'
 export { useToast, type ToastApi, type ToastOptions, type ToastTone } from './toastContext'
+
+export { FilterSelect, type FilterSelectProps } from './FilterSelect'

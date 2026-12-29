@@ -8,6 +8,7 @@ import {
   CategoryArtwork,
   Chip,
   EmptyState,
+  FilterSelect,
   Input,
   Modal,
   Select,
@@ -38,14 +39,12 @@ const BENEFIT_LABELS: Record<PromotionBenefitType, string> = {
 }
 
 const MENU_OPTIONS = [
-  { value: '', label: '전체 메뉴' },
   ...MENU_CATEGORIES.map((c) => ({ value: c, label: c })),
 ]
 
 const FORM_MENU_OPTIONS = MENU_CATEGORIES.map((c) => ({ value: c, label: c }))
 
 const BENEFIT_FILTER_OPTIONS = [
-  { value: '', label: '전체 혜택' },
   ...PROMOTION_BENEFIT_TYPES.map((value) => ({ value, label: BENEFIT_LABELS[value] })),
 ]
 
@@ -353,19 +352,21 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
           <div className={styles.filterClip}>
             <div className={styles.filterBody}>
               <div className={styles.filterRow}>
-                <Select
+                <FilterSelect
                   id="partner-menu"
                   label="메뉴 카테고리"
+                  placeholderOption="전체 메뉴"
                   options={MENU_OPTIONS}
                   value={menuFilter}
-                  onChange={(e) => setMenuFilter(e.target.value as MenuCategory | '')}
+                  onValueChange={(value) => setMenuFilter(value as MenuCategory | '')}
                 />
-                <Select
+                <FilterSelect
                   id="partner-benefit"
                   label="혜택 유형"
+                  placeholderOption="전체 혜택"
                   options={BENEFIT_FILTER_OPTIONS}
                   value={benefitFilter}
-                  onChange={(e) => setBenefitFilter(e.target.value as PromotionBenefitType | '')}
+                  onValueChange={(value) => setBenefitFilter(value as PromotionBenefitType | '')}
                 />
               </div>
               {user && (
