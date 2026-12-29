@@ -31,7 +31,7 @@ export function Chip({ pressed, onPressedChange, size = 'md', className, childre
       className={classes}
       onClick={(e) => {
         onClick?.(e)
-        onPressedChange?.(!pressed)
+        if (!e.defaultPrevented) onPressedChange?.(!pressed)
       }}
     >
       {pressed && <Check size={12} strokeWidth={2.75} aria-hidden="true" className={styles.check} />}

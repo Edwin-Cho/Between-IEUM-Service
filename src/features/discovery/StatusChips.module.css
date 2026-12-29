@@ -1,0 +1,11 @@
+.wrapper{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.label{font-size:var(--text-label);font-weight:var(--weight-medium);color:var(--color-text-muted)}
+.track{display:inline-flex;flex-wrap:wrap;align-items:center;position:relative;isolation:isolate;max-width:100%;background:var(--color-surface-inset);border-radius:var(--radius-pill);padding:3px}
+.track button{border:0;border-radius:var(--radius-pill);background:transparent;color:var(--color-text-muted);white-space:nowrap;font-weight:var(--weight-medium);font-size:var(--text-label);min-height:36px;padding:4px 12px;cursor:pointer;transition:color 160ms,transform 120ms}
+.track button[aria-pressed=true]{color:var(--color-action);font-weight:700}
+.track button:active{transform:scale(.96)}
+.indicator{position:absolute;top:0;left:0;z-index:-1;pointer-events:none;opacity:0;background:var(--color-surface);border:1px solid var(--color-action);border-radius:var(--radius-pill);width:var(--indicator-w,0);height:var(--indicator-h,0);transform:translate3d(var(--indicator-x,0),var(--indicator-y,0),0);transition:transform 220ms var(--ease-out),width 220ms var(--ease-out)}
+@media(max-width:479px){.wrapper{gap:4px 6px}.track button{min-height:36px;padding:4px 8px}}
+@media(hover:hover){.track button:not([aria-pressed=true]):hover{color:var(--color-text)}}
+@media(prefers-reduced-motion:reduce){.indicator,.track button{transition:none}.track button:active{transform:none}}
+@media(forced-colors:active){.track button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}}

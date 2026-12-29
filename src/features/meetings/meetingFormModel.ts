@@ -1,4 +1,7 @@
-import { MENU_CATEGORIES, type Meeting, type MeetingDraft, type MenuCategory } from '../../types/domain'
+import { MENU_CATEGORIES, type Meeting, type MeetingDraft, type MenuCategory, type RestaurantPromotion, type MeetingLocationPin } from '../../types/domain'
+import { promotionToday } from '../partners/promotionMeeting'
+import { sampleRestaurantPrefillById } from '../restaurants/sampleRestaurants'
+import { parseMeetingLocationPin } from './meetingLocationPin'
 
 /** 모집글 폼 입력 상태 (제출 시 MeetingDraft 도메인 타입으로 변환) */
 export interface MeetingFormValues {
@@ -18,10 +21,34 @@ export type MeetingFormErrors = Partial<Record<MeetingFormField, string>>
 
 export const TITLE_MAX = 80
 export const DESCRIPTION_MAX = 1000
+export const LOCATION_MAX = 120
 export const PARTICIPANTS_MIN = 2
 export const PARTICIPANTS_MAX = 10
 export const COST_MAX = 1_000_000
 export const LOCATION_SEPARATOR = ' · '
+
+/** 카카오 지도 검색 응답과 분리된 사용자의 공개 장소 문구만 관리합니다. */
+export function meetingLocationText(values: Pick<MeetingFormValues, 'region' | 'place'>): string {
+  return `${values.region.trim()}${LOCATION_SEPARATOR}${values.place.trim()}`
+}
+
+export function canSetMeetingLocationPin(values: Pick<MeetingFormValues, 'region' | 'place'>): boolean {
+  return Boolean(values.region.trim() && values.place.trim() && !values.region.includes('·')
+    && Array.from(meetingLocationText(values)).length <= LOCATION_MAX)
+}
+
+export { sameMeetingLocationPin as isSameMeetingLocationPin } from './meetingLocationPin'
+
+/** 기존 문구에 대해 직접 지정하거나 명시적으로 연결한 핀만 저장합니다. */
+export function meetingLocationPinForValues(values: MeetingFormValues, pin: unknown): MeetingLocationPin | null {
+  return canSetMeetingLocationPin(values) ? parseMeetingLocationPin(pin) : null
+}
+
+/** URL은 핀이 아니라 독립적으로 확인할 후보 장소 ID를 전달할 수 있습니다. */
+export function restaurantPlaceIdFromSearchParams(params: URLSearchParams): string | undefined {
+  const id = params.get('placeId')?.trim()
+  return id && /^\d{1,64}$/.test(id) ? id : undefined
+}
 
 /** 포커스 이동 및 오류 요약 표시에 사용하는 필드 순서 */
 export const FIELD_ORDER: { field: MeetingFormField; id: string; label: string }[] = [
@@ -89,11 +116,12 @@ function isMenuCategory(value: string): value is MenuCategory {
   return (MENU_CATEGORIES as readonly string[]).includes(value)
 }
 
-export function valuesToDraft(values: MeetingFormValues): MeetingDraft {
+export function valuesToDraft(values: MeetingFormValues, locationPin: MeetingLocationPin | null = null): MeetingDraft {
   return {
     title: values.title.trim(),
     menuCategory: values.menuCategory as MenuCategory,
-    location: `${values.region.trim()}${LOCATION_SEPARATOR}${values.place.trim()}`,
+    location: meetingLocationText(values),
+    locationPin: meetingLocationPinForValues(values, locationPin),
     meetAt: new Date(`${values.date}T${values.time}`).toISOString(),
     maxParticipants: Number(values.maxParticipants),
     description: values.description.trim(),
@@ -104,7 +132,7 @@ export function valuesToDraft(values: MeetingFormValues): MeetingDraft {
 /** 폼 입력값 유효성 검증 (수정 모드에서는 확정 인원 + 호스트를 최소 정원으로 반영) */
 export function validateMeetingForm(
   values: MeetingFormValues,
-  options: { now?: Date; minParticipants?: number } = {},
+  options: { now?: Date; minParticipants?: number; locationPin?: MeetingLocationPin | null } = {},
 ): MeetingFormErrors {
   const now = options.now ?? new Date()
   const errors: MeetingFormErrors = {}
@@ -117,6 +145,11 @@ export function validateMeetingForm(
   if (!values.region.trim()) errors.region = '지역을 입력해 주세요.'
   else if (values.region.includes('·')) errors.region = '지역에는 · 기호를 사용할 수 없어요.'
   if (!values.place.trim()) errors.place = '장소를 입력해 주세요.'
+  else if (Array.from(meetingLocationText(values)).length > LOCATION_MAX) {
+    errors.place = `지역과 장소를 합해 ${LOCATION_MAX}자 이내로 입력해 주세요.`
+  } else if (options.locationPin && !meetingLocationPinForValues(values, options.locationPin)) {
+    errors.place = '지도 위치를 다시 선택하거나 지도 연결을 해제해 주세요.'
+  }
 
   const maxSeats = Number(values.maxParticipants)
   if (
@@ -157,6 +190,192 @@ export function validateMeetingForm(
   return errors
 }
 
+const FORM_GROUPS: { id: string; label: string; fields: readonly MeetingFormField[] }[] = [
+  { id: 'intro', label: '모임 소개', fields: ['title', 'menuCategory', 'description'] },
+  { id: 'when', label: '일시 및 장소', fields: ['region', 'place', 'date', 'time'] },
+  { id: 'people', label: '인원 및 비용', fields: ['maxParticipants', 'estimatedCost'] },
+]
+
+/** 서버 처리나 홍보 보장을 뜻하지 않으며, 실제 클라이언트 입력 검사만 요약합니다. */
+export function meetingFormProgress(errors: MeetingFormErrors) {
+  return FORM_GROUPS.map(({ id, label, fields }) => ({ id, label, ready: fields.every((field) => !errors[field]) }))
+}
+
 export function isSameValues(a: MeetingFormValues, b: MeetingFormValues): boolean {
   return (Object.keys(a) as MeetingFormField[]).every((key) => a[key] === b[key])
+}
+
+export type MeetingPrefillSource = 'restaurant' | 'partner' | 'recommend'
+
+export interface MeetingPrefill {
+  source: MeetingPrefillSource
+  values: MeetingFormValues
+  /** 링크의 ID는 조회 단서일 뿐 혜택이나 조건에 대한 인증이 아닙니다. */
+  promotionId?: string
+  /** 장소 링크 후보. URL에 있다는 이유로 지도 위치를 확정하거나 저장하지 않습니다. */
+  restaurantPlaceId?: string
+  /** 앱 자체 샘플의 ID. 실제 매장/좌표가 아닙니다. */
+  sampleId?: string
+}
+
+export function normalizeMeetingRegion(region: string): string {
+  return region.trim().replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/** 쿼리의 순서/인코딩에 좌우되지 않는 초안 범위. 같은 홍보 ID는 최신 링크에서도 초안을 복원합니다. */
+export function meetingPrefillIdentity(prefill: MeetingPrefill | null): string {
+  if (!prefill) return ''
+  if (prefill.source === 'partner' && prefill.promotionId) {
+    return JSON.stringify(['partner', prefill.promotionId])
+  }
+  if (prefill.source === 'restaurant' && prefill.restaurantPlaceId) {
+    return JSON.stringify(['restaurant', 'place', prefill.restaurantPlaceId])
+  }
+  if (prefill.source === 'restaurant' && prefill.sampleId) {
+    return JSON.stringify(['restaurant', 'sample', prefill.sampleId])
+  }
+  return JSON.stringify([prefill.source, prefill.values])
+}
+
+/**
+ * Phase 2 연동 쿼리를 폼 값으로 파싱합니다. 홍보 링크의 note/title은 혜택
+ * 확정 문구로 복사하지 않으며 서버에서 현재 홍보 조건을 별도로 확인합니다.
+ */
+export function prefillFromSearchParams(
+  params: URLSearchParams,
+  options: { allowSample?: boolean } = {},
+): MeetingPrefill | null {
+  const rawFrom = params.get('from')?.trim()
+  if (rawFrom === 'restaurant') {
+    const restaurantPlaceId = restaurantPlaceIdFromSearchParams(params)
+    if (restaurantPlaceId) {
+      // 로컬 API 응답(name/address/category/coordinates 등)은 URL/초안/DB에 가져오지 않습니다.
+      return { source: 'restaurant', restaurantPlaceId, values: { ...EMPTY_VALUES } }
+    }
+    // Real service must not load a static demo fixture even through a forged URL.
+    if (!options.allowSample) return null
+    const sampleId = params.get('sampleId')?.trim() ?? ''
+    const sample = sampleId ? sampleRestaurantPrefillById(sampleId) : null
+    if (!sample) return null // 이전 실시간 검색 프리필 링크의 응답 데이터도 재사용하지 않습니다.
+    const region = normalizeMeetingRegion(sample.region)
+    const fullPlace = `${sample.name} (${sample.roadAddress})`
+    const place = Array.from(region + LOCATION_SEPARATOR + fullPlace).length <= LOCATION_MAX
+      ? fullPlace
+      : sample.name
+    return {
+      source: 'restaurant',
+      sampleId,
+      values: {
+        ...EMPTY_VALUES,
+        title: `${sample.name} 함께 갈 분`.slice(0, TITLE_MAX),
+        menuCategory: sample.category,
+        region,
+        place,
+        description: '샘플 맛집 정보입니다. 실제 식당 및 약속 장소는 직접 확인해 주세요.',
+      },
+    }
+  }
+  if (rawFrom !== 'partner' && rawFrom !== 'recommend') return null
+  const rawTitle = params.get('title')?.trim() ?? ''
+  const rawMenu = params.get('menu')?.trim() ?? ''
+  const rawRegion = normalizeMeetingRegion(params.get('region') ?? '')
+  const rawPlace = params.get('place')?.trim() ?? ''
+  const rawNote = params.get('note')?.trim() ?? ''
+  const rawMin = params.get('min')?.trim() ?? ''
+  const source = rawFrom
+  const rawPromotionId = params.get('promotion')?.trim() ?? ''
+  const promotionId = source === 'partner' && /^[a-z0-9_-]{1,128}$/i.test(rawPromotionId)
+    ? rawPromotionId
+    : undefined
+
+  const menuCategory = isMenuCategory(rawMenu) ? rawMenu : ''
+  const minCount = Number(rawMin)
+  const maxParticipants =
+    rawMin && Number.isInteger(minCount) && minCount >= PARTICIPANTS_MIN && minCount <= PARTICIPANTS_MAX
+      ? String(minCount)
+      : EMPTY_VALUES.maxParticipants
+
+  const hasAny = Boolean(rawTitle || menuCategory || rawRegion || rawPlace || rawNote || promotionId)
+  if (!hasAny) return null
+
+  const restaurantName = rawPlace.split(' (')[0].trim()
+  const title = source === 'partner'
+    ? (restaurantName ? `${restaurantName}에서 함께 식사해요` : '함께 식사할 모임')
+    : rawTitle
+
+  return {
+    source,
+    ...(promotionId ? { promotionId } : {}),
+    values: {
+      ...EMPTY_VALUES,
+      title: title.slice(0, TITLE_MAX),
+      menuCategory,
+      region: rawRegion,
+      place: rawPlace,
+      maxParticipants,
+      description: source === 'partner' ? '' : rawNote.slice(0, DESCRIPTION_MAX),
+    },
+  }
+}
+
+/**
+ * 현재 URL을 필요한 자체 작성 정보/후보 ID만 남긴 안전한 쿼리로 바꿉니다.
+ * 이전 맛집 링크의 Local API 응답은 로그인 복귀 경로에도 복제하지 않습니다.
+ */
+export function canonicalMeetingSearch(params: URLSearchParams, prefill: MeetingPrefill | null): string {
+  const editId = params.get('edit')?.trim()
+  const clean = new URLSearchParams()
+  if (editId) clean.set('edit', editId)
+  else if (prefill) {
+    clean.set('from', prefill.source)
+    if (prefill.source === 'restaurant') {
+      if (prefill.restaurantPlaceId) clean.set('placeId', prefill.restaurantPlaceId)
+      else if (prefill.sampleId) clean.set('sampleId', prefill.sampleId)
+    } else {
+      const fields = prefill.source === 'partner'
+        ? ['title', 'menu', 'region', 'place', 'min']
+        : ['title', 'menu', 'region', 'place', 'note', 'min']
+      if (prefill.promotionId) clean.set('promotion', prefill.promotionId)
+      for (const field of fields) {
+        const value = params.get(field)?.trim()
+        if (value) clean.set(field, value)
+      }
+    }
+  }
+  const query = clean.toString()
+  return query ? `?${query}` : ''
+}
+
+/** 이미 조회한 홍보를 모임 입력과 비교합니다. 링크에 담긴 유효기간/최소 인원은 신뢰하지 않습니다. */
+export function promotionMeetingIssue(
+  values: MeetingFormValues,
+  promotion: RestaurantPromotion | null,
+  today: string,
+  expectedPlace: string,
+): string | null {
+  if (!promotion || promotion.status !== 'ACTIVE' || promotion.validUntil < today) {
+    return '현재 적용 가능한 식당 홍보를 확인할 수 없어요. 일반 모임으로 전환해 주세요.'
+  }
+  if (
+    normalizeMeetingRegion(values.region) !== normalizeMeetingRegion(promotion.region) ||
+    values.place.trim() !== expectedPlace ||
+    values.menuCategory !== promotion.menuCategory
+  ) {
+    return '홍보에 기재된 메뉴·지역·장소와 달라요. 장소 정보를 맞추거나 일반 모임으로 전환해 주세요.'
+  }
+  const participants = Number(values.maxParticipants)
+  if (!Number.isInteger(participants) || participants < promotion.minParticipants) {
+    return `최대 인원은 매장 방문 조건인 ${promotion.minParticipants}명 이상이어야 해요. 일반 모임으로 전환할 수도 있어요.`
+  }
+  const meetAt = values.date && values.time ? new Date(`${values.date}T${values.time}`) : null
+  const meetingDay = meetAt && !Number.isNaN(meetAt.getTime()) ? promotionToday(meetAt) : values.date
+  if (meetingDay && (meetingDay < today || meetingDay > promotion.validUntil)) {
+    return `모임 일자는 홍보 유효기간(${today}~${promotion.validUntil}, 한국 시간) 안이어야 해요. 일반 모임으로 전환할 수도 있어요.`
+  }
+  return null
+}
+
+/** 사용자 소개에 최신 홍보 조건을 별도 안내로 덧붙입니다. */
+export function descriptionWithPromotion(description: string, notice: string): string {
+  return [notice.trim(), description.trim()].filter(Boolean).join('\n\n')
 }

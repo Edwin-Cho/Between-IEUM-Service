@@ -1,0 +1,103 @@
+/* Scoped to the editorial gallery and dish-specific recommendation illustrations. */
+.dishFigure {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-surface-inset);
+}
+
+.dishPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoCaption {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  inset-block-end: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-small);
+  color: #fff;
+  background: rgb(29 27 25 / 85%);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+}
+
+.gallery {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.galleryHeading { font-size: var(--text-h2); }
+
+.galleryToggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cover {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+
+.eyebrow, .galleryTitle { display: block; }
+.eyebrow {
+  margin-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+}
+
+.chevron { flex-shrink: 0; margin-inline-start: auto; }
+.galleryToggle[aria-expanded='true'] .chevron { transform: rotate(180deg); }
+
+.galleryBody {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.galleryNote { color: var(--color-text-muted); font-size: var(--text-label); }
+.choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile { margin: 0; }
+.tilePhoto {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-photo);
+  background: var(--color-surface-inset);
+}
+
+.tileTitle {
+  margin-top: var(--space-1);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+
+@media (min-width: 768px) {
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

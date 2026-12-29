@@ -4,18 +4,31 @@ set -euo pipefail
 : "$LOCAL_TEST_DSN"
 repo="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
 db() { psql "$LOCAL_TEST_DSN" -X -v ON_ERROR_STOP=1 "$@"; }
-if [[ "$(db -Atqc "select current_database()='ieum_test' and to_regnamespace('auth') is null and not exists(select 1 from pg_tables where schemaname='public')")" != "t" ]]; then
-  echo "Refusing to run: use a fresh disposable ieum_test database with no auth/public tables." >&2
+if [[ "$(db -Atqc "select current_database()='ieum_test' and to_regnamespace('auth') is null and to_regnamespace('storage') is null and not exists(select 1 from pg_tables where schemaname='public')")" != "t" ]]; then
+  echo "Refusing to run: use a fresh disposable ieum_test database with no auth/storage/public tables." >&2
   exit 1
 fi
 db -f "$repo/supabase/tests/bootstrap-postgres.sql"
 for migration in "$repo"/supabase/migrations/*.sql; do
   db -f "$migration"
+  # Deliberate upgrade fixture in the already-verified disposable database.
+  case "${migration##*/}" in
+    004_phase2_expansion.sql)
+      db -f "$repo/supabase/tests/004_phase2_legacy_fixture.sql" ;;
+    005_phase2_integrity.sql)
+      db -f "$repo/supabase/tests/005_phase2_legacy_assert.sql"
+      db -f "$repo/supabase/tests/006_meeting_location_legacy_fixture.sql" ;;
+    006_meeting_location_pin.sql)
+      db -f "$repo/supabase/tests/006_meeting_location_legacy_assert.sql" ;;
+  esac
 done
 db -f "$repo/supabase/seed.sql"
 db -f "$repo/supabase/seed.sql"
 db -f "$repo/supabase/tests/assert-seed.sql"
 db -f "$repo/supabase/tests/003_analytics_capacity.sql"
+db -f "$repo/supabase/tests/005_phase2_integrity.sql"
+db -f "$repo/supabase/tests/006_meeting_location_pin.sql"
+db -f "$repo/supabase/tests/007_profile_avatar.sql"
 
 # Real two-session tests under READ COMMITTED. The first transaction sleeps with
 # its locks held. Poll PG wait events to verify that the second actually waits.

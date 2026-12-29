@@ -42,8 +42,31 @@
   left: 3px;
 }
 
-.chip:hover:not(.pressed):not(.static) {
+.chip:hover:not(.pressed):not(.static):not(:disabled) {
   background: color-mix(in srgb, var(--color-surface-inset) 88%, var(--color-text));
+}
+
+button.chip:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+.chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.pressed .check {
+  animation: checkIn var(--duration-fast) var(--ease-out) both;
+}
+
+@keyframes checkIn {
+  from { opacity: 0; transform: translateY(-50%) scale(0.8); }
+  to { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.chip:active:not(:disabled) { transform: none; }
+  .pressed .check { animation: none; }
 }
 
 /* 선택: 잉크 면 + 흰 글자 + 체크 아이콘 (코랄은 주요 버튼에만) */
@@ -52,7 +75,7 @@
   color: var(--color-surface);
 }
 
-.pressed:hover {
+.pressed:hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-text) 86%, var(--color-surface));
 }
 
@@ -66,7 +89,6 @@
   }
 
   .pressed {
-    border-width: 2px;
     border-color: Highlight;
   }
 }

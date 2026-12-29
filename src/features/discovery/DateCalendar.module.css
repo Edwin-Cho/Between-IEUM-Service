@@ -1,0 +1,23 @@
+.field{display:grid;gap:var(--space-2);min-width:0}
+.label{font-size:var(--text-label);font-weight:var(--weight-medium)}
+.trigger,.actions button,.heading button,.days button{font:inherit;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-control-border);cursor:pointer}
+.trigger{display:flex;align-items:center;gap:8px;min-height:var(--target-min);padding:6px 12px;border-radius:var(--radius-control);font-weight:var(--weight-medium);text-align:left;transition:border-color 150ms,background-color 150ms}
+.trigger[data-active=true]{border-color:var(--color-action);color:var(--color-action)}
+.trigger:active,.days button:active,.actions button:active{transform:scale(.97)}
+.heading,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.heading button,.actions button{min-height:44px;border-radius:var(--radius-control)}
+.heading button{width:44px;display:grid;place-items:center}
+.heading button:disabled{opacity:.4;cursor:not-allowed}
+.heading strong{font-size:1.1rem;font-variant-numeric:tabular-nums}
+.weekdays,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.weekdays{margin:12px 0 3px;color:var(--color-text-muted);font-size:var(--text-label)}
+.days{animation:monthIn 140ms var(--ease-out)}
+.days button{position:relative;min-height:40px;padding:4px;min-width:0;border-radius:var(--radius-control);border-color:transparent;font-variant-numeric:tabular-nums}
+.days button[aria-current=date]::after{content:'';position:absolute;bottom:3px;left:calc(50% - 2px);width:4px;height:4px;background:currentColor;border-radius:50%}
+.days button[aria-pressed=true]{background:var(--color-action);color:var(--color-on-action,#fff);font-weight:700}
+.actions{margin-top:14px;padding-top:12px;border-top:1px solid var(--color-control-border)}
+.actions button{padding-inline:14px}
+@media(hover:hover){.days button:not([aria-pressed=true]):hover,.actions button:hover,.heading button:not(:disabled):hover{background:var(--color-surface-inset)}}
+@keyframes monthIn{from{opacity:.73;transform:translateY(2px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.days{animation:none}.trigger{transition:none}.trigger:active,.days button:active,.actions button:active{transform:none}}
+@media(forced-colors:active){.days button[aria-pressed=true]{border:2px solid Highlight}}

@@ -32,7 +32,7 @@ export function Button({
   size = 'md',
   fullWidth = false,
   icon,
-  loading = false,
+  loading,
   loadingText,
   disabled,
   type = 'button',
@@ -40,6 +40,9 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
+  const canLoad = loading !== undefined || loadingText !== undefined
+  const alternateLabel = Boolean(loadingText)
+  const alternateVisible = Boolean(loading && alternateLabel)
   return (
     <button
       {...rest}
@@ -48,8 +51,24 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
     >
-      {loading ? <span className={styles.spinner} aria-hidden="true" /> : icon}
-      <span>{loading && loadingText ? loadingText : children}</span>
+      <span className={styles.content} data-centered-idle={canLoad && !icon && !loading ? 'true' : undefined}>
+        {(icon || canLoad) && (
+          <span className={styles.iconStack} aria-hidden="true">
+            {icon && <span className={loading ? styles.invisible : undefined}>{icon}</span>}
+            {canLoad && <span className={`${styles.spinner} ${loading ? styles.spinning : styles.invisible}`} />}
+          </span>
+        )}
+        <span className={styles.labelStack}>
+          <span className={alternateVisible ? styles.invisible : undefined} aria-hidden={alternateVisible || undefined}>
+            {children}
+          </span>
+          {alternateLabel && (
+            <span className={alternateVisible ? undefined : styles.invisible} aria-hidden={!alternateVisible || undefined}>
+              {loadingText}
+            </span>
+          )}
+        </span>
+      </span>
     </button>
   )
 }

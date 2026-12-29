@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MENU_CATEGORIES, type MeetingFilter, type MeetingStatus } from '../../types/domain'
-import { validDateKey } from './format'
+import { validCivilDate } from './calendarModel'
 import type { FilterKey } from './FilterBar'
 
 type ParamKey = 'q' | 'menu' | 'region' | 'date' | 'status'
@@ -18,7 +18,7 @@ export function useFeedFilters() {
   const menu = MENU_CATEGORIES.find((item) => item === params.get('menu')) ?? ''
   const region = params.get('region')?.trim() ?? ''
   const rawDate = params.get('date') ?? ''
-  const date = validDateKey(rawDate) ? rawDate : ''
+  const date = validCivilDate(rawDate) ? rawDate : ''
   const status = STATUSES.find((item) => item === params.get('status')) ?? ''
 
   // URL 의 q 가 바깥(뒤로 가기·초기화)에서 바뀌면 입력값도 맞춤

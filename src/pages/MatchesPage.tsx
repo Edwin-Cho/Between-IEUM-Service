@@ -34,7 +34,8 @@ interface MyMeetings {
   loadedAt: number
 }
 
-type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: MyMeetings }
+type LoadState = { status: 'loading' } | { status: 'error'; userId: string; requestKey: string; message: string } |
+  { status: 'ready'; requestKey: string; data: MyMeetings }
 
 async function loadMyMeetings(userId: string): Promise<MyMeetings> {
   const { hosted, joined, myStatus } = await repositories.meetings.listMine(userId)
@@ -91,6 +92,7 @@ export default function MatchesPage() {
   const [tabChoice, setTabChoice] = useState<TabId | null>(null)
   /** 열려 있는 채팅에서 받은 최신 메시지 — 불러온 마지막 메시지보다 새것이면 목록에 반영 */
   const userId = user?.id ?? null
+  const requestKey = JSON.stringify([userId, reloadKey])
   const [liveLast, setLiveLast] = useState<{ userId: string | null; messages: Record<string, Message> }>({ userId: null, messages: {} })
   const onLatestMessage = useCallback((meetingId: string, message: Message) => {
     setLiveLast((prev) => {
@@ -101,6 +103,7 @@ export default function MatchesPage() {
   }, [userId])
   /** 사용자가 목록에서 고르거나 ?meeting= 로 직접 진입한 모임 id */
   const focusTarget = useRef<string | null>(paramId)
+  const cancelledFocus = useRef<{ userId: string; meetingId: string } | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const detailRef = useRef<HTMLDivElement>(null)
 
@@ -109,15 +112,15 @@ export default function MatchesPage() {
     let active = true
     loadMyMeetings(userId)
       .then((data) => {
-        if (active) setState({ status: 'ready', data })
+        if (active) setState({ status: 'ready', requestKey, data })
       })
       .catch((error: unknown) => {
-        if (active) setState({ status: 'error', message: errorMessage(error, '내 모임을 불러오지 못했어요.') })
+        if (active) setState({ status: 'error', userId, requestKey, message: errorMessage(error, '내 모임을 불러오지 못했어요.') })
       })
     return () => {
       active = false
     }
-  }, [userId, reloadKey])
+  }, [userId, requestKey])
 
   // 명시적 선택 후 그 모임의 상세가 그려지면 제목으로 포커스 이동
   // (URL 갱신이 늦게 반영될 수 있어, 이전 모임의 제목에 포커스하지 않도록 id 를 확인)
@@ -130,10 +133,29 @@ export default function MatchesPage() {
     heading.focus()
   }
   useEffect(() => {
-    if (state.status !== 'ready' || !focusTarget.current || paramId !== focusTarget.current) return
+    if (state.status !== 'ready' || state.data.userId !== userId || !focusTarget.current || paramId !== focusTarget.current) return
     focusTarget.current = null
-    focusDetailHeading()
-  }, [paramId, state.status])
+    if ([...state.data.hosted, ...state.data.joined].some((meeting) => meeting.id === paramId)) focusDetailHeading()
+  }, [paramId, state, userId])
+
+  useEffect(() => {
+    const target = cancelledFocus.current
+    if (!target || state.status !== 'ready' || state.requestKey !== requestKey || state.data.userId !== target.userId) return
+    cancelledFocus.current = null
+    if (paramId && paramId !== target.meetingId) return
+    const status = state.data.myStatus[target.meetingId]
+    if (status && status !== 'CANCELLED') return
+    // Both production and mock currently omit cancelled applications from listMine.
+    // Remove that stale selection from the URL and return focus to the remaining list;
+    // don't pretend another room's detail is the cancelled one.
+    if (!status && paramId === target.meetingId) setSearchParams({}, { replace: true })
+    const active = document.activeElement
+    if (active === document.body || detailRef.current?.contains(active)) {
+      const heading = status === 'CANCELLED' ? detailRef.current?.querySelector<HTMLElement>('[data-detail-heading]') : null
+      if (heading) heading.focus()
+      else document.getElementById('rooms-title')?.focus()
+    }
+  }, [state, requestKey, paramId, setSearchParams])
   useEffect(() => markDemoRead(paramId), [paramId]) // DEMO-DUMMY
 
   /** 화면을 비우지 않고 조용히 다시 불러오기 */
@@ -161,7 +183,7 @@ export default function MatchesPage() {
 
   const data = state.status === 'ready' && state.data.userId === userId ? state.data : null
 
-  if (state.status === 'error') {
+  if (state.status === 'error' && state.userId === userId) {
     return (
       <div className={styles.page}>
         <PageHeader />
@@ -196,6 +218,7 @@ export default function MatchesPage() {
     )
   }
 
+  const refreshing = state.status === 'ready' && state.requestKey !== requestKey
   const autoTab: TabId = paramId && data.hosted.some((m) => m.id === paramId) ? 'hosted' : 'joined'
   const tab = tabChoice ?? autoTab
   // 참여한 모임 중 지난 모임에서 참여를 취소한 것은 목록에서 숨김
@@ -251,7 +274,9 @@ export default function MatchesPage() {
   }
   // 모바일 "목록으로": 선택한 행으로 포커스 복귀
   const backToList = () => {
-    listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (row) row.focus()
+    else document.getElementById('rooms-title')?.focus()
   }
   // 다가오는 일정에서 고른 모임: 그 모임이 있는 탭으로 바꾸고 대화방을 엶
   const openFromCalendar = (meetingId: string) => {
@@ -262,6 +287,10 @@ export default function MatchesPage() {
     }
     focusTarget.current = meetingId
     setSearchParams({ meeting: meetingId }, { replace: true })
+  }
+  const handleCancelled = () => {
+    if (selected) cancelledFocus.current = { userId: user.id, meetingId: selected.id }
+    reload()
   }
   const changeTab = (next: TabId) => {
     setTabChoice(next)
@@ -275,10 +304,14 @@ export default function MatchesPage() {
         <div className={styles.side}>
           <Card as="section" padding="md" className={`${styles.surface} ${styles.listCard}`} aria-labelledby="rooms-title">
             <DemoUnreadNote /* DEMO-DUMMY */ />
-            <h2 id="rooms-title" className={styles.cardTitle}>
+            <h2 id="rooms-title" tabIndex={-1} className={styles.cardTitle}>
               내 참여 모임 대화
             </h2>
-            <div ref={listRef}>
+            <p role="status" className={styles.listStatus}>
+              {refreshing ? '최신 모임 목록을 확인하는 중 · 이전 목록 표시'
+                : `참여한 모임 ${visibleJoined.length}개 · 내가 만든 모임 ${data.hosted.length}개`}
+            </p>
+            <div ref={listRef} aria-busy={refreshing || undefined}>
               <SegmentedTabs
                 label="내 모임 구분"
                 items={TABS}
@@ -338,6 +371,7 @@ export default function MatchesPage() {
                 padding="lg"
                 className={`${styles.surface} ${styles.pendingCard}`}
                 aria-labelledby="cancelled-title"
+                key={`${selected.id}:cancelled`}
               >
                 <div className={styles.pendingTop}>
                   <h2 id="cancelled-title" tabIndex={-1} data-detail-heading className={styles.pendingTitle}>
@@ -360,7 +394,8 @@ export default function MatchesPage() {
                       meetingId={selected.id}
                       userId={user.id}
                       kind="confirmed"
-                      onCancelled={reload}
+                      disabled={refreshing}
+                      onCancelled={handleCancelled}
                     />
                   )}
                 </div>
@@ -371,6 +406,7 @@ export default function MatchesPage() {
                 padding="lg"
                 className={`${styles.surface} ${styles.pendingCard}`}
                 aria-labelledby="pending-title"
+                key={`${selected.id}:pending`}
               >
                 <div className={styles.pendingTop}>
                   <h2 id="pending-title" tabIndex={-1} data-detail-heading className={styles.pendingTitle}>
@@ -389,7 +425,8 @@ export default function MatchesPage() {
                       meetingId={selected.id}
                       userId={user.id}
                       kind="pending"
-                      onCancelled={reload}
+                      disabled={refreshing}
+                      onCancelled={handleCancelled}
                     />
                   )}
                 </div>

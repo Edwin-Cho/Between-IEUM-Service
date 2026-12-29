@@ -17,6 +17,11 @@ export interface ChatState {
   connection: ChatConnectionStatus
   attempt: number
   nicknames: Record<string, string>
+  /** Initial/reattachment snapshot is complete; never animate that snapshot. */
+  motionReady: boolean
+  accessDenied: boolean
+  /** IDs inserted by an actual live/send update, bounded to keep presentation state small. */
+  entryMessageIds: string[]
 }
 
 export function createChatState(meetingId: string, userId: string): ChatState {
@@ -28,6 +33,9 @@ export function createChatState(meetingId: string, userId: string): ChatState {
     connection: 'connecting',
     attempt: 0,
     nicknames: {},
+    motionReady: false,
+    accessDenied: false,
+    entryMessageIds: [],
   }
 }
 
@@ -50,5 +58,44 @@ export function mergeMessages(current: Message[], incoming: Message[], meetingId
     }
   }
   if (!changed) return current
-  return Array.from(byId.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  return Array.from(byId.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+}
+
+/** History is authoritative catch-up, not an entry animation. A duplicate live
+ * event / send response never creates a second bubble or restarts motion. */
+export function ingestChatMessages(
+  state: ChatState,
+  incoming: Message[],
+  source: 'history' | 'live' | 'send',
+): ChatState {
+  if (state.accessDenied && source !== 'history') return state
+  const messages = mergeMessages(state.messages, incoming, state.scope.meetingId)
+  if (source === 'history') {
+    return messages === state.messages && state.motionReady && !state.accessDenied
+      ? state
+      : { ...state, messages, motionReady: true, accessDenied: false }
+  }
+  if (messages === state.messages) return state
+  const animate = state.loadState === 'ready'
+    && (source === 'send' || (state.motionReady && state.connection === 'live'))
+  if (!animate) return { ...state, messages }
+
+  const oldIds = new Set(state.messages.map((message) => message.id))
+  const added = messages.filter((message) => !oldIds.has(message.id)).map((message) => message.id)
+  return {
+    ...state,
+    messages,
+    entryMessageIds: [...state.entryMessageIds, ...added].slice(-48),
+  }
+}
+
+/** Permission failures hide cached conversation; transient refresh failures keep
+ * the last accessible snapshot, visibly marked stale. Never present it as fresh. */
+export function failChatHistory(state: ChatState, message: string): ChatState {
+  const denied = /권한|확정된 참여자만|로그인|permission denied|unauthorized|forbidden|not authorized|jwt/i.test(message)
+  const base = { ...state, loadError: message, motionReady: false, entryMessageIds: [] }
+  if (denied) {
+    return { ...base, messages: [], nicknames: {}, loadState: 'error', accessDenied: true }
+  }
+  return { ...base, loadState: state.loadState === 'ready' ? 'ready' : 'error' }
 }

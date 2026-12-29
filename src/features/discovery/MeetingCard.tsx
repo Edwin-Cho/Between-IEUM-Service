@@ -1,7 +1,9 @@
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Badge, Card, CategoryArtwork, SeatDots, Skeleton } from '../../components/ui'
+import { Badge, Card, SeatDots, Skeleton } from '../../components/ui'
 import type { Meeting } from '../../types/domain'
 import { STATUS_BADGE, formatMeetAt, regionOf } from './format'
+import { MeetingArtwork } from './MeetingArtwork'
 import styles from './MeetingCard.module.css'
 
 export interface MeetingCardProps {
@@ -10,6 +12,7 @@ export interface MeetingCardProps {
   hostName?: string | null
   /** 상세로 이동하기 직전 (피드 복귀 위치 저장용) */
   onNavigate?: () => void
+  eagerArtwork?: boolean
 }
 
 /**
@@ -18,22 +21,24 @@ export interface MeetingCardProps {
  * 좌석 점은 옆 "k/N명 확정" 글자와 같은 내용이라 보조기기에서는 숨김.
  * 모바일(560px 미만)은 왼쪽 작은 사진 + 오른쪽 글.
  */
-export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps) {
-  const status = STATUS_BADGE[meeting.status]
+export function MeetingCard({ meeting, hostName, onNavigate, eagerArtwork = false }: MeetingCardProps) {
   const confirmed = meeting.confirmedCount + 1
   const max = meeting.maxParticipants
+  const remaining = Math.max(0, max - confirmed)
+  const status = STATUS_BADGE[meeting.status === 'OPEN' && remaining === 0 ? 'FULL' : meeting.status]
   const cost = meeting.estimatedCost
   const hostLine = [hostName ? `호스트 ${hostName}` : null, regionOf(meeting.location), meeting.menuCategory]
     .filter(Boolean)
     .join(' · ')
 
   return (
-    <Card as="li" tone="plain" padding="none" className={styles.card}>
-      <CategoryArtwork category={meeting.menuCategory} className={styles.art} />
+    <Card as="li" tone="plain" padding="none" className={`${styles.card} ${styles.interactiveCard}`}>
+      <MeetingArtwork meeting={meeting} className={styles.art} loading={eagerArtwork ? 'eager' : 'lazy'} />
       <div className={styles.head}>
         <h3 className={styles.title}>
           <Link to={`/meetings/${meeting.id}`} className={styles.link} onClick={onNavigate}>
             {meeting.title}
+            <span className="visually-hidden"> 상세 보기</span>
           </Link>
         </h3>
         <p className={`${styles.price} tabularNums`}>
@@ -41,8 +46,9 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
             '비용 미정'
           ) : (
             <>
-              <span className="visually-hidden">1인 예상 비용 </span>
-              {cost.toLocaleString('ko-KR')}원
+              <span className={styles.priceUnit}>1인</span>
+              <span className="visually-hidden"> 예상 비용 </span>
+              {' '}{cost.toLocaleString('ko-KR')}원
             </>
           )}
         </p>
@@ -56,9 +62,13 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
         <p className={`${styles.count} tabularNums`}>
           {confirmed}/{max}명 확정
         </p>
+        {meeting.status === 'OPEN' && remaining > 0 && (
+          <span className={`${styles.remaining} tabularNums`}>{remaining}자리 남음</span>
+        )}
         <Badge variant={status.variant} className={styles.status}>
           {status.label}
         </Badge>
+        <ChevronRight size={16} aria-hidden="true" className={styles.arrow} />
       </div>
     </Card>
   )
@@ -67,7 +77,7 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
 /** 로딩 카드 — 실제 카드와 같은 격자·같은 4:3 사진 틀 */
 export function MeetingCardSkeleton() {
   return (
-    <Card as="li" tone="plain" padding="none" className={styles.card}>
+    <Card as="li" tone="plain" padding="none" className={`${styles.card} ${styles.skeletonCard}`}>
       <div className={`${styles.art} ${styles.skeletonArt}`}>
         <Skeleton shape="rect" width="100%" height="100%" />
       </div>
@@ -79,6 +89,9 @@ export function MeetingCardSkeleton() {
       </div>
       <div className={styles.host}>
         <Skeleton width="60%" />
+      </div>
+      <div className={styles.footer}>
+        <Skeleton width="72%" height={22} />
       </div>
     </Card>
   )

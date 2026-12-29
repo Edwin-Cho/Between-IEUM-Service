@@ -1,3 +1,6 @@
+import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../../features/partners/promotionMeeting'
+import { parseMeetingLocationPin, validateMeetingLocationPin } from '../../features/meetings/meetingLocationPin'
+import { AVATAR_BUCKET, isAvatarPathForUser, isRealAvatarOwner, newAvatarPath, readAvatarBlob } from '../../features/auth/profileAvatarData'
 /**
  * Supabase Repository — supabase/migrations/001_init.sql 의 5개 테이블 대응 어댑터
  * DB(snake_case) ↔ 도메인 타입(camelCase) 변환과 한국어 오류 메시지를 담당합니다.
@@ -7,6 +10,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
   AnalyticsSummary,
   AuthUser,
+  Inquiry,
+  InquiryCategory,
+  InquiryStatus,
   Meeting,
   MeetingDraft,
   MeetingParticipant,
@@ -15,13 +21,19 @@ import type {
   Message,
   ParticipantStatus,
   Profile,
+  PromotionBenefitType,
+  PromotionStatus,
+  RestaurantPromotion,
+  UserRole,
 } from '../../types/domain'
 import type {
   AnalyticsRepository,
   AuthRepository,
   ChatRepository,
   MeetingRepository,
+  PartnersRepository,
   Repositories,
+  SupportRepository,
 } from '../types'
 import { getSessionId } from '../session'
 
@@ -32,6 +44,39 @@ interface ProfileRow {
   preferred_categories: MenuCategory[]
   preferred_area: string
   trust_score: number
+  role?: UserRole
+  avatar_path?: string | null
+  created_at: string
+}
+
+interface InquiryRow {
+  id: string
+  author_id: string
+  category: InquiryCategory
+  title: string
+  content: string
+  status: InquiryStatus
+  admin_reply: string | null
+  replied_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+interface PromotionRow {
+  id: string
+  owner_id: string
+  restaurant_name: string
+  menu_category: MenuCategory
+  region: string
+  address: string
+  benefit_type: PromotionBenefitType
+  benefit_title: string
+  benefit_detail: string
+  min_participants: number
+  valid_until: string
+  usage_guide: string
+  contact_phone: string | null
+  status: PromotionStatus
   created_at: string
 }
 
@@ -41,6 +86,7 @@ interface MeetingRow {
   title: string
   menu_category: MenuCategory
   location: string
+  location_pin?: unknown
   meet_at: string
   max_participants: number
   status: MeetingStatus
@@ -77,6 +123,44 @@ const toProfile = (r: ProfileRow): Profile => ({
   preferredCategories: r.preferred_categories,
   preferredArea: r.preferred_area,
   trustScore: r.trust_score,
+  role: r.role ?? 'USER',
+  createdAt: r.created_at,
+})
+
+function todayLocalDate(): string {
+  return promotionToday()
+}
+
+const toInquiry = (r: InquiryRow, nickname: string): Inquiry => ({
+  id: r.id,
+  authorId: r.author_id,
+  authorNickname: nickname,
+  category: r.category,
+  title: r.title,
+  content: r.content,
+  status: r.status,
+  adminReply: r.admin_reply,
+  repliedAt: r.replied_at,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+})
+
+const toPromotion = (r: PromotionRow, nickname: string): RestaurantPromotion => ({
+  id: r.id,
+  ownerId: r.owner_id,
+  ownerNickname: nickname,
+  restaurantName: r.restaurant_name,
+  menuCategory: r.menu_category,
+  region: r.region,
+  address: r.address,
+  benefitType: r.benefit_type,
+  benefitTitle: r.benefit_title,
+  benefitDetail: r.benefit_detail,
+  minParticipants: r.min_participants,
+  validUntil: r.valid_until,
+  usageGuide: r.usage_guide,
+  contactPhone: r.contact_phone,
+  status: r.status === 'CLOSED' || r.valid_until < todayLocalDate() ? 'CLOSED' : 'ACTIVE',
   createdAt: r.created_at,
 })
 
@@ -89,6 +173,7 @@ const toMeeting = (r: MeetingRow, confirmedCount: number): Meeting => {
     title: r.title,
     menuCategory: r.menu_category,
     location: r.location,
+    locationPin: parseMeetingLocationPin(r.location_pin),
     meetAt: r.meet_at,
     maxParticipants: r.max_participants,
     status,
@@ -119,6 +204,7 @@ const toDraftRow = (d: MeetingDraft) => ({
   title: d.title,
   menu_category: d.menuCategory,
   location: d.location,
+  ...(d.locationPin === undefined ? {} : { location_pin: validateMeetingLocationPin(d.locationPin) }),
   meet_at: d.meetAt,
   max_participants: d.maxParticipants,
   description: d.description,
@@ -179,6 +265,83 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     return rows.map((r) => toMeeting(r, counts.get(r.id) ?? 0))
   }
 
+  function profileWithAvatar(row: ProfileRow): Profile {
+    const profile = toProfile(row)
+    const path = row.avatar_path
+    if (!isRealAvatarOwner(row.id) || !isAvatarPathForUser(path, row.id)) {
+      return { ...profile, avatarPath: null, avatarUrl: null }
+    }
+    const { data } = client.storage.from(AVATAR_BUCKET).getPublicUrl(path)
+    return { ...profile, avatarPath: path, avatarUrl: data.publicUrl }
+  }
+
+  async function requireAvatarOwner(userId: string): Promise<void> {
+    if (!isRealAvatarOwner(userId)) throw new Error('프로필 계정 정보가 올바르지 않아요.')
+    const { data, error } = await client.auth.getUser()
+    if (error || data.user?.id !== userId) throw new Error('본인의 프로필 사진만 변경할 수 있어요.')
+  }
+
+  async function readOwnedProfile(userId: string): Promise<ProfileRow> {
+    await requireAvatarOwner(userId)
+    const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
+    if (error || !data || data.id !== userId) throw new Error('프로필을 확인하지 못했어요.')
+    return data as ProfileRow
+  }
+
+  /** Confirm outcome before deleting a potentially linked object. */
+  class AvatarLinkUncertainError extends Error {}
+
+  async function saveAvatarLink(userId: string, previous: ProfileRow, path: string | null): Promise<ProfileRow> {
+    try {
+      await requireAvatarOwner(userId)
+      // Compare-and-set: a stale concurrent upload cannot overwrite a newer
+      // path or later delete the newer file while cleaning up.
+      let update = client.from('profiles').update({ avatar_path: path }).eq('id', userId)
+      update = previous.avatar_path == null
+        ? update.is('avatar_path', null)
+        : update.eq('avatar_path', previous.avatar_path)
+      const { data, error } = await update.select().maybeSingle()
+      if (!error && data && data.id === userId && (data.avatar_path ?? null) === path) return data as ProfileRow
+    } catch {
+      // Network failure might happen after PostgREST committed.
+    }
+    let actual: ProfileRow
+    try { actual = await readOwnedProfile(userId) }
+    catch {
+      throw new AvatarLinkUncertainError('사진의 저장 또는 삭제 여부를 확인하지 못했어요. 새로고침해 주세요. 공개 파일이 남아 있을 수 있어요.')
+    }
+    if ((actual.avatar_path ?? null) === path) return actual
+    throw new Error('프로필 사진 변경이 완료되지 않았어요. 새로고침한 뒤 다시 시도해 주세요.')
+  }
+
+  async function removeAvatarObject(userId: string, path: string): Promise<boolean> {
+    if (!isAvatarPathForUser(path, userId)) return false
+    try {
+      const current = await readOwnedProfile(userId)
+      if (current.avatar_path === path) return false
+      await requireAvatarOwner(userId)
+      const bucket = client.storage.from(AVATAR_BUCKET)
+      // Idempotent cleanup; verify absence, not merely a successful remove call.
+      try { await bucket.remove([path]) } catch { /* check existence below */ }
+      await requireAvatarOwner(userId)
+      const exists = await bucket.exists(path)
+      await requireAvatarOwner(userId)
+      return exists.data === false
+    } catch { return false }
+  }
+
+  async function cleanupPreviousAvatar(userId: string, previous: ProfileRow, current: ProfileRow): Promise<Profile> {
+    const profile = profileWithAvatar(current)
+    const old = previous.avatar_path
+    if (!old || old === current.avatar_path) return profile
+    const removed = isAvatarPathForUser(old, userId) && await removeAvatarObject(userId, old)
+    return removed ? profile : {
+      ...profile,
+      avatarCleanupWarning: '프로필 사진은 변경됐지만 이전 공개 파일의 삭제를 확인하지 못했어요. 기존 링크로 사진에 접근할 수 있을 수 있어요.',
+    }
+  }
+
+
   const auth: AuthRepository = {
     async getCurrentUser() {
       const { data } = await client.auth.getUser()
@@ -231,7 +394,7 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     async getProfile(userId) {
       const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
       if (error) fail(error, '프로필을 불러오지 못했어요.')
-      return data ? toProfile(data as ProfileRow) : null
+      return data ? profileWithAvatar(data as ProfileRow) : null
     },
 
     async getNicknames(userIds) {
@@ -252,8 +415,52 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       if (update.preferredArea !== undefined) row.preferred_area = update.preferredArea
       const { data, error } = await client.from('profiles').update(row).eq('id', userId).select().single()
       if (error) fail(error, '프로필을 저장하지 못했어요.')
-      return toProfile(data as ProfileRow)
+      return profileWithAvatar(data as ProfileRow)
     },
+
+    async updateAvatar(userId, blob) {
+      const previous = await readOwnedProfile(userId)
+      await readAvatarBlob(blob)
+      await requireAvatarOwner(userId)
+      const path = newAvatarPath(userId)
+      const bucket = client.storage.from(AVATAR_BUCKET)
+      try {
+        const { error } = await bucket.upload(path, blob, {
+          contentType: 'image/webp', cacheControl: '60', upsert: false,
+        })
+        if (error) throw error
+      } catch (uploadError) {
+        // A known collision is not our uploaded file; do not delete it.
+        const issue = uploadError as { statusCode?: string | number; status?: string | number; code?: string } | null
+        if (String(issue?.statusCode ?? issue?.status) === '409' || issue?.code === 'Duplicate') {
+          throw new Error('사진 저장 경로가 겹쳤어요. 다시 시도해 주세요.', { cause: uploadError })
+        }
+        const removed = await removeAvatarObject(userId, path)
+        throw new Error(removed
+          ? '프로필 사진을 업로드하지 못했어요.'
+          : '사진 업로드 결과를 확인하지 못했어요. 공개 파일이 남아 있을 수 있어요.', { cause: uploadError })
+      }
+
+      let current: ProfileRow
+      try {
+        current = await saveAvatarLink(userId, previous, path)
+      } catch (error) {
+        if (error instanceof AvatarLinkUncertainError) throw error
+        // Reread proved this new key is NOT the current profile reference.
+        const removed = await removeAvatarObject(userId, path)
+        if (!removed) throw new Error('프로필 사진 저장에 실패했고 새 공개 파일의 삭제도 확인하지 못했어요.', { cause: error })
+        throw error
+      }
+      return cleanupPreviousAvatar(userId, previous, current)
+    },
+
+    async removeAvatar(userId) {
+      const previous = await readOwnedProfile(userId)
+      if (!previous.avatar_path) return profileWithAvatar(previous)
+      const current = await saveAvatarLink(userId, previous, null)
+      return cleanupPreviousAvatar(userId, previous, current)
+    },
+
   }
 
   const meetings: MeetingRepository = {
@@ -485,5 +692,174 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     },
   }
 
-  return { mode: 'supabase', auth, meetings, chat, analytics }
+  async function phase2MutationActor(expectedUserId?: string) {
+    const user = await auth.getCurrentUser()
+    if (expectedUserId && user?.id !== expectedUserId) {
+      throw new Error('로그인 계정이 바뀌었어요. 다시 시도해 주세요.')
+    }
+    return user
+  }
+
+  // 성공한 변경의 별도 닉네임 조회 실패는 저장 실패가 아닙니다.
+  // 네트워크 단절 때에는 저장 여부가 불확실하므로 사용자가 먼저 목록을 확인합니다.
+  const phase2Names = async (ids: string[]): Promise<Record<string, string>> => {
+    try { return await auth.getNicknames(ids) } catch { return {} }
+  }
+  function phase2MutationFail(error: DbError, fallback: string): never {
+    if (!error.code) throw new Error('저장 여부를 확인하지 못했어요. 다시 등록하기 전에 목록을 새로 확인해 주세요.')
+    return fail(error, fallback)
+  }
+
+  const support: SupportRepository = {
+    async list() {
+      const { data, error } = await client.from('inquiries').select('*').order('created_at', { ascending: false })
+      if (error) fail(error, '문의 목록을 불러오지 못했어요.')
+      const rows = data as InquiryRow[]
+      const names = rows.length > 0 ? await phase2Names(rows.map((r) => r.author_id)) : {}
+      return rows.map((r) => toInquiry(r, names[r.author_id] ?? '회원'))
+    },
+
+    async create(draft, scope) {
+      const user = await phase2MutationActor(scope?.expectedUserId)
+      if (!user) throw new Error('로그인 후 문의를 등록할 수 있어요.')
+      const { data, error } = await client
+        .from('inquiries')
+        .insert({
+          author_id: user.id,
+          category: draft.category,
+          title: draft.title.trim(),
+          content: draft.content.trim(),
+          status: 'RECEIVED',
+        })
+        .select()
+        .single()
+      if (error) phase2MutationFail(error, '문의를 등록하지 못했어요.')
+      const row = data as InquiryRow
+      const names = await phase2Names([row.author_id])
+      return toInquiry(row, names[row.author_id] ?? '회원')
+    },
+
+    async update(id, draft, scope) {
+      if (scope?.expectedUserId) await phase2MutationActor(scope.expectedUserId)
+      const { data, error } = await client
+        .from('inquiries')
+        .update({
+          category: draft.category,
+          title: draft.title.trim(),
+          content: draft.content.trim(),
+        })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) phase2MutationFail(error, '문의를 수정하지 못했어요.')
+      const row = data as InquiryRow
+      const names = await phase2Names([row.author_id])
+      return toInquiry(row, names[row.author_id] ?? '회원')
+    },
+
+    async reply(id, status, adminReply, options) {
+      if (options?.expectedUserId) await phase2MutationActor(options.expectedUserId)
+      const text = adminReply?.trim() || null
+      const { data, error } = await client
+        .from('inquiries')
+        .update({ status, admin_reply: text })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) phase2MutationFail(error, '문의 답변을 저장하지 못했어요.')
+      const row = data as InquiryRow
+      const names = await phase2Names([row.author_id])
+      return toInquiry(row, names[row.author_id] ?? '회원')
+    },
+  }
+
+  const partners: PartnersRepository = {
+    async list(filter = {}) {
+      let query = client.from('restaurant_promotions').select('*').order('created_at', { ascending: false })
+      if (filter.menuCategory) query = query.eq('menu_category', filter.menuCategory)
+      if (filter.benefitType) query = query.eq('benefit_type', filter.benefitType)
+      if (filter.activeOnly) query = query.eq('status', 'ACTIVE').gte('valid_until', todayLocalDate())
+      if (filter.region && sanitize(filter.region)) {
+        const q = sanitize(filter.region)
+        query = query.or(`region.ilike.%${q}%,address.ilike.%${q}%,restaurant_name.ilike.%${q}%,benefit_title.ilike.%${q}%`)
+      }
+      const { data, error } = await query
+      if (error) fail(error, '식당 홍보 목록을 불러오지 못했어요.')
+      const rows = data as PromotionRow[]
+      const names = rows.length > 0 ? await phase2Names(rows.map((r) => r.owner_id)) : {}
+      return rows
+        .map((r) => toPromotion(r, names[r.owner_id] ?? '점주'))
+        .sort((a, b) => (a.status === b.status ? 0 : a.status === 'ACTIVE' ? -1 : 1))
+    },
+
+    async create(draft, scope) {
+      const user = await phase2MutationActor(scope?.expectedUserId)
+      if (!user) throw new Error('로그인 후 식당 홍보를 등록할 수 있어요.')
+      const { data, error } = await client
+        .from('restaurant_promotions')
+        .insert({
+          owner_id: user.id,
+          restaurant_name: draft.restaurantName.trim(),
+          menu_category: draft.menuCategory,
+          region: draft.region.trim(),
+          address: draft.address.trim(),
+          benefit_type: draft.benefitType,
+          benefit_title: draft.benefitTitle.trim(),
+          benefit_detail: draft.benefitDetail.trim(),
+          min_participants: draft.minParticipants,
+          valid_until: draft.validUntil,
+          usage_guide: draft.usageGuide.trim() || DEFAULT_PROMOTION_GUIDE,
+          contact_phone: draft.contactPhone?.trim() || null,
+          status: 'ACTIVE',
+        })
+        .select()
+        .single()
+      if (error) phase2MutationFail(error, '식당 홍보를 등록하지 못했어요.')
+      const row = data as PromotionRow
+      const names = await phase2Names([row.owner_id])
+      return toPromotion(row, names[row.owner_id] ?? '점주')
+    },
+
+    async update(id, draft, scope) {
+      if (scope?.expectedUserId) await phase2MutationActor(scope.expectedUserId)
+      const { data, error } = await client
+        .from('restaurant_promotions')
+        .update({
+          restaurant_name: draft.restaurantName.trim(),
+          menu_category: draft.menuCategory,
+          region: draft.region.trim(),
+          address: draft.address.trim(),
+          benefit_type: draft.benefitType,
+          benefit_title: draft.benefitTitle.trim(),
+          benefit_detail: draft.benefitDetail.trim(),
+          min_participants: draft.minParticipants,
+          valid_until: draft.validUntil,
+          usage_guide: draft.usageGuide.trim() || DEFAULT_PROMOTION_GUIDE,
+          contact_phone: draft.contactPhone?.trim() || null,
+        })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) phase2MutationFail(error, '식당 홍보를 수정하지 못했어요.')
+      const row = data as PromotionRow
+      const names = await phase2Names([row.owner_id])
+      return toPromotion(row, names[row.owner_id] ?? '점주')
+    },
+
+    async setStatus(id, status, scope) {
+      if (scope?.expectedUserId) await phase2MutationActor(scope.expectedUserId)
+      const { data, error } = await client
+        .from('restaurant_promotions')
+        .update({ status })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) phase2MutationFail(error, '홍보 상태를 변경하지 못했어요.')
+      const row = data as PromotionRow
+      const names = await phase2Names([row.owner_id])
+      return toPromotion(row, names[row.owner_id] ?? '점주')
+    },
+  }
+
+  return { mode: 'supabase', auth, meetings, chat, analytics, support, partners }
 }

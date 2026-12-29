@@ -11,6 +11,9 @@ import type {
   AnalyticsSummary,
   AuthUser,
   DataSourceMode,
+  Inquiry,
+  InquiryDraft,
+  InquiryStatus,
   Meeting,
   MeetingDraft,
   MeetingFilter,
@@ -19,6 +22,10 @@ import type {
   ParticipantStatus,
   Profile,
   ProfileUpdate,
+  PromotionDraft,
+  PromotionFilter,
+  PromotionStatus,
+  RestaurantPromotion,
 } from '../types/domain'
 
 export interface AuthRepository {
@@ -34,6 +41,9 @@ export interface AuthRepository {
   /** Batch nickname lookup; missing profiles are omitted. */
   getNicknames(userIds: string[]): Promise<Record<string, string>>
   updateProfile(userId: string, update: ProfileUpdate): Promise<Profile>
+  /** Save a client-sanitized static WebP avatar for the signed-in account. */
+  updateAvatar(userId: string, blob: Blob): Promise<Profile>
+  removeAvatar(userId: string): Promise<Profile>
 }
 
 export interface MeetingRepository {
@@ -78,10 +88,35 @@ export interface AnalyticsRepository {
   getSummary(): Promise<AnalyticsSummary>
 }
 
+/** 선택적 작성자 스코프. 인증 변경 중인 오래된 폼의 요청을 다른 계정으로 처리하지 않습니다. */
+export interface MutationScope {
+  expectedUserId?: string
+}
+
+export interface SupportRepository {
+  /** 로그인 사용자의 본인 문의 목록 (관리자면 전체 목록). asAdmin 은 Mock 시연 토글 전용 */
+  list(options?: { asAdmin?: boolean }): Promise<Inquiry[]>
+  create(draft: InquiryDraft, scope?: MutationScope): Promise<Inquiry>
+  /** 접수됨(미답변) 상태의 본인 문의 수정 */
+  update(id: string, draft: InquiryDraft, scope?: MutationScope): Promise<Inquiry>
+  /** 관리자 전용 상태 변경 및 공식 답변 등록·수정 */
+  reply(id: string, status: InquiryStatus, adminReply: string | null, options?: MutationScope & { asAdmin?: boolean }): Promise<Inquiry>
+}
+
+export interface PartnersRepository {
+  /** 식당 홍보 목록 조회 (유효기간 만료 항목은 자동으로 CLOSED 처리) */
+  list(filter?: PromotionFilter): Promise<RestaurantPromotion[]>
+  create(draft: PromotionDraft, scope?: MutationScope): Promise<RestaurantPromotion>
+  update(id: string, draft: PromotionDraft, scope?: MutationScope): Promise<RestaurantPromotion>
+  setStatus(id: string, status: PromotionStatus, scope?: MutationScope): Promise<RestaurantPromotion>
+}
+
 export interface Repositories {
   mode: DataSourceMode
   auth: AuthRepository
   meetings: MeetingRepository
   chat: ChatRepository
   analytics: AnalyticsRepository
+  support: SupportRepository
+  partners: PartnersRepository
 }

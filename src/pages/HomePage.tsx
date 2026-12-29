@@ -8,7 +8,10 @@ import { FEED_TITLE_ID, HomeHero } from '../features/discovery/HomeHero'
 import { MeetingCard, MeetingCardSkeleton } from '../features/discovery/MeetingCard'
 import { MenuChips } from '../features/discovery/MenuChips'
 import { FEED_RESTORE_STATE, clearFeedReturn, readFeedReturn, saveFeedReturn } from '../features/discovery/feedReturn'
-import { buildDateOptions, formatDay, regionOf } from '../features/discovery/format'
+import { regionOf } from '../features/discovery/format'
+import { localDayKey } from '../features/discovery/calendarModel'
+import { feedStatus } from '../features/discovery/feedStatus'
+import { StatusChips } from '../features/discovery/StatusChips'
 import { sortMeetings } from '../features/discovery/sort'
 import { useMeetingClock } from '../features/discovery/useMeetingClock'
 import { useCurrentUser } from '../features/discovery/useCurrentUser'
@@ -92,14 +95,15 @@ export default function HomePage() {
   }, [allMeetings, result.meetings])
   const now = useMeetingClock(schedules)
   const available = useMemo(
-    () => allMeetings?.filter((m) => m.status === 'OPEN' && Date.parse(m.meetAt) > now) ?? null,
+    () => allMeetings?.filter((m) => feedStatus(m, now) === 'OPEN') ?? null,
     [allMeetings, now],
   )
   const meetings = useMemo(() => {
     if (!result.meetings) return null
-    const current = result.meetings.map((m) =>
-      Date.parse(m.meetAt) <= now ? { ...m, status: 'CLOSED' as const } : m,
-    )
+    const current = result.meetings.map((m) => {
+      const status = feedStatus(m, now)
+      return m.status === status ? m : { ...m, status }
+    })
     return sortMeetings(filter.status ? current.filter((m) => m.status === filter.status) : current, new Date(now))
   }, [result.meetings, filter.status, now])
 
@@ -145,7 +149,7 @@ export default function HomePage() {
       'filter_applied',
       {
         menuCategory: filter.menuCategory ?? null,
-        location: filter.location ?? null,
+        hasLocation: Boolean(filter.location),
         status: filter.status ?? null,
         date: filter.date ?? null,
         hasQuery: Boolean(filter.query),
@@ -159,14 +163,6 @@ export default function HomePage() {
     return list.map((r) => ({ value: r, label: r }))
   }, [regions, values.region])
 
-  const dateOptions = useMemo(() => {
-    const options = buildDateOptions(new Date(now))
-    if (values.date && !options.some((o) => o.value === values.date)) {
-      const [y, m, d] = values.date.split('-').map(Number)
-      options.push({ value: values.date, label: formatDay(new Date(y, m - 1, d)) })
-    }
-    return options
-  }, [values.date, now])
 
   // 목록이 처음 그려진 뒤 한 번만 복원 (이후에는 저장값을 지워 다른 경로로 돌아올 때 튀지 않게)
   const listReady = !loading && !result.error && result.meetings !== null
@@ -185,7 +181,9 @@ export default function HomePage() {
 
   const createHref = user ? CREATE_PATH : `/profile?redirect=${encodeURIComponent(CREATE_PATH)}`
   const showError = !loading && result.error !== null
-  const liveMessage = loading || showError || meetings === null ? '' : `조건에 맞는 모임 ${meetings.length}개를 찾았어요.`
+  const liveMessage = loading
+    ? '조건에 맞는 모임을 불러오는 중이에요.'
+    : showError || meetings === null ? '' : `조건에 맞는 모임 ${meetings.length}개를 찾았어요.`
 
   const resetFromEmpty = () => {
     reset()
@@ -201,35 +199,43 @@ export default function HomePage() {
 
   return (
     <div className={styles.page}>
-      <HomeHero createHref={createHref} />
-      <FactsBar meetings={available} />
+      <HomeHero />
 
-      <section className={styles.feed} aria-labelledby={FEED_TITLE_ID}>
+      <section className={styles.feed} aria-labelledby={FEED_TITLE_ID} data-feed-loading={loading ? 'true' : undefined}>
         <div className={styles.feedHeader}>
           <div className={styles.feedIntro}>
             <h2 id={FEED_TITLE_ID} className={styles.feedTitle} tabIndex={-1}>
               모임 둘러보기
-              {meetings !== null && !showError && (
-                <span className={`${styles.feedCount} tabularNums`}>{meetings.length}개</span>
-              )}
             </h2>
-            <p className={styles.feedLead}>메뉴·지역·날짜로 골라 바로 신청할 수 있어요.</p>
+            <p key={`${result.request}:${values.status}`} className={`${styles.feedCount} tabularNums`}>
+              {loading ? (
+                !meetings?.length ? '모임을 불러오는 중…' : '새 조건을 불러오는 중 · 이전 목록 표시'
+              ) : showError || meetings === null ? '모임 목록을 확인할 수 없어요.' : (
+                <>
+                  모집 중 {meetings.filter((m) => m.status === 'OPEN').length}개
+                  <span aria-hidden="true"> · </span>전체 {meetings.length}개
+                </>
+              )}
+            </p>
           </div>
-          <Button variant={hasFilter ? 'secondary' : 'ghost'} disabled={!hasFilter} onClick={resetFromHeader}>
-            필터 초기화
-          </Button>
+          {hasFilter && (
+            <Button variant="secondary" size="sm" onClick={resetFromHeader}>
+              필터 초기화
+            </Button>
+          )}
         </div>
 
         <FilterBar
           keyword={keyword}
           values={values}
           regionOptions={regionOptions}
-          dateOptions={dateOptions}
+          today={localDayKey(new Date(now))}
           onKeywordChange={setKeyword}
           onChange={setValue}
         />
 
         <MenuChips value={values.menu} onChange={(value) => setValue('menu', value)} />
+        <StatusChips value={values.status} onChange={(value) => setValue('status', value)} />
 
         <p className="visually-hidden" role="status" aria-live="polite">
           {liveMessage}
@@ -242,7 +248,7 @@ export default function HomePage() {
               다시 시도
             </Button>
           </div>
-        ) : meetings === null ? (
+        ) : meetings === null || (loading && meetings.length === 0) ? (
           <div aria-busy="true">
             <span className="visually-hidden">모임을 불러오는 중…</span>
             <ul className={styles.grid}>
@@ -272,18 +278,20 @@ export default function HomePage() {
           />
         ) : (
           <ul className={styles.grid} aria-busy={loading || undefined}>
-            {meetings.map((m) => (
+            {meetings.map((m, index) => (
               <MeetingCard
                 key={m.id}
                 meeting={m}
                 hostName={hostNames[m.hostId] ?? null}
                 onNavigate={rememberFeed}
+                eagerArtwork={index < 3}
               />
             ))}
           </ul>
         )}
       </section>
 
+      <FactsBar meetings={available} />
       <HowItWorks />
       <BrandStory />
     </div>

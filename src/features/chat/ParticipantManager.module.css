@@ -95,3 +95,33 @@
   border-radius: var(--radius-control);
   color: var(--color-error-text);
 }
+
+
+.statusLine {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  min-height: 1.5em;
+}
+
+.success, .errorNotice {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+.success { color: var(--color-success-text); background: var(--color-success-bg); }
+.errorNotice { color: var(--color-error-text); background: var(--color-error-bg); }
+
+.row[data-changed='true'] {
+  animation: confirmedRow 300ms var(--ease-out);
+}
+.list[aria-busy='true'] { opacity: 0.88; }
+@keyframes confirmedRow {
+  from { background: var(--color-success-bg); }
+  to { background: var(--color-surface); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row[data-changed='true'] { animation: none; }
+}

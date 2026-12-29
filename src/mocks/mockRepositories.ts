@@ -10,21 +10,38 @@ import {
   type AnalyticsEventName,
   type AnalyticsSummary,
   type AuthUser,
+  type Inquiry,
   type Meeting,
+  type MeetingDraft,
   type MeetingFilter,
   type MeetingParticipant,
   type Message,
   type Profile,
+  type PromotionStatus,
+  type RestaurantPromotion,
 } from '../types/domain'
 import type {
   AnalyticsRepository,
   AuthRepository,
   ChatRepository,
   MeetingRepository,
+  PartnersRepository,
   Repositories,
+  SupportRepository,
 } from '../services/types'
 import { getSessionId } from '../services/session'
-import { createSeedDatabase, DEMO_USER_ID, type MockDatabase, type StoredMeeting } from './seedData'
+import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../features/partners/promotionMeeting'
+import { parseMeetingLocationPin, sameMeetingLocationPin, validateMeetingLocationPin } from '../features/meetings/meetingLocationPin'
+import { demoHostPortrait } from '../features/auth/demo/demoPortraits'
+import { avatarMockDataUrl, isAvatarMockDataUrl, isAvatarPathForUser, newAvatarPath, readAvatarBlob } from '../features/auth/profileAvatarData'
+import {
+  createSeedDatabase,
+  DEMO_USER_ID,
+  type MockDatabase,
+  type StoredInquiry,
+  type StoredMeeting,
+  type StoredPromotion,
+} from './seedData'
 
 const DB_KEY = 'ieum.mock.db.v1'
 const CURRENT_USER_KEY = 'ieum.mock.currentUserId'
@@ -37,11 +54,39 @@ function loadDb(): MockDatabase {
   const raw = localStorage.getItem(DB_KEY)
   if (raw) {
     try {
-      const parsed = JSON.parse(raw) as MockDatabase
-      if (parsed.version === 1) {
-        // 예전 버전이 저장해 둔 비밀번호가 남아 있으면 바로 지웁니다.
-        if (parsed.users.some((u) => 'password' in u)) saveDb(parsed)
-        return parsed
+      const parsed = JSON.parse(raw) as Partial<MockDatabase>
+      if (parsed.version === 1 && Array.isArray(parsed.users) && Array.isArray(parsed.meetings)) {
+        let dirty = parsed.users.some((u) => 'password' in u)
+        if (!Array.isArray(parsed.inquiries) || !Array.isArray(parsed.promotions)) {
+          const seeded = createSeedDatabase()
+          parsed.inquiries ??= seeded.inquiries
+          parsed.promotions ??= seeded.promotions
+          dirty = true
+        }
+        const normalized = parsed as MockDatabase
+        for (const profile of normalized.profiles) {
+          if ((profile.avatarPath != null || profile.avatarUrl != null) &&
+              !(isAvatarPathForUser(profile.avatarPath, profile.id) && isAvatarMockDataUrl(profile.avatarUrl))) {
+            profile.avatarPath = null
+            profile.avatarUrl = null
+            dirty = true
+          }
+          if ('avatarCleanupWarning' in profile) {
+            delete profile.avatarCleanupWarning
+            dirty = true
+          }
+        }
+        for (const meeting of normalized.meetings) {
+          // Legacy text is safe to retain; discard any invalid stored pin
+          // rather than keeping malformed/raw provider metadata in storage.
+          if (meeting.locationPin != null && !parseMeetingLocationPin(meeting.locationPin)) {
+            meeting.locationPin = null
+            dirty = true
+          }
+        }
+        // 예전 버전이 저장해 둔 비밀번호가 남아 있거나 Phase 2 컬렉션이 없으면 보강합니다.
+        if (dirty) saveDb(normalized)
+        return normalized
       }
     } catch {
       // 손상된 데이터는 새 시드로 교체
@@ -95,7 +140,7 @@ function effectiveStatus(meeting: StoredMeeting): Meeting['status'] {
 }
 
 function withCount(db: MockDatabase, meeting: StoredMeeting): Meeting {
-  return { ...meeting, status: effectiveStatus(meeting), confirmedCount: confirmedCount(db, meeting.id) }
+  return { ...meeting, locationPin: parseMeetingLocationPin(meeting.locationPin), status: effectiveStatus(meeting), confirmedCount: confirmedCount(db, meeting.id) }
 }
 
 /** 확정 인원(호스트 포함)이 정원에 닿으면 FULL, 자리가 나면 다시 OPEN (수동 CLOSED 는 유지) */
@@ -199,7 +244,13 @@ const mockAuth: AuthRepository = {
 
   async getProfile(userId) {
     await delay()
-    return loadDb().profiles.find((p) => p.id === userId) ?? null
+    const profile = loadDb().profiles.find((p) => p.id === userId)
+    return profile ? {
+      ...profile,
+      avatarPath: profile.avatarPath ?? null,
+      avatarUrl: profile.avatarUrl ?? null,
+      demoHostPortraitUrl: demoHostPortrait(profile),
+    } : null
   },
 
   async getNicknames(userIds) {
@@ -211,15 +262,61 @@ const mockAuth: AuthRepository = {
   async updateProfile(userId, update) {
     await delay()
     return mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('본인의 프로필만 수정할 수 있어요.')
       const profile = db.profiles.find((p) => p.id === userId)
       if (!profile) throw new Error('프로필을 찾을 수 없어요.')
-      Object.assign(profile, update)
+      if (update.nickname !== undefined) profile.nickname = update.nickname
+      if (update.bio !== undefined) profile.bio = update.bio
+      if (update.preferredCategories !== undefined) profile.preferredCategories = update.preferredCategories
+      if (update.preferredArea !== undefined) profile.preferredArea = update.preferredArea
       return { ...profile } satisfies Profile
     })
   },
+
+  async updateAvatar(userId, blob) {
+    await delay()
+    if (currentUser(loadDb())?.id !== userId) throw new Error('본인의 프로필 사진만 저장할 수 있어요.')
+    const dataUrl = avatarMockDataUrl(await readAvatarBlob(blob))
+    return mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('로그인 계정이 변경되었어요.')
+      const profile = db.profiles.find((p) => p.id === userId)
+      if (!profile) throw new Error('프로필을 찾을 수 없어요.')
+      const otherBytes = db.profiles.reduce((n, p) => n + (p.id === userId ? 0 : p.avatarUrl?.length ?? 0), 0)
+      if (otherBytes + dataUrl.length > 2_750_000) throw new Error('체험 사진 저장 공간이 부족해요.')
+      profile.avatarPath = newAvatarPath(userId)
+      profile.avatarUrl = dataUrl
+      return { ...profile }
+    })
+  },
+
+  async removeAvatar(userId) {
+    await delay()
+    return mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('본인의 프로필 사진만 삭제할 수 있어요.')
+      const profile = db.profiles.find((p) => p.id === userId)
+      if (!profile) throw new Error('프로필을 찾을 수 없어요.')
+      profile.avatarPath = null
+      profile.avatarUrl = null
+      return { ...profile }
+    })
+  },
+
 }
 
 // ---------------------------------------------------------------- Meetings
+
+/** Match the real adapter's allowlist; do not copy arbitrary client fields. */
+function meetingDraftFields(draft: MeetingDraft) {
+  return {
+    title: draft.title,
+    menuCategory: draft.menuCategory,
+    location: draft.location,
+    meetAt: draft.meetAt,
+    maxParticipants: draft.maxParticipants,
+    description: draft.description,
+    estimatedCost: draft.estimatedCost ?? null,
+  }
+}
 
 const mockMeetings: MeetingRepository = {
   async list(filter = {}) {
@@ -241,9 +338,10 @@ const mockMeetings: MeetingRepository = {
   async create(hostId, draft) {
     await delay()
     return mutate((db) => {
+      if (currentUser(db)?.id !== hostId) throw new Error('본인만 모임을 만들 수 있어요.')
       const meeting: StoredMeeting = {
-        ...draft,
-        estimatedCost: draft.estimatedCost ?? null,
+        ...meetingDraftFields(draft),
+        locationPin: validateMeetingLocationPin(draft.locationPin),
         id: `meeting-${crypto.randomUUID()}`,
         hostId,
         status: 'OPEN',
@@ -259,11 +357,17 @@ const mockMeetings: MeetingRepository = {
     return mutate((db) => {
       const meeting = db.meetings.find((m) => m.id === id)
       if (!meeting) throw new Error('모임을 찾을 수 없어요.')
+      if (currentUser(db)?.id !== meeting.hostId) throw new Error('모임 호스트만 수정할 수 있어요.')
       if (draft.maxParticipants !== meeting.maxParticipants && draft.maxParticipants < confirmedCount(db, id) + 1) {
         throw new Error('이미 확정된 인원보다 최대 인원을 줄일 수 없어요.')
       }
       // A persisted CLOSED status stays closed, including after rescheduling.
-      Object.assign(meeting, draft)
+      const oldPin = parseMeetingLocationPin(meeting.locationPin)
+      const proposedPin = draft.locationPin === undefined ? oldPin : validateMeetingLocationPin(draft.locationPin)
+      const locationPin = draft.location !== meeting.location && sameMeetingLocationPin(proposedPin, oldPin)
+        ? null
+        : proposedPin
+      Object.assign(meeting, meetingDraftFields(draft), { locationPin })
       syncMeetingStatus(db, id)
       return withCount(db, meeting)
     })
@@ -517,6 +621,273 @@ const mockAnalytics: AnalyticsRepository = {
   },
 }
 
+// ---------------------------------------------------------------- Support (고객 소통 창구)
+
+function nicknameOf(db: MockDatabase, userId: string): string {
+  return db.profiles.find((p) => p.id === userId)?.nickname ?? '회원'
+}
+
+function isMockAdmin(db: MockDatabase, userId: string, asAdmin?: boolean): boolean {
+  if (asAdmin) return true
+  return db.profiles.find((p) => p.id === userId)?.role === 'ADMIN'
+}
+
+function toInquiry(db: MockDatabase, row: StoredInquiry): Inquiry {
+  return { ...row, authorNickname: nicknameOf(db, row.authorId) }
+}
+
+function validateInquiryDraft(title: string, content: string): { title: string; content: string } {
+  const trimmedTitle = title.trim()
+  const trimmedContent = content.trim()
+  if (trimmedTitle.length < 2 || trimmedTitle.length > 80) {
+    throw new Error('문의 제목은 2~80자 사이로 입력해 주세요.')
+  }
+  if (trimmedContent.length < 10 || trimmedContent.length > 2000) {
+    throw new Error('문의 내용은 10~2,000자 사이로 입력해 주세요.')
+  }
+  return { title: trimmedTitle, content: trimmedContent }
+}
+
+// 관리자 시연은 현재 체험 계정의 글과 다른 작성자의 고정 가상 예시만 사용합니다.
+// 다른 이용자가 브라우저에 입력한 실제·임의 문장을 '관리자' 토글로 공개하지 않습니다.
+const demoSamples = new Map<string, StoredInquiry[]>()
+function getDemoSamples(userId: string) {
+  let samples = demoSamples.get(userId)
+  if (!samples) {
+    samples = createSeedDatabase().inquiries
+      .filter((item) => item.authorId !== userId)
+      .map((item) => ({ ...item, id: `demo-sample-${item.id}` }))
+    demoSamples.set(userId, samples)
+  }
+  return samples
+}
+
+function assertExpectedUser(user: AuthUser | null, expectedUserId?: string) {
+  if (expectedUserId && user?.id !== expectedUserId) {
+    throw new Error('로그인 계정이 바뀌었어요. 다시 시도해 주세요.')
+  }
+}
+
+const mockSupport: SupportRepository = {
+  async list(options) {
+    await delay()
+    const db = loadDb()
+    const user = currentUser(db)
+    if (!user) throw new Error('로그인 후 문의를 확인할 수 있어요.')
+    const admin = isMockAdmin(db, user.id, options?.asAdmin)
+    const own = db.inquiries.filter((item) => item.authorId === user.id)
+    return [...own, ...(admin ? getDemoSamples(user.id) : [])]
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .map((item) => toInquiry(db, item))
+  },
+
+  async create(draft, scope) {
+    await delay()
+    const clean = validateInquiryDraft(draft.title, draft.content)
+    return mutate((db) => {
+      const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
+      if (!user) throw new Error('로그인 후 문의를 등록할 수 있어요.')
+      const now = new Date().toISOString()
+      const created: StoredInquiry = {
+        id: `inq-${crypto.randomUUID()}`,
+        authorId: user.id,
+        category: draft.category,
+        title: clean.title,
+        content: clean.content,
+        status: 'RECEIVED',
+        adminReply: null,
+        repliedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }
+      db.inquiries.unshift(created)
+      return toInquiry(db, created)
+    })
+  },
+
+  async update(id, draft, scope) {
+    await delay()
+    const clean = validateInquiryDraft(draft.title, draft.content)
+    return mutate((db) => {
+      const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
+      if (!user) throw new Error('로그인 후 문의를 수정할 수 있어요.')
+      const target = db.inquiries.find((item) => item.id === id)
+      if (!target) throw new Error('문의를 찾을 수 없어요.')
+      if (target.authorId !== user.id) throw new Error('본인이 작성한 문의만 수정할 수 있어요.')
+      if (target.status !== 'RECEIVED' || target.adminReply !== null) {
+        throw new Error('검토 중이거나 답변 완료된 문의는 수정할 수 없어요.')
+      }
+      target.category = draft.category
+      target.title = clean.title
+      target.content = clean.content
+      target.updatedAt = new Date().toISOString()
+      return toInquiry(db, target)
+    })
+  },
+
+  async reply(id, status, adminReply, options) {
+    await delay()
+    const trimmedReply = adminReply?.trim() || null
+    if (trimmedReply && trimmedReply.length > 2000) {
+      throw new Error('답변은 2,000자 이하로 입력해 주세요.')
+    }
+    if (status === 'ANSWERED' && !trimmedReply) {
+      throw new Error('답변 완료로 변경하려면 답변 내용을 입력해 주세요.')
+    }
+    return mutate((db) => {
+      const user = currentUser(db)
+      assertExpectedUser(user, options?.expectedUserId)
+      if (!user || !isMockAdmin(db, user.id, options?.asAdmin)) {
+        throw new Error('관리자만 답변을 등록하거나 상태를 변경할 수 있어요.')
+      }
+      const target = db.inquiries.find((item) => item.id === id && item.authorId === user.id)
+        ?? getDemoSamples(user.id).find((item) => item.id === id)
+      if (!target) throw new Error('시연할 수 있는 문의를 찾을 수 없어요.')
+      const now = new Date().toISOString()
+      target.status = status
+      target.adminReply = trimmedReply
+      target.repliedAt = trimmedReply ? now : null
+      target.updatedAt = now
+      return toInquiry(db, target)
+    })
+  },
+}
+
+// ---------------------------------------------------------------- Partners (식당 홍보)
+
+function todayLocalKey(): string {
+  return promotionToday()
+}
+
+function effectivePromotionStatus(promo: StoredPromotion): PromotionStatus {
+  if (promo.status === 'CLOSED' || promo.validUntil < todayLocalKey()) return 'CLOSED'
+  return 'ACTIVE'
+}
+
+function toPromotion(db: MockDatabase, row: StoredPromotion): RestaurantPromotion {
+  return {
+    ...row,
+    status: effectivePromotionStatus(row),
+    ownerNickname: nicknameOf(db, row.ownerId),
+  }
+}
+
+function validatePromotionDraft(draft: Omit<StoredPromotion, 'id' | 'ownerId' | 'status' | 'createdAt'>) {
+  const restaurantName = draft.restaurantName.trim()
+  const region = draft.region.trim()
+  const address = draft.address.trim()
+  const benefitTitle = draft.benefitTitle.trim()
+  const benefitDetail = draft.benefitDetail.trim()
+  const usageGuide = draft.usageGuide.trim() || DEFAULT_PROMOTION_GUIDE
+  const contactPhone = draft.contactPhone?.trim() || null
+  if (!restaurantName || restaurantName.length > 60) throw new Error('식당 이름을 1~60자로 입력해 주세요.')
+  if (!region || region.length > 40) throw new Error('지역을 1~40자로 입력해 주세요.')
+  if (region.includes('·')) throw new Error('지역에는 · 기호를 사용할 수 없어요.')
+  if (!address || address.length > 120) throw new Error('상세 주소를 1~120자로 입력해 주세요.')
+  if (benefitTitle.length < 2 || benefitTitle.length > 80) throw new Error('혜택 제목을 2~80자로 입력해 주세요.')
+  if (benefitDetail.length > 500) throw new Error('혜택 상세 설명은 500자 이하로 입력해 주세요.')
+  if (!Number.isInteger(draft.minParticipants) || draft.minParticipants < 2 || draft.minParticipants > 10) {
+    throw new Error('최소 방문 인원은 2~10명 사이의 정수로 입력해 주세요.')
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.validUntil)) throw new Error('유효기간을 올바르게 선택해 주세요.')
+  return {
+    ...draft,
+    restaurantName,
+    region,
+    address,
+    benefitTitle,
+    benefitDetail,
+    usageGuide,
+    contactPhone,
+  }
+}
+
+const mockPartners: PartnersRepository = {
+  async list(filter = {}) {
+    await delay()
+    const db = loadDb()
+    const regionQuery = filter.region?.trim().toLowerCase() ?? ''
+    const user = currentUser(db)
+    const admin = Boolean(user && isMockAdmin(db, user.id))
+    return db.promotions
+      .map((item) => toPromotion(db, item))
+      .filter((item) => {
+        if (filter.menuCategory && item.menuCategory !== filter.menuCategory) return false
+        if (filter.benefitType && item.benefitType !== filter.benefitType) return false
+        if (item.status !== 'ACTIVE' && (filter.activeOnly || (!admin && item.ownerId !== user?.id))) return false
+        if (regionQuery) {
+          const hay = `${item.region} ${item.address} ${item.restaurantName} ${item.benefitTitle}`.toLowerCase()
+          if (!hay.includes(regionQuery)) return false
+        }
+        return true
+      })
+      .sort((a, b) => {
+        if (a.status !== b.status) return a.status === 'ACTIVE' ? -1 : 1
+        return Date.parse(b.createdAt) - Date.parse(a.createdAt)
+      })
+  },
+
+  async create(draft, scope) {
+    await delay()
+    const clean = validatePromotionDraft(draft)
+    if (clean.validUntil < todayLocalKey()) {
+      throw new Error('유효기간은 오늘 이후 날짜로 선택해 주세요.')
+    }
+    return mutate((db) => {
+      const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
+      if (!user) throw new Error('로그인 후 식당 홍보를 등록할 수 있어요.')
+      const created: StoredPromotion = {
+        ...clean,
+        id: `promo-${crypto.randomUUID()}`,
+        ownerId: user.id,
+        status: 'ACTIVE',
+        createdAt: new Date().toISOString(),
+      }
+      db.promotions.unshift(created)
+      return toPromotion(db, created)
+    })
+  },
+
+  async update(id, draft, scope) {
+    await delay()
+    const clean = validatePromotionDraft(draft)
+    return mutate((db) => {
+      const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
+      if (!user) throw new Error('로그인 후 수정할 수 있어요.')
+      const target = db.promotions.find((item) => item.id === id)
+      if (!target) throw new Error('홍보 글을 찾을 수 없어요.')
+      if (target.ownerId !== user.id && !isMockAdmin(db, user.id)) {
+        throw new Error('본인이 등록한 홍보 글만 수정할 수 있어요.')
+      }
+      Object.assign(target, clean)
+      return toPromotion(db, target)
+    })
+  },
+
+  async setStatus(id, status, scope) {
+    await delay()
+    return mutate((db) => {
+      const user = currentUser(db)
+      assertExpectedUser(user, scope?.expectedUserId)
+      if (!user) throw new Error('로그인 후 상태를 변경할 수 있어요.')
+      const target = db.promotions.find((item) => item.id === id)
+      if (!target) throw new Error('홍보 글을 찾을 수 없어요.')
+      if (target.ownerId !== user.id && !isMockAdmin(db, user.id)) {
+        throw new Error('본인이 등록한 홍보 글만 마감하거나 다시 열 수 있어요.')
+      }
+      if (status === 'ACTIVE' && target.validUntil < todayLocalKey()) {
+        throw new Error('유효기간이 지난 홍보는 기간을 갱신한 뒤 재개해 주세요.')
+      }
+      target.status = status
+      return toPromotion(db, target)
+    })
+  },
+}
+
 export function createMockRepositories(): Repositories {
   return {
     mode: 'mock',
@@ -524,5 +895,7 @@ export function createMockRepositories(): Repositories {
     meetings: mockMeetings,
     chat: mockChat,
     analytics: mockAnalytics,
+    support: mockSupport,
+    partners: mockPartners,
   }
 }

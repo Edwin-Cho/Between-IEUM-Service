@@ -114,3 +114,14 @@
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
   }
 }
+
+
+.refreshStatus {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+.refreshContent {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}

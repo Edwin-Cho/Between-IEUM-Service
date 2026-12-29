@@ -33,6 +33,9 @@ export interface AuthUser {
   email: string
 }
 
+/** 사용자 역할 — 관리자 승격은 DB 에서만 부여 (클라이언트 프로필 수정 불가) */
+export type UserRole = 'USER' | 'ADMIN'
+
 /** profiles 테이블 */
 export interface Profile {
   id: string
@@ -41,6 +44,13 @@ export interface Profile {
   preferredCategories: MenuCategory[]
   preferredArea: string
   trustScore: number
+  role?: UserRole
+  avatarPath?: string | null // owner-scoped object key, not a user-supplied URL
+  avatarUrl?: string | null // computed from the key (mock: bounded local WebP data URL)
+  /** Read-only illustration on untouched demo host cards; never an uploaded avatar or a DB column. */
+  demoHostPortraitUrl?: string | null
+  /** Return-only warning: profile change succeeded but an old public object may remain. */
+  avatarCleanupWarning?: string
   createdAt: string // ISO 8601
 }
 
@@ -49,6 +59,11 @@ export type ProfileUpdate = Partial<
   Pick<Profile, 'nickname' | 'bio' | 'preferredCategories' | 'preferredArea'>
 >
 
+/** Only independent, user-chosen pins or Kakao place IDs for linking are persisted. */
+export type MeetingLocationPin =
+  | { provider: 'kakao'; kind: 'manual-pin'; lat: number; lng: number }
+  | { provider: 'kakao'; kind: 'place-link'; placeId: string }
+
 /** meetings 테이블 + 확정 참여 인원 수(파생 값) */
 export interface Meeting {
   id: string
@@ -56,6 +71,7 @@ export interface Meeting {
   title: string
   menuCategory: MenuCategory
   location: string
+  locationPin?: MeetingLocationPin | null // optional independent pin or Kakao link
   meetAt: string // ISO 8601
   maxParticipants: number // 호스트 포함 최대 인원 (2 이상)
   status: MeetingStatus
@@ -70,7 +86,7 @@ export interface Meeting {
 /** 모집글 작성/수정 입력값 */
 export type MeetingDraft = Pick<
   Meeting,
-  'title' | 'menuCategory' | 'location' | 'meetAt' | 'maxParticipants' | 'description' | 'estimatedCost'
+  'title' | 'menuCategory' | 'location' | 'locationPin' | 'meetAt' | 'maxParticipants' | 'description' | 'estimatedCost'
 >
 
 /** meeting_participants 테이블 */
@@ -158,4 +174,84 @@ export interface AnalyticsSummary {
   chattedConfirmedMatches: number
   /** 깔때기 단계별 고유 세션 수 (ANALYTICS_FUNNEL 순서). 예전 RPC 응답에는 없을 수 있어 빈 배열로 보강 */
   funnelSessions: FunnelSessionStep[]
+}
+
+// ---------------------------------------------------------------------
+// Phase 2 확장 도메인 타입 (고객 소통 창구 · 식당 홍보)
+// ---------------------------------------------------------------------
+
+/** 고객 소통 창구 문의 유형 */
+export const INQUIRY_CATEGORIES = ['SUGGESTION', 'BUG', 'SAFETY', 'PARTNER', 'ETC'] as const
+export type InquiryCategory = (typeof INQUIRY_CATEGORIES)[number]
+
+/** 고객 소통 창구 처리 상태: 접수됨 / 검토 중 / 답변 완료 */
+export type InquiryStatus = 'RECEIVED' | 'IN_REVIEW' | 'ANSWERED'
+
+/** inquiries 테이블 — 작성자 본인과 관리자만 열람 가능 */
+export interface Inquiry {
+  id: string
+  authorId: string
+  authorNickname: string
+  category: InquiryCategory
+  title: string
+  content: string
+  status: InquiryStatus
+  adminReply: string | null
+  repliedAt: string | null
+  createdAt: string // ISO 8601
+  updatedAt: string // ISO 8601
+}
+
+/** 문의 작성·수정 입력값 */
+export type InquiryDraft = Pick<Inquiry, 'category' | 'title' | 'content'>
+
+/** 식당 홍보 혜택 유형: 할인율 / 무료 메뉴·음료 / 단체 특전 */
+export const PROMOTION_BENEFIT_TYPES = ['DISCOUNT', 'FREEBIE', 'GROUP_SET'] as const
+export type PromotionBenefitType = (typeof PROMOTION_BENEFIT_TYPES)[number]
+
+/** 식당 홍보 상태: 진행 중 / 종료 */
+export type PromotionStatus = 'ACTIVE' | 'CLOSED'
+
+/** restaurant_promotions 테이블 */
+export interface RestaurantPromotion {
+  id: string
+  ownerId: string
+  ownerNickname: string
+  restaurantName: string
+  menuCategory: MenuCategory
+  region: string
+  address: string
+  benefitType: PromotionBenefitType
+  benefitTitle: string
+  benefitDetail: string
+  minParticipants: number
+  validUntil: string // YYYY-MM-DD
+  usageGuide: string
+  contactPhone: string | null
+  status: PromotionStatus
+  createdAt: string // ISO 8601
+}
+
+/** 식당 홍보 등록·수정 입력값 */
+export type PromotionDraft = Pick<
+  RestaurantPromotion,
+  | 'restaurantName'
+  | 'menuCategory'
+  | 'region'
+  | 'address'
+  | 'benefitType'
+  | 'benefitTitle'
+  | 'benefitDetail'
+  | 'minParticipants'
+  | 'validUntil'
+  | 'usageGuide'
+  | 'contactPhone'
+>
+
+/** 식당 홍보 목록 필터 */
+export interface PromotionFilter {
+  menuCategory?: MenuCategory
+  region?: string
+  benefitType?: PromotionBenefitType
+  activeOnly?: boolean
 }

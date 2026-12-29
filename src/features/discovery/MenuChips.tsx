@@ -1,7 +1,8 @@
-import type { FocusEvent } from 'react'
+import { useLayoutEffect, useRef, type FocusEvent } from 'react'
 import { Chip } from '../../components/ui'
 import { MENU_CATEGORIES } from '../../types/domain'
 import styles from './MenuChips.module.css'
+import { useSlidingIndicator } from './useSlidingIndicator'
 
 export interface MenuChipsProps {
   /** 현재 menu URL 값 ('' = 전체) */
@@ -23,9 +24,26 @@ function revealOnKeyboardFocus(event: FocusEvent<HTMLButtonElement>) {
 /** 퀵 메뉴 칩 — FilterBar 의 메뉴 선택과 같은 menu URL 상태를 읽고 씀 */
 export function MenuChips({ value, onChange }: MenuChipsProps) {
   const current = CHIPS.some((c) => c.value === value) ? value : ''
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const { containerRef, indicatorRef } = useSlidingIndicator<HTMLDivElement, HTMLSpanElement>('button[aria-pressed="true"]', current)
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    const active = containerRef.current?.querySelector<HTMLElement>('button[aria-pressed="true"]')
+    if (!scroller || !active) return
+    const region = scroller.getBoundingClientRect()
+    const selected = active.getBoundingClientRect()
+    const left = region.left + 12
+    const right = region.right - 12
+    const delta = selected.left < left ? selected.left - left : selected.right > right ? selected.right - right : 0
+    if (delta) scroller.scrollBy({
+      left: delta,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }, [current, containerRef])
   return (
-    <div className={styles.scroller}>
-      <div role="group" aria-label="메뉴 빠르게 고르기" className={styles.chips}>
+    <div className={styles.scroller} ref={scrollerRef}>
+      <div ref={containerRef} role="group" aria-label="메뉴 빠르게 고르기" className={styles.chips}>
+        <span ref={indicatorRef} className={styles.indicator} aria-hidden="true" data-testid="menu-selection-indicator" />
         {CHIPS.map((chip) => (
           <Chip
             key={chip.label}

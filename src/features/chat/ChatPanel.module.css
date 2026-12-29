@@ -335,3 +335,87 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Entry motion is applied to the content only. The list row never shifts its
+   layout box, so the stored reading anchor remains exact during a reveal. */
+@keyframes incomingMessage {
+  from { opacity: .48; transform: translate(-9px, 5px) scale(.975); }
+  to { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+@keyframes outgoingMessage {
+  from { opacity: .48; transform: translate(9px, 5px) scale(.975); }
+  75% { opacity: 1; transform: translate(-1px, 0) scale(1.008); }
+  to { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+@keyframes newMessageHint {
+  from { opacity: .5; transform: translateY(8px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.log {
+  overflow-x: hidden;
+  overflow-anchor: none;
+  overscroll-behavior-y: contain;
+  background: linear-gradient(180deg, var(--color-surface-inset), var(--color-bg) 170px);
+}
+
+.message[data-chat-entry='incoming'] .content {
+  transform-origin: bottom left;
+  animation: incomingMessage 240ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.message[data-chat-entry='outgoing'] .content {
+  transform-origin: bottom right;
+  animation: outgoingMessage 260ms cubic-bezier(.2, .72, .28, 1) both;
+}
+
+.bubble { box-shadow: 0 1px 2px rgb(40 28 20 / .045); }
+
+.newWrap { animation: newMessageHint 180ms var(--ease-out) both; }
+.newWrap .newButton { box-shadow: var(--shadow-card); }
+
+.composerMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 19px;
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+}
+
+.sendStatus { display: inline-flex; align-items: center; gap: 4px; }
+.sendStatus[data-state='sent'] { color: var(--color-success-text); }
+.charCount { font-variant-numeric: tabular-nums; }
+
+.form .send { min-width: 94px; }
+.sendIcon { transition: transform var(--duration-fast) var(--ease-out); }
+.send[data-chat-send-ready='true']:is(:hover, :focus-visible) .sendIcon { transform: translate(2px, -2px); }
+
+.sendWarning, .refreshNotice {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-warning-text) 20%, var(--color-border));
+  border-radius: var(--radius-control);
+  color: var(--color-warning-text);
+  background-color: var(--color-warning-bg);
+  font-size: var(--text-label);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.refreshNotice { margin: var(--space-2) var(--space-4); }
+
+@media (max-width: 359px) {
+  .form .send { min-width: 82px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message[data-chat-entry] .content, .newWrap { animation: none; }
+  .sendIcon { transition: none; }
+  .send[data-chat-send-ready='true']:is(:hover, :focus-visible) .sendIcon { transform: none; }
+}

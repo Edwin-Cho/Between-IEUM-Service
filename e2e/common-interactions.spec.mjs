@@ -1,0 +1,95 @@
+import { test, expect } from '@playwright/test'
+
+async function signIn(page) {
+  await page.goto('/profile')
+  await page.getByRole('button', { name: '체험 계정으로 시작하기' }).click()
+  await expect(page.getByRole('heading', { name: /이음체험 회원님/ })).toBeVisible()
+}
+
+test('shared loading button reserves its width, remains disabled, and exposes only the pending name', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/recommend')
+  const idle = page.getByRole('button', { name: '오늘의 메뉴 추천받기', exact: true })
+  const original = await idle.boundingBox()
+  expect(original.height).toBeGreaterThanOrEqual(44)
+  await idle.click()
+  const pending = page.getByRole('button', { name: '메뉴 고르는 중…', exact: true })
+  await expect(pending).toHaveAttribute('aria-busy', 'true')
+  await expect(pending).toBeDisabled()
+  const busyBox = await pending.boundingBox()
+  expect(Math.abs(busyBox.width - original.width)).toBeLessThan(1)
+  expect(Math.abs(busyBox.height - original.height)).toBeLessThan(1)
+  await expect(idle).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '다른 메뉴 다시 뽑기', exact: true })).toBeEnabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('shared chips avoid neighbor movement and invalid inputs keep the same control size', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signIn(page)
+  const chip = page.getByRole('button', { name: '닭갈비', exact: true })
+  const neighbor = page.getByRole('button', { name: '전골', exact: true })
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  await chip.scrollIntoViewIfNeeded()
+  await chip.focus()
+  const from = await chip.boundingBox()
+  const adjacent = await neighbor.boundingBox()
+  await page.keyboard.press('Space')
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  expect(await chip.boundingBox()).toEqual(from)
+  expect(await neighbor.boundingBox()).toEqual(adjacent)
+  const motions = await chip.evaluate(node => node.getAnimations({ subtree: true }).map(a => a.effect?.getComputedTiming().duration ?? 0))
+  expect(motions.every(duration => Number(duration) === 0)).toBe(true)
+
+  await page.goto('/meetings/new')
+  const title = page.locator('#meeting-title')
+  await expect(title).toBeVisible()
+  const input = await title.boundingBox()
+  await page.locator('form button[type="submit"]').click()
+  await expect(title).toHaveAttribute('aria-invalid', 'true')
+  const invalid = await title.boundingBox()
+  expect(invalid.width).toEqual(input.width)
+  expect(invalid.height).toEqual(input.height)
+  expect(await title.evaluate(e => getComputedStyle(e).borderTopWidth)).toBe('1px')
+})
+
+test('shared native modal blocks the background and wraps keyboard focus in both directions', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signIn(page)
+  await page.goto('/meetings/new')
+  const field = page.locator('#meeting-title')
+  await field.fill('공통 대화상자 검수')
+  const cancel = page.getByRole('button', { name: '취소', exact: true })
+  await cancel.click()
+  const dialog = page.getByRole('dialog', { name: '작성을 그만둘까요?' })
+  await expect(dialog).toBeVisible()
+  expect(await dialog.evaluate(d => d.matches(':modal') && d.contains(document.activeElement))).toBe(true)
+  expect(await field.evaluate(input => { input.focus(); return document.activeElement === input })).toBe(false)
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let i=0;i<6;i++) {
+      await page.keyboard.press(key)
+      expect(await dialog.evaluate(d => d.contains(document.activeElement))).toBe(true)
+    }
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(cancel).toBeFocused()
+  expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+})
+
+test('toast stays visible while focused, then resumes the normal timeout on blur', async ({ page }) => {
+  await page.clock.install()
+  await signIn(page)
+  await page.getByRole('button', { name: '정보 저장하기' }).click()
+  const message = page.getByText('프로필을 저장했어요.', { exact: true })
+  await expect(message).toBeVisible()
+  const close = message.locator('..').getByRole('button', { name: '알림 닫기' })
+  await close.focus()
+  await page.clock.runFor(4500)
+  await expect(message).toBeVisible()
+  await page.locator('#profile-nickname').focus()
+  // Pointer position also deliberately leaves the fixed toast area.
+  await page.mouse.move(5, 400)
+  await page.clock.runFor(4500)
+  await expect(message).toHaveCount(0)
+})

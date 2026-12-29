@@ -175,3 +175,23 @@
 .detail:hover {
   color: var(--color-text);
 }
+
+
+.selected::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-2) auto var(--space-2) 2px;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-action);
+  pointer-events: none;
+}
+.select:active .face { transform: scale(0.97); }
+.face { transition: transform var(--duration-fast) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .item, .face, .detail { transition: none; }
+  .select:active .face { transform: none; }
+}
+@media (forced-colors: active) {
+  .selected::before { background: Highlight; }
+}
