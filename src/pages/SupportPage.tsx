@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Lock, MessageSquarePlus, Pencil, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, Clock, Eye, Lock, MessageSquarePlus, Pencil, ShieldCheck } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -40,6 +40,16 @@ const STATUS_META: Record<InquiryStatus, { label: string; variant: BadgeVariant 
   RECEIVED: { label: '접수됨', variant: 'neutral' },
   IN_REVIEW: { label: '검토 중', variant: 'pending' },
   ANSWERED: { label: '답변 완료', variant: 'open' },
+}
+
+const STATUS_STEPS: readonly { status: InquiryStatus; label: string; icon: typeof Clock }[] = [
+  { status: 'RECEIVED', label: '접수됨', icon: Clock },
+  { status: 'IN_REVIEW', label: '검토 중', icon: Eye },
+  { status: 'ANSWERED', label: '답변 완료', icon: CheckCircle2 },
+]
+
+function statusStepIndex(status: InquiryStatus): number {
+  return STATUS_STEPS.findIndex((s) => s.status === status)
 }
 
 const STATUS_OPTIONS: { value: InquiryStatus; label: string }[] = [
@@ -392,7 +402,13 @@ export default function SupportPage() {
           </section>
 
           {selected && (
-            <Card as="article" padding="lg" className={styles.detail} aria-labelledby="inquiry-detail-title">
+            <Card
+              key={selected.id}
+              as="article"
+              padding="lg"
+              className={styles.detail}
+              aria-labelledby="inquiry-detail-title"
+            >
               <div className={styles.detailHeader}>
                 <div className={styles.itemTop}>
                   <span className={styles.itemBadges}>
@@ -417,6 +433,29 @@ export default function SupportPage() {
                   작성자 {selected.authorNickname} · {formatDateTime(selected.createdAt)}
                 </span>
               </div>
+
+              <ol className={styles.stepper} aria-label="문의 처리 단계">
+                {STATUS_STEPS.map(({ status, label, icon: StepIcon }, idx) => {
+                  const currentIdx = statusStepIndex(selected.status)
+                  const done = idx <= currentIdx
+                  const isAnswered = selected.status === 'ANSWERED' && done
+                  return (
+                    <li
+                      key={status}
+                      className={`${styles.stepItem} ${done ? styles.stepDone : ''} ${isAnswered ? styles.stepAnswered : ''}`}
+                      aria-current={idx === currentIdx ? 'step' : undefined}
+                    >
+                      <span className={styles.stepTrack} aria-hidden="true">
+                        <span className={styles.stepFill} />
+                      </span>
+                      <span className={styles.stepLabel}>
+                        <StepIcon size={13} aria-hidden="true" />
+                        <span>{label}</span>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ol>
 
               <p className={styles.detailBody}>{selected.content}</p>
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Calendar, MapPin, Pencil, Phone, Plus, Store, Tag, Ticket } from 'lucide-react'
+import { Calendar, Check, Copy, MapPin, Pencil, Phone, Plus, Store, Tag, Ticket } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -51,6 +51,16 @@ const FORM_BENEFIT_OPTIONS = PROMOTION_BENEFIT_TYPES.map((value) => ({ value, la
 
 function formatValidUntil(dateStr: string): string {
   return `${dateStr.replace(/-/g, '.')}까지`
+}
+
+function getDdayBadge(validUntil: string, isClosed: boolean): { label: string; urgent: boolean } {
+  if (isClosed) return { label: '종료', urgent: false }
+  const today = new Date(`${toLocalDate(new Date())}T00:00:00`).getTime()
+  const target = new Date(`${validUntil}T00:00:00`).getTime()
+  const diffDays = Math.round((target - today) / 86_400_000)
+  if (diffDays < 0) return { label: '종료', urgent: false }
+  if (diffDays === 0) return { label: '오늘 마감', urgent: true }
+  return { label: `D-${diffDays}`, urgent: diffDays <= 5 }
 }
 
 function buildMeetingLinkFromPromotion(promo: RestaurantPromotion): string {
@@ -133,6 +143,7 @@ export default function PartnersPage() {
   const [form, setForm] = useState<FormValues>(emptyForm)
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user) return
@@ -287,6 +298,18 @@ export default function PartnersPage() {
     }
   }
 
+  const handleCopyBenefit = async (promo: RestaurantPromotion) => {
+    const summary = `[IEUM 식당 혜택] ${promo.restaurantName} (${promo.region}) — ${promo.benefitTitle} · ${promo.usageGuide}`
+    try {
+      await navigator.clipboard.writeText(summary)
+      setCopiedId(promo.id)
+      toast.show({ tone: 'success', message: '식당 혜택 안내를 복사했어요.' })
+      window.setTimeout(() => setCopiedId((prev) => (prev === promo.id ? null : prev)), 1800)
+    } catch {
+      toast.show({ tone: 'info', message: promo.benefitTitle })
+    }
+  }
+
   const isAdmin = profile?.role === 'ADMIN'
 
   return (
@@ -408,20 +431,24 @@ export default function PartnersPage() {
         </Card>
       ) : (
         <ul className={styles.grid}>
-          {promotions.map((promo) => {
+          {promotions.map((promo, index) => {
             const isClosed = promo.status === 'CLOSED'
             const canManage = Boolean(user && (promo.ownerId === user.id || isAdmin))
             const isExpired = promo.validUntil < toLocalDate(new Date())
+            const dday = getDdayBadge(promo.validUntil, isClosed)
+            const copied = copiedId === promo.id
 
             return (
               <Card
                 key={promo.id}
                 as="li"
                 padding="none"
+                style={{ animationDelay: `${Math.min(index * 45, 220)}ms` }}
                 className={`${styles.card} ${isClosed ? styles.cardClosed : ''}`}
               >
                 <div className={styles.artworkWrap}>
                   <CategoryArtwork category={promo.menuCategory} className={styles.artwork} />
+                  <span className={`${styles.ddayPill} ${dday.urgent ? styles.ddayUrgent : ''}`}>{dday.label}</span>
                 </div>
 
                 <div className={styles.cardBody}>
@@ -464,13 +491,23 @@ export default function PartnersPage() {
 
                   <div className={styles.cardActions}>
                     {!isClosed ? (
-                      <ButtonLink
-                        to={buildMeetingLinkFromPromotion(promo)}
-                        size="sm"
-                        icon={<Plus size={16} aria-hidden="true" />}
-                      >
-                        이 식당 혜택으로 모임 만들기
-                      </ButtonLink>
+                      <>
+                        <ButtonLink
+                          to={buildMeetingLinkFromPromotion(promo)}
+                          size="sm"
+                          icon={<Plus size={16} aria-hidden="true" />}
+                        >
+                          이 식당 혜택으로 모임 만들기
+                        </ButtonLink>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                          onClick={() => void handleCopyBenefit(promo)}
+                        >
+                          {copied ? '복사됨' : '혜택 복사'}
+                        </Button>
+                      </>
                     ) : (
                       <Badge variant="closed">종료된 혜택이에요</Badge>
                     )}

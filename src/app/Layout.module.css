@@ -91,6 +91,37 @@
   font: inherit;
 }
 
+@keyframes ieumDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ieumSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ieumBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .dropdown {
   position: absolute;
   top: calc(100% + var(--space-1));
@@ -104,6 +135,8 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-raised);
+  transform-origin: top right;
+  animation: ieumDropdownIn var(--duration-base) var(--ease-out);
 }
 
 .dropdownLink {
@@ -216,6 +249,7 @@
   display: flex;
   align-items: flex-end;
   background: rgb(29 27 25 / 38%);
+  animation: ieumBackdropIn var(--duration-fast) var(--ease-out);
 }
 
 .sheet {
@@ -225,6 +259,7 @@
   border-top: 1px solid var(--color-border);
   border-radius: var(--radius-modal) var(--radius-modal) 0 0;
   box-shadow: var(--shadow-overlay);
+  animation: ieumSheetUp var(--duration-base) var(--ease-out);
 }
 
 .sheetHeader {
@@ -461,6 +496,12 @@
 @media (prefers-reduced-motion: reduce) {
   .navLink:active {
     transform: none;
+  }
+
+  .dropdown,
+  .sheetBackdrop,
+  .sheet {
+    animation: none;
   }
 }
 

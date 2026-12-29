@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ExternalLink, LocateFixed, MapPin, Phone, Plus, Search, Utensils } from 'lucide-react'
-import { Badge, Button, ButtonLink, Card, Chip, EmptyState, Input, Skeleton } from '../components/ui'
+import { Check, Copy, ExternalLink, LocateFixed, MapPin, Phone, Plus, Search, Utensils } from 'lucide-react'
+import { Badge, Button, ButtonLink, Card, Chip, EmptyState, Input, Skeleton, useToast } from '../components/ui'
 import { MENU_CATEGORIES, type MenuCategory } from '../types/domain'
 import {
   buildMeetingLinkFromRestaurant,
@@ -46,7 +46,28 @@ function escapeHtml(value: string): string {
   })
 }
 
+/** 샘플 권역 핀 보드용 상대 좌표(15%~85% 범위 내 배치) */
+function pinPositions(items: readonly RestaurantItem[]): { item: RestaurantItem; x: number; y: number }[] {
+  const visible = items.slice(0, 6)
+  if (visible.length === 0) return []
+  const lats = visible.map((i) => i.lat)
+  const lngs = visible.map((i) => i.lng)
+  const minLat = Math.min(...lats)
+  const maxLat = Math.max(...lats)
+  const minLng = Math.min(...lngs)
+  const maxLng = Math.max(...lngs)
+  const latSpan = maxLat - minLat
+  const lngSpan = maxLng - minLng
+
+  return visible.map((item, idx) => {
+    const x = lngSpan > 0.0002 ? 18 + ((item.lng - minLng) / lngSpan) * 64 : 24 + ((idx * 23) % 52)
+    const y = latSpan > 0.0002 ? 78 - ((item.lat - minLat) / latSpan) * 56 : 28 + ((idx * 19) % 48)
+    return { item, x, y }
+  })
+}
+
 export default function RestaurantsPage() {
+  const toast = useToast()
   const [coords, setCoords] = useState<Coordinates>({
     lat: DEFAULT_DISTRICT.lat,
     lng: DEFAULT_DISTRICT.lng,
@@ -58,6 +79,8 @@ export default function RestaurantsPage() {
   const [keyword, setKeyword] = useState('')
   const [submittedKeyword, setSubmittedKeyword] = useState('')
   const [category, setCategory] = useState<MenuCategory | ''>('')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const [sdkMode, setSdkMode] = useState<'loading' | 'kakao' | 'sample'>(() =>
     getKakaoMapKey() ? 'loading' : 'sample',
   )
@@ -95,7 +118,6 @@ export default function RestaurantsPage() {
     )
   }, [])
 
-  // 진입 시 1회 현재 위치 요청 (콜백에서만 상태 갱신)
   useEffect(() => {
     if (!('geolocation' in navigator)) return
     let active = true
@@ -121,7 +143,6 @@ export default function RestaurantsPage() {
     }
   }, [])
 
-  // Kakao Maps SDK 로드 (키가 있을 때만)
   useEffect(() => {
     if (!getKakaoMapKey()) return
     let active = true
@@ -165,6 +186,7 @@ export default function RestaurantsPage() {
         title: item.name,
       })
       maps.event.addListener(marker, 'click', () => {
+        setSelectedId(item.id)
         const iw = new maps.InfoWindow({
           content: `<div style="padding:6px 10px;font-size:12px;color:#1D1B19;white-space:nowrap;">${escapeHtml(item.name)}</div>`,
         })
@@ -190,7 +212,6 @@ export default function RestaurantsPage() {
 
   const kakaoQueryKey = `${coords.lat}:${coords.lng}:${submittedKeyword}:${category}`
 
-  // Kakao Places 검색 (실제 SDK 모드일 때만 비동기 콜백에서 상태 갱신)
   useEffect(() => {
     if (sdkMode !== 'kakao' || !kakaoRef.current) return
     let active = true
@@ -253,8 +274,12 @@ export default function RestaurantsPage() {
   }, [sdkMode, coords, submittedKeyword, category, kakaoQueryKey, sampleResults, syncMarkers])
 
   const searching = sdkMode === 'loading' || (sdkMode === 'kakao' && kakaoResult?.key !== kakaoQueryKey)
-  const results = sdkMode === 'kakao' ? (kakaoResult?.key === kakaoQueryKey ? kakaoResult.items : []) : sampleResults
+  const results = useMemo(
+    () => (sdkMode === 'kakao' ? (kakaoResult?.key === kakaoQueryKey ? kakaoResult.items : []) : sampleResults),
+    [sdkMode, kakaoResult, kakaoQueryKey, sampleResults],
+  )
   const searchError = sdkMode === 'kakao' && kakaoResult?.key === kakaoQueryKey ? kakaoResult.error : null
+  const plottedPins = useMemo(() => pinPositions(results), [results])
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -262,6 +287,7 @@ export default function RestaurantsPage() {
   }
 
   const handleSelectDistrict = (district: (typeof SEOUL_DISTRICTS)[number]) => {
+    setSelectedId(null)
     setCoords({
       lat: district.lat,
       lng: district.lng,
@@ -271,10 +297,28 @@ export default function RestaurantsPage() {
     setGeoStatus(`${district.label} 권역 인기 식당을 거리순으로 보여 드려요.`)
   }
 
+  const handlePinSelect = (item: RestaurantItem) => {
+    setSelectedId(item.id)
+    const cardEl = document.getElementById(`restaurant-card-${item.id}`)
+    cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
+
+  const handleCopyAddress = async (item: RestaurantItem) => {
+    try {
+      await navigator.clipboard.writeText(`${item.name} — ${item.roadAddress}`)
+      setCopiedId(item.id)
+      toast.show({ tone: 'success', message: '식당 이름과 주소를 복사했어요.' })
+      window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800)
+    } catch {
+      toast.show({ tone: 'info', message: item.roadAddress })
+    }
+  }
+
   const handleResetFilters = () => {
     setKeyword('')
     setSubmittedKeyword('')
     setCategory('')
+    setSelectedId(null)
   }
 
   return (
@@ -322,8 +366,31 @@ export default function RestaurantsPage() {
                 <MapPin size={20} aria-hidden="true" />
                 <span>{coords.label}</span>
               </h2>
-              <span className={styles.sampleMapMeta}>반경 1.5km 거리순 · 서울 5대 권역</span>
+              <span className={styles.sampleMapMeta}>핀을 누르면 아래 식당 카드로 바로 이동해요</span>
             </div>
+
+            {plottedPins.length > 0 && (
+              <div className={styles.pinBoard} role="region" aria-label="권역 식당 위치 미리보기">
+                <span className={styles.pinCenter} aria-hidden="true" />
+                {plottedPins.map(({ item, x, y }) => {
+                  const active = selectedId === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      style={{ left: `${x}%`, top: `${y}%` }}
+                      className={`${styles.pinButton} ${active ? styles.pinButtonActive : ''}`}
+                      aria-pressed={active}
+                      onClick={() => handlePinSelect(item)}
+                    >
+                      <MapPin size={12} aria-hidden="true" />
+                      <span>{item.name}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             <div className={styles.districtGrid} role="group" aria-label="서울 주요 권역 빠른 선택">
               {SEOUL_DISTRICTS.map((district) => {
                 const active = coords.districtId === district.id
@@ -413,52 +480,76 @@ export default function RestaurantsPage() {
           />
         ) : (
           <ul className={styles.grid}>
-            {results.map((item) => (
-              <Card key={item.id} as="li" padding="md" className={styles.card}>
-                <div className={styles.cardTop}>
-                  <div className={styles.cardBadges}>
-                    <Badge variant="open">{item.category}</Badge>
-                    <span className={styles.distance}>
-                      <MapPin size={14} aria-hidden="true" />
-                      {formatDistance(item.distanceMeters)}
-                    </span>
-                  </div>
-                  <h3 className={styles.placeName}>{item.name}</h3>
-                  <ul className={styles.metaList}>
-                    <li className={styles.metaItem}>
-                      <MapPin size={14} aria-hidden="true" className={styles.metaIcon} />
-                      <span>{item.roadAddress}</span>
-                    </li>
-                    {item.phone && (
+            {results.map((item, index) => {
+              const highlighted = selectedId === item.id
+              const copied = copiedId === item.id
+              return (
+                <Card
+                  key={item.id}
+                  id={`restaurant-card-${item.id}`}
+                  as="li"
+                  padding="md"
+                  style={{ animationDelay: `${Math.min(index * 40, 200)}ms` }}
+                  className={`${styles.card} ${highlighted ? styles.cardHighlighted : ''}`}
+                  onClick={() => setSelectedId(item.id)}
+                >
+                  <div className={styles.cardTop}>
+                    <div className={styles.cardBadges}>
+                      <Badge variant="open">{item.category}</Badge>
+                      <span className={styles.distance}>
+                        <MapPin size={14} aria-hidden="true" />
+                        {formatDistance(item.distanceMeters)}
+                      </span>
+                    </div>
+                    <h3 className={styles.placeName}>{item.name}</h3>
+                    <ul className={styles.metaList}>
                       <li className={styles.metaItem}>
-                        <Phone size={14} aria-hidden="true" className={styles.metaIcon} />
-                        <span>{item.phone}</span>
+                        <MapPin size={14} aria-hidden="true" className={styles.metaIcon} />
+                        <span>{item.roadAddress}</span>
                       </li>
-                    )}
-                  </ul>
-                  {item.highlight && <p className={styles.highlight}>{item.highlight}</p>}
-                </div>
+                      {item.phone && (
+                        <li className={styles.metaItem}>
+                          <Phone size={14} aria-hidden="true" className={styles.metaIcon} />
+                          <span>{item.phone}</span>
+                        </li>
+                      )}
+                    </ul>
+                    {item.highlight && <p className={styles.highlight}>{item.highlight}</p>}
+                  </div>
 
-                <div className={styles.cardActions}>
-                  <ButtonLink
-                    to={buildMeetingLinkFromRestaurant(item)}
-                    size="sm"
-                    icon={<Plus size={16} aria-hidden="true" />}
-                  >
-                    이 식당으로 모임 만들기
-                  </ButtonLink>
-                  <a
-                    href={item.placeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.extLink}
-                  >
-                    카카오맵 상세
-                    <ExternalLink size={14} aria-hidden="true" />
-                  </a>
-                </div>
-              </Card>
-            ))}
+                  <div className={styles.cardActions}>
+                    <ButtonLink
+                      to={buildMeetingLinkFromRestaurant(item)}
+                      size="sm"
+                      icon={<Plus size={16} aria-hidden="true" />}
+                    >
+                      이 식당으로 모임 만들기
+                    </ButtonLink>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        void handleCopyAddress(item)
+                      }}
+                    >
+                      {copied ? '복사됨' : '주소 복사'}
+                    </Button>
+                    <a
+                      href={item.placeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={styles.extLink}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      카카오맵
+                      <ExternalLink size={14} aria-hidden="true" />
+                    </a>
+                  </div>
+                </Card>
+              )
+            })}
           </ul>
         )}
       </section>

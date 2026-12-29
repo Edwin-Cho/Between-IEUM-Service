@@ -1,6 +1,30 @@
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pinPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(240 75 55 / 45%);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgb(240 75 55 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(240 75 55 / 0%);
+  }
+}
+
 .page {
   display: grid;
   gap: var(--space-6);
+  animation: fadeUp var(--duration-enter) var(--ease-out);
 }
 
 .header {
@@ -95,7 +119,6 @@
   gap: var(--space-4);
   padding: var(--space-5);
   background: var(--color-hero);
-  border-bottom: 1px solid var(--color-border);
 }
 
 .sampleMapTop {
@@ -120,6 +143,71 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 인터랙티브 서울 권역 핀 보드 (샘플 모드 전용) */
+.pinBoard {
+  position: relative;
+  height: 200px;
+  border-radius: var(--radius-card);
+  background-color: var(--color-bg);
+  background-image:
+    linear-gradient(to right, var(--color-border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-border) 1px, transparent 1px);
+  background-size: 32px 32px;
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+
+.pinCenter {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  border: 2px solid var(--color-surface);
+  transform: translate(-50%, -50%);
+  animation: pinPulse 2.2s ease-out infinite;
+  pointer-events: none;
+}
+
+.pinButton {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-border);
+  color: var(--color-text);
+  font-size: var(--text-badge);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transform: translate(-50%, -50%);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.pinButton:hover {
+  z-index: 3;
+  transform: translate(-50%, -54%) scale(1.03);
+}
+
+.pinButtonActive {
+  z-index: 4;
+  background: var(--color-text);
+  border-color: var(--color-text);
+  color: var(--color-surface);
+  transform: translate(-50%, -54%) scale(1.05);
+}
+
 .districtGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -136,11 +224,19 @@
   text-align: left;
   cursor: pointer;
   min-height: var(--target-min);
-  transition: border-color var(--duration-fast) var(--ease-out);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .districtCard:hover {
   border-color: var(--color-control-border);
+  transform: translateY(-1px);
+}
+
+.districtCard:active {
+  transform: scale(var(--press-scale));
 }
 
 .districtCardActive {
@@ -185,6 +281,21 @@
   display: grid;
   gap: var(--space-3);
   align-content: space-between;
+  animation: fadeUp var(--duration-enter) var(--ease-out) both;
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-raised);
+}
+
+.cardHighlighted {
+  border-color: var(--color-text);
+  box-shadow: 0 0 0 1px var(--color-text), var(--shadow-raised);
 }
 
 .cardTop {
@@ -277,6 +388,10 @@
     height: 340px;
   }
 
+  .pinBoard {
+    height: 230px;
+  }
+
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -285,5 +400,27 @@
 @media (min-width: 1024px) {
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page,
+  .card,
+  .pinCenter {
+    animation: none;
+  }
+
+  .card:hover,
+  .districtCard:hover,
+  .districtCard:active,
+  .pinButton:hover,
+  .pinButtonActive {
+    transform: translate(-50%, -50%);
+  }
+
+  .card:hover,
+  .districtCard:hover,
+  .districtCard:active {
+    transform: none;
   }
 }

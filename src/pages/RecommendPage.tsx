@@ -17,6 +17,7 @@ import {
 import styles from '../features/recommend/RecommendPage.module.css'
 
 const MAX_HISTORY = 5
+const REEL_DELAYS_MS = [75, 90, 110, 135, 165]
 
 export default function RecommendPage() {
   const [mealTime, setMealTime] = useState<MealTimeOption>('ANY')
@@ -24,10 +25,11 @@ export default function RecommendPage() {
   const [budget, setBudget] = useState<BudgetOption>('ANY')
   const [excluded, setExcluded] = useState<MenuCategory[]>([])
   const [current, setCurrent] = useState<MenuCandidate | null>(null)
+  const [revealKey, setRevealKey] = useState(0)
   const [relaxedUsed, setRelaxedUsed] = useState(false)
   const [history, setHistory] = useState<MenuCandidate[]>([])
-  const [shuffling, setShuffling] = useState(false)
-  const timerRef = useRef<number | null>(null)
+  const [reelPreview, setReelPreview] = useState<{ item: MenuCandidate; step: number } | null>(null)
+  const timersRef = useRef<number[]>([])
 
   const pool = useMemo(
     () =>
@@ -40,27 +42,22 @@ export default function RecommendPage() {
     [mealTime, partySize, budget, excluded],
   )
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    }
-  }, [])
+  const clearTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id))
+    timersRef.current = []
+  }
+
+  useEffect(() => clearTimers, [])
 
   const toggleExcluded = (category: MenuCategory) => {
     setExcluded((prev) => (prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category]))
   }
 
-  const commitPick = () => {
-    const picked = pickNextMenu(
-      pool.candidates,
-      history.map((h) => h.id),
-    )
-    if (!picked) {
-      setCurrent(null)
-      return
-    }
+  const applyWinner = (picked: MenuCandidate, relaxed: boolean) => {
+    setReelPreview(null)
     setCurrent(picked)
-    setRelaxedUsed(pool.relaxed)
+    setRevealKey((n) => n + 1)
+    setRelaxedUsed(relaxed)
     setHistory((prev) => [picked, ...prev.filter((item) => item.id !== picked.id)].slice(0, MAX_HISTORY))
   }
 
@@ -69,21 +66,46 @@ export default function RecommendPage() {
       setCurrent(null)
       return
     }
+    const winner = pickNextMenu(
+      pool.candidates,
+      history.map((h) => h.id),
+    )
+    if (!winner) return
+
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    if (reducedMotion) {
-      commitPick()
+    if (reducedMotion || pool.candidates.length === 1) {
+      applyWinner(winner, pool.relaxed)
       return
     }
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    setShuffling(true)
-    timerRef.current = window.setTimeout(() => {
-      commitPick()
-      setShuffling(false)
-      timerRef.current = null
-    }, 180)
+
+    clearTimers()
+    let elapsed = 0
+    REEL_DELAYS_MS.forEach((delay, step) => {
+      const candidate = pool.candidates[(step + revealKey) % pool.candidates.length] ?? winner
+      const id = window.setTimeout(() => {
+        setReelPreview({ item: candidate, step })
+      }, elapsed)
+      timersRef.current.push(id)
+      elapsed += delay
+    })
+
+    const finishId = window.setTimeout(() => {
+      applyWinner(winner, pool.relaxed)
+      timersRef.current = []
+    }, elapsed)
+    timersRef.current.push(finishId)
+  }
+
+  const handleSelectHistory = (item: MenuCandidate) => {
+    clearTimers()
+    setReelPreview(null)
+    setCurrent(item)
+    setRevealKey((n) => n + 1)
   }
 
   const handleReset = () => {
+    clearTimers()
+    setReelPreview(null)
     setMealTime('ANY')
     setPartySize('2')
     setBudget('ANY')
@@ -91,6 +113,7 @@ export default function RecommendPage() {
   }
 
   const allExcluded = excluded.length >= MENU_CATEGORIES.length
+  const shuffling = reelPreview !== null
 
   return (
     <div className={styles.page}>
@@ -172,16 +195,23 @@ export default function RecommendPage() {
             </div>
           </div>
 
+          <div className={styles.poolSummary} role="status">
+            <span>현재 추천 후보</span>
+            <strong>{allExcluded ? '0개' : `${pool.candidates.length}개 메뉴 대기 중`}</strong>
+          </div>
+
           <div className={styles.submitRow}>
             <Button
               onClick={handleRecommend}
               disabled={allExcluded || shuffling}
+              loading={shuffling}
+              loadingText="메뉴 고르는 중…"
               icon={current ? <RefreshCw size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
             >
               {current ? '다른 메뉴 다시 뽑기' : '오늘의 메뉴 추천받기'}
             </Button>
             {(mealTime !== 'ANY' || partySize !== '2' || budget !== 'ANY' || excluded.length > 0) && (
-              <Button variant="secondary" onClick={handleReset}>
+              <Button variant="secondary" onClick={handleReset} disabled={shuffling}>
                 조건 초기화
               </Button>
             )}
@@ -199,8 +229,19 @@ export default function RecommendPage() {
                 </Button>
               }
             />
+          ) : reelPreview ? (
+            <Card padding="none" className={styles.resultCard}>
+              <div className={styles.reelOverlay}>
+                <RefreshCw size={28} aria-hidden="true" className={styles.reelSpinner} />
+                <span className={styles.reelLabel}>조건에 맞는 오늘의 한상을 고르고 있어요</span>
+                <div key={reelPreview.step} className={styles.reelDish}>
+                  {reelPreview.item.dishName}
+                </div>
+                <Badge variant="neutral">{reelPreview.item.category}</Badge>
+              </div>
+            </Card>
           ) : current ? (
-            <Card padding="none" className={`${styles.resultCard} ${shuffling ? styles.shuffling : ''}`}>
+            <Card key={revealKey} padding="none" className={`${styles.resultCard} ${styles.resultRevealed}`}>
               <div className={styles.artworkWrap}>
                 <CategoryArtwork category={current.category} className={styles.artwork} loading="eager" />
               </div>
@@ -249,14 +290,24 @@ export default function RecommendPage() {
 
           {history.length > 0 && (
             <Card as="section" padding="md" className={styles.historyCard} aria-label="최근 추천 기록">
-              <h3 className={styles.historyTitle}>최근 추천 기록 ({history.length})</h3>
+              <h3 className={styles.historyTitle}>최근 추천 기록 ({history.length}) · 눌러서 다시 보기</h3>
               <ul className={styles.historyList}>
-                {history.map((item) => (
-                  <li key={item.id} className={styles.historyItem}>
-                    <span className={styles.historyDish}>{item.dishName}</span>
-                    <Badge variant="neutral">{item.category}</Badge>
-                  </li>
-                ))}
+                {history.map((item) => {
+                  const isActive = current?.id === item.id
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`${styles.historyButton} ${isActive ? styles.historyButtonActive : ''}`}
+                        aria-current={isActive ? 'true' : undefined}
+                        onClick={() => handleSelectHistory(item)}
+                      >
+                        <span className={styles.historyDish}>{item.dishName}</span>
+                        <Badge variant={isActive ? 'open' : 'neutral'}>{item.category}</Badge>
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             </Card>
           )}

@@ -1,6 +1,29 @@
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes detailIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .page {
   display: grid;
   gap: var(--space-6);
+  animation: fadeUp var(--duration-enter) var(--ease-out);
 }
 
 .header {
@@ -76,11 +99,20 @@
   border: 1px solid var(--color-border);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .listItem:hover {
   border-color: var(--color-control-border);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card);
+}
+
+.listItem:active {
+  transform: scale(var(--press-scale));
 }
 
 .listItemSelected {
@@ -124,6 +156,7 @@
 .detail {
   display: grid;
   gap: var(--space-4);
+  animation: detailIn var(--duration-base) var(--ease-out);
 }
 
 .detailHeader {
@@ -138,6 +171,64 @@
   font-weight: var(--weight-semibold);
   line-height: var(--line-tight);
   word-break: keep-all;
+}
+
+/* 3단계 처리 현황 스테퍼 (접수됨 → 검토 중 → 답변 완료) */
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  list-style: none;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-inset);
+}
+
+.stepItem {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+}
+
+.stepTrack {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.stepFill {
+  height: 100%;
+  width: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  transition: width 260ms var(--ease-out), background-color 260ms var(--ease-out);
+}
+
+.stepDone .stepFill {
+  width: 100%;
+}
+
+.stepAnswered .stepFill {
+  background: var(--color-success);
+}
+
+.stepLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: var(--weight-medium);
+}
+
+.stepDone .stepLabel {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.stepAnswered .stepLabel {
+  color: var(--color-success-text);
 }
 
 .detailBody {
@@ -195,5 +286,21 @@
 @media (min-width: 900px) {
   .layout {
     grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page,
+  .detail {
+    animation: none;
+  }
+
+  .listItem:hover,
+  .listItem:active {
+    transform: none;
+  }
+
+  .stepFill {
+    transition: none;
   }
 }
