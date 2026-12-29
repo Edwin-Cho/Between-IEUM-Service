@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Compass, Plus, RefreshCw, Sparkles } from 'lucide-react'
-import { Badge, Button, ButtonLink, Card, CategoryArtwork, Chip, EmptyState } from '../components/ui'
+import { Badge, Button, ButtonLink, Card, CategoryArtwork, Chip, EmptyState, SegmentedTabs } from '../components/ui'
 import { MENU_CATEGORIES, type MenuCategory } from '../types/domain'
 import {
   BUDGET_OPTIONS,
@@ -17,10 +17,22 @@ import { MenuReel, MenuRevealCelebration } from '../features/recommend/MenuReel'
 import { MENU_REEL_DURATION_MS, planMenuDraw, type MenuReelPlan } from '../features/recommend/menuReelModel'
 import styles from '../features/recommend/RecommendPage.module.css'
 
+import { useCurrentUser } from '../features/auth/useCurrentUser'
+import { NearbyRecommendations } from '../features/recommend/NearbyRecommendations'
+
+type Mode = 'menu' | 'nearby'
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'menu', label: '메뉴만 추천' },
+  { id: 'nearby', label: '주변 가게 추천' },
+]
+
 const MAX_HISTORY = 5
 
 
 export default function RecommendPage() {
+  const [mode, setMode] = useState<Mode>('menu')
+  const { user, loading } = useCurrentUser()
+  const page = useRef<HTMLDivElement>(null)
   const [mealTime, setMealTime] = useState<MealTimeOption>('ANY')
   const [partySize, setPartySize] = useState<PartySizeOption>('2')
   const [budget, setBudget] = useState<BudgetOption>('ANY')
@@ -133,18 +145,34 @@ export default function RecommendPage() {
     setExcluded([])
   }
 
+  const switchMode = (next: Mode) => {
+    if (next === mode) return
+    clearTimers()
+    setReel(null)
+    setFreshDraw(false)
+    setMode(next)
+  }
+  const returnToMenu = () => {
+    switchMode('menu')
+    requestAnimationFrame(() => page.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus())
+  }
+
   const allExcluded = excluded.length >= MENU_CATEGORIES.length
   const shuffling = reel !== null
 
   return (
-    <div className={styles.page}>
+    <div ref={page} className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>오늘의 메뉴 추천</h1>
         <p className={styles.subtitle}>
-          시간대와 인원, 예산만 골라 주세요. 함께 나눠 먹기 좋은 메뉴를 추천하고 바로 모임으로 연결해 드려요.
+          먹고 싶은 메뉴를 뽑거나, 지금 내 주변에서 함께 갈 식당을 찾아보세요.
         </p>
       </header>
 
+      <SegmentedTabs label="추천 방식" items={MODES} value={mode} onChange={switchMode} renderPanel={(id, active) => !active ? null : id === 'nearby' ? (
+        loading ? <p role="status">계정 상태를 확인하고 있어요. 위치는 아직 요청하지 않아요.</p> :
+        <NearbyRecommendations key={user?.id ?? 'guest'} onMenu={returnToMenu} />
+      ) : (
       <div className={styles.layout}>
         <Card as="section" padding="lg" className={styles.formCard} aria-labelledby="recommend-options-title">
           <h2 id="recommend-options-title" className={styles.sectionLabel}>빠른 메뉴 추천</h2>
@@ -340,6 +368,7 @@ export default function RecommendPage() {
           )}
         </section>
       </div>
+      )} />
     </div>
   )
 }

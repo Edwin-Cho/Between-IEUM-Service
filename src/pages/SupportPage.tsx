@@ -26,6 +26,7 @@ import {
   type Profile,
   type AuthUser,
 } from '../types/domain'
+import { FilterChoiceRail } from '../features/discovery/FilterChoiceRail'
 import styles from '../features/support/SupportPage.module.css'
 
 const CATEGORY_LABELS: Record<InquiryCategory, string> = {
@@ -420,15 +421,17 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
       ) : (
         <div className={styles.layout}>
           <section aria-label="문의 목록" className={`${styles.listPane} ${showMobileDetail ? styles.mobileListHidden : ''}`}>
-            <div className={styles.statusFilterRow} role="group" aria-label="문의 처리 상태 필터">
+            <FilterChoiceRail className={styles.statusFilterRow} label="문의 처리 상태 필터" value={statusFilter}>
               <Chip pressed={statusFilter === ''} onPressedChange={() => changeStatusFilter('')} size="sm">전체 {inquiries.length}</Chip>
               {STATUS_STEPS.map(({ status, label }) => (
                 <Chip key={status} size="sm" pressed={statusFilter === status} onPressedChange={(pressed) => changeStatusFilter(pressed ? status : '')}>
                   {label} {statusCounts[status]}
                 </Chip>
               ))}
-            </div>
-            <p className={styles.listCount} role="status">문의 {filteredInquiries.length}건</p>
+            </FilterChoiceRail>
+            <p className={styles.listCount} role="status" aria-atomic="true">
+              {statusFilter ? STATUS_META[statusFilter].label : '전체'} · 문의 {filteredInquiries.length}건
+            </p>
             {filteredInquiries.length === 0 ? (
               <Card padding="md" className={styles.filteredEmpty}>
                 <p>이 처리 단계에 해당하는 문의가 없어요.</p>

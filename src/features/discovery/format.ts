@@ -58,25 +58,3 @@ export function formatMeetAtLong(iso: string): string {
   const p = parts(date, { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   return `${p.month}월 ${p.day}일 (${p.weekday}) ${p.hour}:${p.minute}`
 }
-
-/** 로컬 시간 기준 YYYY-MM-DD */
-export function toDateKey(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-/** 잘못된 공유 링크의 2월 31일 등이 다른 날로 표시되지 않게 합니다. */
-export function validDateKey(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [year, month, day] = value.split('-').map(Number)
-  return toDateKey(new Date(year, month - 1, day)) === value
-}
-
-/** 오늘, 내일, 이후 5일 */
-export function buildDateOptions(now: Date = new Date()): { value: string; label: string }[] {
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
-    const label = i === 0 ? '오늘' : i === 1 ? '내일' : formatDay(d)
-    return { value: toDateKey(d), label }
-  })
-}

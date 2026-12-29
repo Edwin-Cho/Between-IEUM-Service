@@ -1,0 +1,19 @@
+.rail { position: relative; isolation: isolate; }
+
+/* Keep the pressed button and its check fully legible while this independent marker travels. */
+.marker {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: max(8px, calc(var(--indicator-w, 24px) - 24px));
+  height: 3px;
+  border-radius: 999px;
+  background: var(--color-surface-inset);
+  box-shadow: 0 0 0 1px var(--color-text);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(calc(var(--indicator-x, 0px) + 12px),
+                       calc(var(--indicator-y, 0px) + var(--indicator-h, 0px) - 3px));
+  transition: transform 190ms var(--ease-out), width 190ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) { .marker { transition: none; } }
+@media (forced-colors: active) { .marker { background: Highlight; } }

@@ -1,5 +1,6 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import styles from './SegmentedTabs.module.css'
+import { useSlidingIndicator } from '../../features/discovery/useSlidingIndicator'
 
 export interface SegmentedTabItem<T extends string> {
   id: T
@@ -30,6 +31,7 @@ export function SegmentedTabs<T extends string>({
   className,
 }: SegmentedTabsProps<T>) {
   const baseId = useId()
+  const { containerRef, indicatorRef } = useSlidingIndicator<HTMLDivElement, HTMLSpanElement>('button[aria-selected="true"]', value)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const tabId = (i: number) => `${baseId}-tab-${i}`
   const panelId = (i: number) => `${baseId}-panel-${i}`
@@ -50,7 +52,8 @@ export function SegmentedTabs<T extends string>({
 
   return (
     <div className={className}>
-      <div role="tablist" aria-label={label} className={styles.track}>
+      <div role="tablist" aria-label={label} className={styles.track} ref={containerRef}>
+        <span ref={indicatorRef} className={styles.indicator} aria-hidden="true" data-segment-indicator="" />
         {items.map((item, i) => {
           const active = item.id === value
           return (
