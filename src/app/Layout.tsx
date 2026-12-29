@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ChartColumn,
   ChevronDown,
@@ -113,17 +113,25 @@ function routeTitle(pathname: string): string {
 }
 
 export function Layout() {
-  const { pathname } = useLocation()
+  const { pathname, key: locationKey } = useLocation()
   const mainRef = useRef<HTMLElement>(null)
   const lastTrackedPath = useRef<string | null>(null)
   const desktopMoreRef = useRef<HTMLLIElement>(null)
+  const desktopMoreTrigger = useRef<HTMLButtonElement>(null)
+  const mobileMoreTrigger = useRef<HTMLButtonElement>(null)
+  const mobileSheetRef = useRef<HTMLDialogElement>(null)
+  const mobileCloseRef = useRef<HTMLButtonElement>(null)
   const keyboardOpen = useOnScreenKeyboard()
 
-  const [desktopMorePath, setDesktopMorePath] = useState<string | null>(null)
-  const [mobileSheetPath, setMobileSheetPath] = useState<string | null>(null)
-
-  const desktopMoreOpen = desktopMorePath === pathname
-  const mobileSheetOpen = mobileSheetPath === pathname
+  const [desktopMoreOpen, setDesktopMoreOpen] = useState(false)
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
+  // 현재 history entry에서만 펼침 상태를 유지한다. 뒤로 가기로 이전 메뉴가 다시 열리지 않는다.
+  const [menuLocationKey, setMenuLocationKey] = useState(locationKey)
+  if (menuLocationKey !== locationKey) {
+    setMenuLocationKey(locationKey)
+    setDesktopMoreOpen(false)
+    setMobileSheetOpen(false)
+  }
 
   const desktopMoreActive = DESKTOP_MORE_NAV.some((item) => pathname.startsWith(item.to))
   const mobileMoreActive = MOBILE_MORE_ITEMS.some((item) => pathname.startsWith(item.to))
@@ -145,11 +153,15 @@ export function Layout() {
     if (!desktopMoreOpen) return
     const onPointerDown = (event: MouseEvent) => {
       if (desktopMoreRef.current && !desktopMoreRef.current.contains(event.target as Node)) {
-        setDesktopMorePath(null)
+        setDesktopMoreOpen(false)
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDesktopMorePath(null)
+      if (event.key !== 'Escape') return
+      setDesktopMoreOpen(false)
+      if (desktopMoreRef.current?.contains(document.activeElement)) {
+        desktopMoreTrigger.current?.focus({ preventScroll: true })
+      }
     }
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
@@ -160,12 +172,31 @@ export function Layout() {
   }, [desktopMoreOpen])
 
   useEffect(() => {
-    if (!mobileSheetOpen) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileSheetPath(null)
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const onChange = () => {
+      if (desktop.matches) setMobileSheetOpen(false)
+      else setDesktopMoreOpen(false)
     }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    desktop.addEventListener('change', onChange)
+    return () => desktop.removeEventListener('change', onChange)
+  }, [])
+
+  useLayoutEffect(() => {
+    const sheet = mobileSheetRef.current
+    if (!mobileSheetOpen || !sheet) return
+    const trigger = mobileMoreTrigger.current
+    const previousOverflow = document.body.style.overflow
+
+    // showModal은 브라우저 수준에서 배경을 inert로 만들어 포인터/지원기기의 접근도 막는다.
+    sheet.showModal()
+    document.body.style.overflow = 'hidden'
+    mobileCloseRef.current?.focus({ preventScroll: true })
+
+    return () => {
+      if (sheet.open) sheet.close()
+      document.body.style.overflow = previousOverflow
+      if (trigger?.getClientRects().length) trigger.focus({ preventScroll: true })
+    }
   }, [mobileSheetOpen])
 
   return (
@@ -195,35 +226,42 @@ export function Layout() {
                 </li>
               ))}
 
-              <li ref={desktopMoreRef} className={styles.moreWrap}>
+              <li
+                ref={desktopMoreRef}
+                className={styles.moreWrap}
+                onBlur={(event) => {
+                  if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+                    setDesktopMoreOpen(false)
+                  }
+                }}
+              >
                 <button
+                  ref={desktopMoreTrigger}
                   type="button"
                   className={`${styles.navLink} ${styles.moreTrigger} ${desktopMoreActive ? styles.active : ''}`}
                   aria-expanded={desktopMoreOpen}
-                  aria-haspopup="menu"
-                  onClick={() => setDesktopMorePath((prev) => (prev === pathname ? null : pathname))}
+                  aria-controls="desktop-more-menu"
+                  onClick={() => setDesktopMoreOpen((prev) => !prev)}
                 >
                   <span className={styles.navLabel}>더보기</span>
                   <ChevronDown size={15} aria-hidden="true" />
                 </button>
-                {desktopMoreOpen && (
-                  <ul className={styles.dropdown} role="menu">
-                    {DESKTOP_MORE_NAV.map(({ to, label, icon: Icon }) => (
-                      <li key={to} role="none">
-                        <NavLink
-                          to={to}
-                          role="menuitem"
-                          className={({ isActive }) =>
-                            isActive ? `${styles.dropdownLink} ${styles.dropdownLinkActive}` : styles.dropdownLink
-                          }
-                        >
-                          <Icon size={16} aria-hidden="true" />
-                          <span>{label}</span>
-                        </NavLink>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <ul className={styles.dropdown} id="desktop-more-menu" hidden={!desktopMoreOpen}>
+                  {DESKTOP_MORE_NAV.map(({ to, label, icon: Icon }) => (
+                    <li key={to}>
+                      <NavLink
+                        to={to}
+                        onClick={() => setDesktopMoreOpen(false)}
+                        className={({ isActive }) =>
+                          isActive ? `${styles.dropdownLink} ${styles.dropdownLinkActive}` : styles.dropdownLink
+                        }
+                      >
+                        <Icon size={16} aria-hidden="true" />
+                        <span>{label}</span>
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
               </li>
             </ul>
           </nav>
@@ -245,11 +283,13 @@ export function Layout() {
               ))}
               <li>
                 <button
+                  ref={mobileMoreTrigger}
                   type="button"
                   className={`${styles.navLink} ${styles.moreTrigger} ${mobileMoreActive || mobileSheetOpen ? styles.active : ''}`}
                   aria-expanded={mobileSheetOpen}
+                  aria-haspopup="dialog"
                   aria-controls="mobile-more-sheet"
-                  onClick={() => setMobileSheetPath((prev) => (prev === pathname ? null : pathname))}
+                  onClick={() => setMobileSheetOpen(true)}
                 >
                   <Menu size={20} aria-hidden="true" className={styles.navIcon} />
                   <span className={styles.navLabel}>더보기</span>
@@ -270,45 +310,66 @@ export function Layout() {
         </div>
       </header>
 
-      {mobileSheetOpen && (
-        <div className={styles.sheetBackdrop} onClick={() => setMobileSheetPath(null)}>
-          <div
-            id="mobile-more-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="더보기 메뉴"
-            className={styles.sheet}
-            onClick={(e) => e.stopPropagation()}
+      <dialog
+        ref={mobileSheetRef}
+        id="mobile-more-sheet"
+        aria-modal="true"
+        aria-labelledby="mobile-more-title"
+        className={styles.sheet}
+        onCancel={(event) => {
+          event.preventDefault()
+          setMobileSheetOpen(false)
+        }}
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return
+          const rect = event.currentTarget.getBoundingClientRect()
+          if (event.clientY < rect.top || event.clientY > rect.bottom ||
+              event.clientX < rect.left || event.clientX > rect.right) {
+            setMobileSheetOpen(false)
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') return
+          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]'))
+          const first = items[0]
+          const last = items[items.length - 1]
+          if (!first || !last) return
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first.focus()
+          }
+        }}
+      >
+        <div className={styles.sheetHeader}>
+          <h2 id="mobile-more-title" className={styles.sheetTitle}>더보기</h2>
+          <button
+            ref={mobileCloseRef}
+            type="button"
+            className={styles.sheetClose}
+            aria-label="더보기 메뉴 닫기"
+            onClick={() => setMobileSheetOpen(false)}
           >
-            <div className={styles.sheetHeader}>
-              <span className={styles.sheetTitle}>더보기</span>
-              <button
-                type="button"
-                className={styles.sheetClose}
-                aria-label="더보기 메뉴 닫기"
-                onClick={() => setMobileSheetPath(null)}
-              >
-                <X size={20} aria-hidden="true" />
-              </button>
-            </div>
-            <ul className={styles.sheetList}>
-              {MOBILE_MORE_ITEMS.map(({ to, label, icon: Icon }) => (
-                <li key={to}>
-                  <NavLink
-                    to={to}
-                    className={({ isActive }) =>
-                      isActive ? `${styles.sheetLink} ${styles.sheetLinkActive}` : styles.sheetLink
-                    }
-                  >
-                    <Icon size={18} aria-hidden="true" />
-                    <span>{label}</span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </div>
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
-      )}
+        <ul className={styles.sheetList}>
+          {MOBILE_MORE_ITEMS.map(({ to, label, icon: Icon }) => (
+            <li key={to}>
+              <NavLink
+                to={to}
+                onClick={() => setMobileSheetOpen(false)}
+                className={({ isActive }) => (isActive ? `${styles.sheetLink} ${styles.sheetLinkActive}` : styles.sheetLink)}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{label}</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </dialog>
 
       <ToastProvider>
         <main id="main-content" ref={mainRef} tabIndex={-1} className={styles.main}>

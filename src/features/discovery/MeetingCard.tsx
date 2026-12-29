@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge, Card, CategoryArtwork, SeatDots, Skeleton } from '../../components/ui'
 import type { Meeting } from '../../types/domain'
@@ -19,9 +20,10 @@ export interface MeetingCardProps {
  * 모바일(560px 미만)은 왼쪽 작은 사진 + 오른쪽 글.
  */
 export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps) {
-  const status = STATUS_BADGE[meeting.status]
   const confirmed = meeting.confirmedCount + 1
   const max = meeting.maxParticipants
+  const remaining = Math.max(0, max - confirmed)
+  const status = STATUS_BADGE[meeting.status === 'OPEN' && remaining === 0 ? 'FULL' : meeting.status]
   const cost = meeting.estimatedCost
   const hostLine = [hostName ? `호스트 ${hostName}` : null, regionOf(meeting.location), meeting.menuCategory]
     .filter(Boolean)
@@ -34,6 +36,7 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
         <h3 className={styles.title}>
           <Link to={`/meetings/${meeting.id}`} className={styles.link} onClick={onNavigate}>
             {meeting.title}
+            <span className="visually-hidden"> 상세 보기</span>
           </Link>
         </h3>
         <p className={`${styles.price} tabularNums`}>
@@ -41,8 +44,9 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
             '비용 미정'
           ) : (
             <>
-              <span className="visually-hidden">1인 예상 비용 </span>
-              {cost.toLocaleString('ko-KR')}원
+              <span className={styles.priceUnit}>1인</span>
+              <span className="visually-hidden"> 예상 비용 </span>
+              {' '}{cost.toLocaleString('ko-KR')}원
             </>
           )}
         </p>
@@ -56,9 +60,13 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
         <p className={`${styles.count} tabularNums`}>
           {confirmed}/{max}명 확정
         </p>
+        {meeting.status === 'OPEN' && remaining > 0 && (
+          <span className={`${styles.remaining} tabularNums`}>{remaining}자리 남음</span>
+        )}
         <Badge variant={status.variant} className={styles.status}>
           {status.label}
         </Badge>
+        <ChevronRight size={16} aria-hidden="true" className={styles.arrow} />
       </div>
     </Card>
   )

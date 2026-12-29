@@ -11,11 +11,19 @@ fi
 db -f "$repo/supabase/tests/bootstrap-postgres.sql"
 for migration in "$repo"/supabase/migrations/*.sql; do
   db -f "$migration"
+  # Deliberate upgrade fixture in the already-verified disposable database.
+  case "${migration##*/}" in
+    004_phase2_expansion.sql)
+      db -f "$repo/supabase/tests/004_phase2_legacy_fixture.sql" ;;
+    005_phase2_integrity.sql)
+      db -f "$repo/supabase/tests/005_phase2_legacy_assert.sql" ;;
+  esac
 done
 db -f "$repo/supabase/seed.sql"
 db -f "$repo/supabase/seed.sql"
 db -f "$repo/supabase/tests/assert-seed.sql"
 db -f "$repo/supabase/tests/003_analytics_capacity.sql"
+db -f "$repo/supabase/tests/005_phase2_integrity.sql"
 
 # Real two-session tests under READ COMMITTED. The first transaction sleeps with
 # its locks held. Poll PG wait events to verify that the second actually waits.

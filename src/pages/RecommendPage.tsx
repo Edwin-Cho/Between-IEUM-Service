@@ -26,7 +26,7 @@ export default function RecommendPage() {
   const [excluded, setExcluded] = useState<MenuCategory[]>([])
   const [current, setCurrent] = useState<MenuCandidate | null>(null)
   const [revealKey, setRevealKey] = useState(0)
-  const [relaxedUsed, setRelaxedUsed] = useState(false)
+  const [optionsOpen, setOptionsOpen] = useState(false)
   const [history, setHistory] = useState<MenuCandidate[]>([])
   const [reelPreview, setReelPreview] = useState<{ item: MenuCandidate; step: number } | null>(null)
   const timersRef = useRef<number[]>([])
@@ -49,20 +49,26 @@ export default function RecommendPage() {
 
   useEffect(() => clearTimers, [])
 
+  const clearRecommendation = () => {
+    clearTimers()
+    setReelPreview(null)
+    setCurrent(null)
+  }
+
   const toggleExcluded = (category: MenuCategory) => {
+    clearRecommendation()
     setExcluded((prev) => (prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category]))
   }
 
-  const applyWinner = (picked: MenuCandidate, relaxed: boolean) => {
+  const applyWinner = (picked: MenuCandidate) => {
     setReelPreview(null)
     setCurrent(picked)
     setRevealKey((n) => n + 1)
-    setRelaxedUsed(relaxed)
     setHistory((prev) => [picked, ...prev.filter((item) => item.id !== picked.id)].slice(0, MAX_HISTORY))
   }
 
   const handleRecommend = () => {
-    if (pool.candidates.length === 0) {
+    if (pool.candidates.length === 0 || reelPreview !== null) {
       setCurrent(null)
       return
     }
@@ -71,14 +77,16 @@ export default function RecommendPage() {
       history.map((h) => h.id),
     )
     if (!winner) return
+    setOptionsOpen(false)
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     if (reducedMotion || pool.candidates.length === 1) {
-      applyWinner(winner, pool.relaxed)
+      applyWinner(winner)
       return
     }
 
     clearTimers()
+    setReelPreview({ item: pool.candidates[0] ?? winner, step: 0 })
     let elapsed = 0
     REEL_DELAYS_MS.forEach((delay, step) => {
       const candidate = pool.candidates[(step + revealKey) % pool.candidates.length] ?? winner
@@ -90,13 +98,14 @@ export default function RecommendPage() {
     })
 
     const finishId = window.setTimeout(() => {
-      applyWinner(winner, pool.relaxed)
+      applyWinner(winner)
       timersRef.current = []
     }, elapsed)
     timersRef.current.push(finishId)
   }
 
   const handleSelectHistory = (item: MenuCandidate) => {
+    if (!pool.candidates.some((candidate) => candidate.id === item.id)) return
     clearTimers()
     setReelPreview(null)
     setCurrent(item)
@@ -104,8 +113,7 @@ export default function RecommendPage() {
   }
 
   const handleReset = () => {
-    clearTimers()
-    setReelPreview(null)
+    clearRecommendation()
     setMealTime('ANY')
     setPartySize('2')
     setBudget('ANY')
@@ -126,10 +134,33 @@ export default function RecommendPage() {
 
       <div className={styles.layout}>
         <Card as="section" padding="lg" className={styles.formCard} aria-labelledby="recommend-options-title">
-          <h2 id="recommend-options-title" className={styles.sectionLabel}>
-            추천 조건 (선택 사항)
-          </h2>
+          <h2 id="recommend-options-title" className={styles.sectionLabel}>빠른 메뉴 추천</h2>
+          <div className={styles.poolSummary} role="status">
+            <span>현재 추천 후보</span>
+            <strong>{`${pool.candidates.length}개 메뉴 대기 중`}</strong>
+          </div>
 
+          <div className={styles.submitRow}>
+            <Button
+              onClick={handleRecommend}
+              disabled={pool.candidates.length === 0 || shuffling}
+              loading={shuffling}
+              loadingText="메뉴 고르는 중…"
+              icon={current ? <RefreshCw size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
+            >
+              {current ? '다른 메뉴 다시 뽑기' : '오늘의 메뉴 추천받기'}
+            </Button>
+            {(mealTime !== 'ANY' || partySize !== '2' || budget !== 'ANY' || excluded.length > 0) && (
+              <Button variant="secondary" onClick={handleReset} disabled={shuffling}>
+                조건 초기화
+              </Button>
+            )}
+          </div>
+          <button className={styles.optionsToggle} type="button" aria-expanded={optionsOpen}
+            aria-controls="recommend-optional-filters" onClick={() => setOptionsOpen((open) => !open)}>
+            {optionsOpen ? '추천 조건 접기' : '추천 조건 설정 (선택 사항)'}
+          </button>
+          <div id="recommend-optional-filters" className={styles.filters} hidden={!optionsOpen}>
           <div className={styles.section} role="group" aria-label="식사 시간대">
             <span className={styles.sectionLabel}>식사 시간대</span>
             <div className={styles.chips}>
@@ -138,7 +169,8 @@ export default function RecommendPage() {
                   key={opt.value}
                   size="sm"
                   pressed={mealTime === opt.value}
-                  onPressedChange={() => setMealTime(opt.value)}
+                  disabled={shuffling}
+                  onPressedChange={() => { clearRecommendation(); setMealTime(opt.value) }}
                 >
                   {opt.label}
                 </Chip>
@@ -154,7 +186,8 @@ export default function RecommendPage() {
                   key={opt.value}
                   size="sm"
                   pressed={partySize === opt.value}
-                  onPressedChange={() => setPartySize(opt.value)}
+                  disabled={shuffling}
+                  onPressedChange={() => { clearRecommendation(); setPartySize(opt.value) }}
                 >
                   {opt.label}
                 </Chip>
@@ -170,7 +203,8 @@ export default function RecommendPage() {
                   key={opt.value}
                   size="sm"
                   pressed={budget === opt.value}
-                  onPressedChange={() => setBudget(opt.value)}
+                  disabled={shuffling}
+                  onPressedChange={() => { clearRecommendation(); setBudget(opt.value) }}
                 >
                   {opt.label}
                 </Chip>
@@ -187,6 +221,7 @@ export default function RecommendPage() {
                   key={category}
                   size="sm"
                   pressed={excluded.includes(category)}
+                  disabled={shuffling}
                   onPressedChange={() => toggleExcluded(category)}
                 >
                   {category}
@@ -195,26 +230,6 @@ export default function RecommendPage() {
             </div>
           </div>
 
-          <div className={styles.poolSummary} role="status">
-            <span>현재 추천 후보</span>
-            <strong>{allExcluded ? '0개' : `${pool.candidates.length}개 메뉴 대기 중`}</strong>
-          </div>
-
-          <div className={styles.submitRow}>
-            <Button
-              onClick={handleRecommend}
-              disabled={allExcluded || shuffling}
-              loading={shuffling}
-              loadingText="메뉴 고르는 중…"
-              icon={current ? <RefreshCw size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
-            >
-              {current ? '다른 메뉴 다시 뽑기' : '오늘의 메뉴 추천받기'}
-            </Button>
-            {(mealTime !== 'ANY' || partySize !== '2' || budget !== 'ANY' || excluded.length > 0) && (
-              <Button variant="secondary" onClick={handleReset} disabled={shuffling}>
-                조건 초기화
-              </Button>
-            )}
           </div>
         </Card>
 
@@ -224,10 +239,16 @@ export default function RecommendPage() {
               title="모든 메뉴가 제외되었어요"
               description="제외할 메뉴를 하나 이상 해제하면 바로 추천해 드릴 수 있어요."
               action={
-                <Button variant="secondary" onClick={() => setExcluded([])}>
+                <Button variant="secondary" onClick={() => { clearRecommendation(); setExcluded([]) }}>
                   제외 메뉴 모두 해제
                 </Button>
               }
+            />
+          ) : pool.candidates.length === 0 ? (
+            <EmptyState
+              title="예산과 제외 조건에 맞는 메뉴가 없어요"
+              description="예산을 높이거나 제외한 메뉴를 다시 포함하면 추천받을 수 있어요."
+              action={<Button variant="secondary" onClick={handleReset}>조건 초기화</Button>}
             />
           ) : reelPreview ? (
             <Card padding="none" className={styles.resultCard}>
@@ -252,14 +273,14 @@ export default function RecommendPage() {
                 </div>
                 <h2 className={styles.dishTitle}>{current.dishName}</h2>
                 <p className={styles.reason}>{current.reason}</p>
-                {relaxedUsed && (
+                {pool.relaxed && (
                   <p className={styles.relaxedNote}>
-                    선택한 세부 조건에 딱 맞는 후보가 적어 제외 메뉴를 지키면서 가장 잘 어울리는 메뉴를 골랐어요.
+                    시간대·인원에 딱 맞는 메뉴가 없어 이 두 조건만 완화했어요. 예산과 제외 메뉴는 지켰어요.
                   </p>
                 )}
                 <div className={styles.resultActions}>
                   <ButtonLink
-                    to={`/?menu=${encodeURIComponent(current.category)}`}
+                    to={`/?menu=${encodeURIComponent(current.category)}&status=OPEN`}
                     icon={<Compass size={16} aria-hidden="true" />}
                   >
                     이 메뉴로 열린 모임 보기
@@ -279,11 +300,6 @@ export default function RecommendPage() {
               <EmptyState
                 title="아직 추천 전이에요"
                 description="기본 조건 그대로 버튼을 누르면 지금 함께 먹기 좋은 메뉴를 바로 뽑아 드려요."
-                action={
-                  <Button onClick={handleRecommend} icon={<Sparkles size={18} aria-hidden="true" />}>
-                    오늘의 메뉴 추천받기
-                  </Button>
-                }
               />
             </Card>
           )}
@@ -298,6 +314,7 @@ export default function RecommendPage() {
                     <li key={item.id}>
                       <button
                         type="button"
+                        disabled={shuffling || !pool.candidates.some((candidate) => candidate.id === item.id)}
                         className={`${styles.historyButton} ${isActive ? styles.historyButtonActive : ''}`}
                         aria-current={isActive ? 'true' : undefined}
                         onClick={() => handleSelectHistory(item)}

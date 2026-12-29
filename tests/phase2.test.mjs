@@ -134,9 +134,22 @@ test('support inquiries enforce author/admin privacy and reply rules', async () 
 test('partner promotions auto-close expired items and enforce owner permissions', async () => {
   const all = await repos.partners.list()
   const activeOnly = await repos.partners.list({ activeOnly: true })
-  assert.ok(all.some((item) => item.status === 'CLOSED'))
+  assert.ok(all.every((item) => item.status === 'ACTIVE'))
   assert.ok(activeOnly.every((item) => item.status === 'ACTIVE'))
-  assert.ok(all.length > activeOnly.length)
+  assert.equal(all.length, activeOnly.length)
+
+  // 만료 혜택은 익명·타 회원에게 보이지 않고 소유자/관리자만 이력을 확인합니다.
+  local.setItem(activeUserKey, 'user-seoyeon')
+  assert.ok((await repos.partners.list()).some((item) => item.id === 'promo-6' && item.status === 'CLOSED'))
+  assert.ok(!(await repos.partners.list({ activeOnly: true })).some((item) => item.id === 'promo-6'))
+  local.setItem(activeUserKey, 'user-jiwoo')
+  assert.ok(!(await repos.partners.list()).some((item) => item.id === 'promo-6'))
+  const db = JSON.parse(local.getItem('ieum.mock.db.v1'))
+  db.profiles.find((p) => p.id === 'user-jiwoo').role = 'ADMIN'
+  local.setItem('ieum.mock.db.v1', JSON.stringify(db))
+  assert.ok((await repos.partners.list()).some((item) => item.id === 'promo-6' && item.status === 'CLOSED'))
+  db.profiles.find((p) => p.id === 'user-jiwoo').role = 'USER'
+  local.setItem('ieum.mock.db.v1', JSON.stringify(db))
 
   await repos.auth.signInDemo()
   const nextMonth = new Date()
@@ -166,4 +179,7 @@ test('partner promotions auto-close expired items and enforce owner permissions'
   local.setItem(activeUserKey, DEMO_USER_ID)
   const closed = await repos.partners.setStatus(created.id, 'CLOSED')
   assert.equal(closed.status, 'CLOSED')
+  assert.ok((await repos.partners.list()).some((item) => item.id === created.id && item.status === 'CLOSED'))
+  await repos.auth.signOut()
+  assert.ok(!(await repos.partners.list()).some((item) => item.id === created.id))
 })

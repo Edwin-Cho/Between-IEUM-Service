@@ -201,23 +201,26 @@ export default function HomePage() {
 
   return (
     <div className={styles.page}>
-      <HomeHero createHref={createHref} />
-      <FactsBar meetings={available} />
+      <HomeHero />
 
       <section className={styles.feed} aria-labelledby={FEED_TITLE_ID}>
         <div className={styles.feedHeader}>
           <div className={styles.feedIntro}>
             <h2 id={FEED_TITLE_ID} className={styles.feedTitle} tabIndex={-1}>
               모임 둘러보기
-              {meetings !== null && !showError && (
-                <span className={`${styles.feedCount} tabularNums`}>{meetings.length}개</span>
-              )}
             </h2>
-            <p className={styles.feedLead}>메뉴·지역·날짜로 골라 바로 신청할 수 있어요.</p>
+            {!loading && !showError && meetings !== null && (
+              <p className={`${styles.feedCount} tabularNums`}>
+                모집 중 {meetings.filter((m) => m.status === 'OPEN' && m.confirmedCount + 1 < m.maxParticipants).length}개
+                <span aria-hidden="true"> · </span>전체 {meetings.length}개
+              </p>
+            )}
           </div>
-          <Button variant={hasFilter ? 'secondary' : 'ghost'} disabled={!hasFilter} onClick={resetFromHeader}>
-            필터 초기화
-          </Button>
+          {hasFilter && (
+            <Button variant="secondary" size="sm" onClick={resetFromHeader}>
+              필터 초기화
+            </Button>
+          )}
         </div>
 
         <FilterBar
@@ -284,6 +287,7 @@ export default function HomePage() {
         )}
       </section>
 
+      <FactsBar meetings={available} />
       <HowItWorks />
       <BrandStory />
     </div>

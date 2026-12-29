@@ -71,6 +71,12 @@
   font-weight: var(--weight-semibold);
 }
 
+.priceUnit {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
 /* 일시 — 결정에 가장 중요한 정보, 액션 색(크림 위 6:1 이상) */
 .when {
   grid-area: when;
@@ -91,8 +97,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .seats {
@@ -104,8 +110,19 @@
   font-size: 14px;
 }
 
+.remaining {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--color-success-text);
+}
+
 .status {
   margin-left: auto;
+}
+
+.arrow {
+  flex: none;
+  color: var(--color-text-muted);
 }
 
 /* 키보드 포커스: 제목 글자 대신 카드 전체에 링 (:has 를 모르는 브라우저는 제목 링크 링 그대로) */

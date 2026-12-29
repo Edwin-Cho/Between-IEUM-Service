@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { CheckCircle2, Clock, Eye, Lock, MessageSquarePlus, Pencil, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, Eye, Lock, MessageSquarePlus, Pencil, ShieldCheck } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -16,6 +16,7 @@ import {
   type BadgeVariant,
 } from '../components/ui'
 import { useCurrentUser } from '../features/auth/useCurrentUser'
+import { useMountedMutation } from '../features/auth/useMountedMutation'
 import { dataSourceMode, repositories } from '../services'
 import {
   INQUIRY_CATEGORIES,
@@ -23,6 +24,7 @@ import {
   type InquiryCategory,
   type InquiryStatus,
   type Profile,
+  type AuthUser,
 } from '../types/domain'
 import styles from '../features/support/SupportPage.module.css'
 
@@ -74,13 +76,16 @@ function formatDateTime(iso: string): string {
 function AdminReplyForm({
   inquiry,
   asAdmin,
+  expectedUserId,
   onSaved,
 }: {
   inquiry: Inquiry
   asAdmin: boolean
+  expectedUserId: string
   onSaved: (updated: Inquiry) => void
 }) {
   const toast = useToast()
+  const mounted = useMountedMutation()
   const [replyStatus, setReplyStatus] = useState<InquiryStatus>(
     inquiry.status === 'RECEIVED' ? 'ANSWERED' : inquiry.status,
   )
@@ -97,16 +102,18 @@ function AdminReplyForm({
     }
     setReplySubmitting(true)
     try {
-      const updated = await repositories.support.reply(inquiry.id, replyStatus, trimmed || null, { asAdmin })
+      const updated = await repositories.support.reply(inquiry.id, replyStatus, trimmed || null, { asAdmin, expectedUserId })
+      if (!mounted.current) return
       onSaved(updated)
-      toast.show({ tone: 'success', message: '관리자 답변 및 상태를 저장했어요.' })
+      toast.show({ tone: 'success', message: dataSourceMode === 'mock' ? '시연용 답변과 상태를 저장했어요.' : '관리자 답변 및 상태를 저장했어요.' })
     } catch (error) {
+      if (!mounted.current) return
       toast.show({
         tone: 'error',
         message: error instanceof Error && error.message ? error.message : '답변을 저장하지 못했어요.',
       })
     } finally {
-      setReplySubmitting(false)
+      if (mounted.current) setReplySubmitting(false)
     }
   }
 
@@ -121,10 +128,10 @@ function AdminReplyForm({
       />
       <Textarea
         id="inquiry-admin-reply"
-        label="관리자 공식 답변"
+        label={dataSourceMode === 'mock' ? '시연용 답변' : '관리자 공식 답변'}
         maxLength={2000}
         hint={`${replyText.length}/2,000자`}
-        placeholder="사용자에게 전달할 공식 답변을 입력해 주세요."
+        placeholder={dataSourceMode === 'mock' ? '가상의 답변을 입력해 주세요.' : '사용자에게 전달할 공식 답변을 입력해 주세요.'}
         value={replyText}
         onChange={(e) => setReplyText(e.target.value)}
       />
@@ -137,9 +144,16 @@ function AdminReplyForm({
   )
 }
 
+const MOCK_NOTICE = '체험용 게시판이에요. 작성 내용은 이 브라우저에만 저장되며 IEUM에 접수되지 않아요. 실제 개인정보·신고 내용은 입력하지 마세요.'
+
 export default function SupportPage() {
   const { user, loading: authLoading } = useCurrentUser()
+  return <SupportContent key={user?.id ?? 'visitor'} user={user} authLoading={authLoading} />
+}
+
+function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoading: boolean }) {
   const toast = useToast()
+  const mounted = useMountedMutation()
 
   const [profileEntry, setProfileEntry] = useState<{ userId: string; profile: Profile | null } | null>(null)
   const [demoAdmin, setDemoAdmin] = useState(false)
@@ -150,6 +164,7 @@ export default function SupportPage() {
     error: string | null
   } | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [showMobileDetail, setShowMobileDetail] = useState(false)
 
   const [formOpen, setFormOpen] = useState(false)
   const [editingInquiry, setEditingInquiry] = useState<Inquiry | null>(null)
@@ -204,6 +219,16 @@ export default function SupportPage() {
   const inquiries = user && listState?.key === requestKey ? listState.items : []
   const loadError = user && listState?.key === requestKey ? listState.error : null
   const selected = inquiries.find((item) => item.id === selectedId) ?? inquiries[0] ?? null
+  const activeInquiryId = selected?.id
+  useEffect(() => {
+    if (!showMobileDetail || !activeInquiryId || !window.matchMedia('(max-width: 899px)').matches) return
+    const frame = requestAnimationFrame(() => {
+      const heading = document.getElementById('inquiry-detail-title')
+      heading?.focus({ preventScroll: true })
+      heading?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [showMobileDetail, activeInquiryId])
 
   const openCreateModal = () => {
     setEditingInquiry(null)
@@ -225,7 +250,8 @@ export default function SupportPage() {
 
   const handleSubmitForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (submitting) return
+    if (submitting || !user) return
+    const expectedUserId = user.id
     const trimmedTitle = title.trim()
     const trimmedContent = content.trim()
     if (trimmedTitle.length < 2 || trimmedTitle.length > 80) {
@@ -241,23 +267,26 @@ export default function SupportPage() {
     setFormError(null)
     try {
       const saved = editingInquiry
-        ? await repositories.support.update(editingInquiry.id, { category, title: trimmedTitle, content: trimmedContent })
-        : await repositories.support.create({ category, title: trimmedTitle, content: trimmedContent })
+        ? await repositories.support.update(editingInquiry.id, { category, title: trimmedTitle, content: trimmedContent }, { expectedUserId })
+        : await repositories.support.create({ category, title: trimmedTitle, content: trimmedContent }, { expectedUserId })
+      if (!mounted.current) return
       setFormOpen(false)
+      setShowMobileDetail(true)
       setSelectedId(saved.id)
       triggerReload()
       toast.show({
         tone: 'success',
-        message: editingInquiry ? '문의 내용을 수정했어요.' : '문의를 등록했어요. 빠르게 확인해 드릴게요.',
+        message: isMock ? '시연용 문의를 이 브라우저에 저장했어요.' : editingInquiry ? '문의 내용을 수정했어요.' : '문의를 접수했어요.',
       })
     } catch (error) {
-      setFormError(error instanceof Error && error.message ? error.message : '문의를 저장하지 못했어요.')
+      if (mounted.current) setFormError(error instanceof Error && error.message ? error.message : '문의를 저장하지 못했어요.')
     } finally {
-      setSubmitting(false)
+      if (mounted.current) setSubmitting(false)
     }
   }
 
   const handleReplySaved = (updated: Inquiry) => {
+    if (!mounted.current) return
     setListState((prev) =>
       prev && prev.key === requestKey
         ? { ...prev, items: prev.items.map((item) => (item.id === updated.id ? updated : item)) }
@@ -281,13 +310,14 @@ export default function SupportPage() {
           <h1 className={styles.title}>고객 소통 창구</h1>
           <p className={styles.subtitle}>
             <Lock size={15} aria-hidden="true" />
-            <span>작성한 건의와 문의는 작성자 본인과 관리자만 확인할 수 있어요.</span>
+            <span>{isMock ? '고객지원 기능 체험' : '작성한 건의와 문의는 작성자 본인과 관리자만 확인할 수 있어요.'}</span>
           </p>
         </header>
+        {isMock && <p role="note" className={styles.demoNotice}>{MOCK_NOTICE}</p>}
         <Card padding="lg">
           <EmptyState
-            title="로그인 후 이용할 수 있는 비공개 게시판이에요"
-            description="타인의 문의는 보이지 않으며, 로그인하면 본인 문의 작성과 관리자 답변 확인이 가능해요."
+            title={isMock ? '로그인 후 문의 기능을 시연할 수 있어요' : '로그인 후 이용할 수 있는 비공개 게시판이에요'}
+            description={isMock ? '체험 계정에서 가상의 문의를 작성하고 답변 화면을 확인해 보세요.' : '타인의 문의는 보이지 않으며, 로그인하면 본인 문의 작성과 관리자 답변 확인이 가능해요.'}
             action={<ButtonLink to="/profile?redirect=%2Fsupport">로그인하고 문의하기</ButtonLink>}
           />
         </Card>
@@ -302,7 +332,7 @@ export default function SupportPage() {
           <h1 className={styles.title}>고객 소통 창구</h1>
           <p className={styles.subtitle}>
             <Lock size={15} aria-hidden="true" />
-            <span>작성한 건의와 문의는 작성자 본인과 관리자만 확인할 수 있어요.</span>
+            <span>{isMock ? '고객지원 기능 체험' : '작성한 건의와 문의는 작성자 본인과 관리자만 확인할 수 있어요.'}</span>
           </p>
         </div>
 
@@ -311,7 +341,7 @@ export default function SupportPage() {
             <Chip
               size="sm"
               pressed={demoAdmin}
-              onPressedChange={setDemoAdmin}
+              onPressedChange={(next) => { setDemoAdmin(next); setSelectedId(null); setShowMobileDetail(false) }}
               aria-label="Mock 모드에서 관리자 답변 화면 시연 전환"
             >
               관리자 모드로 답변 시연
@@ -323,13 +353,15 @@ export default function SupportPage() {
         </div>
       </header>
 
+      {isMock && <p role="note" className={styles.demoNotice}>{MOCK_NOTICE}</p>}
+
       {isAdmin && (
         <div role="status" className={styles.adminBanner}>
           <span className={styles.subtitle}>
             <ShieldCheck size={16} aria-hidden="true" />
-            <span>관리자 보기 활성화: 전체 회원의 문의를 확인하고 상태 변경 및 공식 답변을 남길 수 있어요.</span>
+            <span>{isMock ? '관리자 화면 시연: 본인 체험 글과 고정 가상 예시만 표시돼요. 실제 운영 문의나 답변이 아니에요.' : '관리자 보기: 전체 회원의 문의를 확인하고 상태 변경 및 공식 답변을 남길 수 있어요.'}</span>
           </span>
-          <Badge variant="confirmed">ADMIN</Badge>
+          <Badge variant="confirmed">{isMock ? 'DEMO' : 'ADMIN'}</Badge>
         </div>
       )}
 
@@ -360,7 +392,7 @@ export default function SupportPage() {
         <Card padding="lg">
           <EmptyState
             title="아직 작성한 문의가 없어요"
-            description="서비스 건의사항, 오류 제보, 제휴 문의를 남겨 주시면 운영팀이 확인 후 답변해 드려요."
+            description={isMock ? '가상의 문의로 작성 기능을 체험해 보세요.' : '서비스 건의사항, 오류 제보, 제휴 문의를 남겨 주시면 운영팀이 확인 후 답변해 드려요.'}
             action={
               <Button onClick={openCreateModal} icon={<MessageSquarePlus size={18} aria-hidden="true" />}>
                 첫 문의 작성하기
@@ -370,7 +402,7 @@ export default function SupportPage() {
         </Card>
       ) : (
         <div className={styles.layout}>
-          <section aria-label="문의 목록">
+          <section aria-label="문의 목록" className={showMobileDetail ? styles.mobileListHidden : undefined}>
             <ul className={styles.list}>
               {inquiries.map((item) => {
                 const statusInfo = STATUS_META[item.status]
@@ -381,7 +413,8 @@ export default function SupportPage() {
                       type="button"
                       className={`${styles.listItem} ${isSelected ? styles.listItemSelected : ''}`}
                       aria-current={isSelected ? 'true' : undefined}
-                      onClick={() => setSelectedId(item.id)}
+                      id={`inquiry-entry-${item.id}`}
+                      onClick={() => { setSelectedId(item.id); setShowMobileDetail(true) }}
                     >
                       <div className={styles.itemTop}>
                         <span className={styles.itemBadges}>
@@ -392,7 +425,7 @@ export default function SupportPage() {
                       </div>
                       <span className={styles.itemTitle}>{item.title}</span>
                       <span className={styles.itemMeta}>
-                        {isAdmin ? `작성자: ${item.authorNickname}` : '본인 비공개 문의'}
+                        {isAdmin ? `작성자: ${item.authorNickname}` : isMock ? '체험용 문의' : '본인 비공개 문의'}
                       </span>
                     </button>
                   </li>
@@ -406,9 +439,12 @@ export default function SupportPage() {
               key={selected.id}
               as="article"
               padding="lg"
-              className={styles.detail}
+              className={`${styles.detail} ${!showMobileDetail ? styles.mobileDetailHidden : ''}`}
               aria-labelledby="inquiry-detail-title"
             >
+              <div className={styles.mobileBack}>
+                <Button variant="ghost" size="sm" icon={<ArrowLeft size={16} aria-hidden="true" />} onClick={() => { setShowMobileDetail(false); requestAnimationFrame(() => document.getElementById(`inquiry-entry-${selected.id}`)?.focus()) }}>문의 목록</Button>
+              </div>
               <div className={styles.detailHeader}>
                 <div className={styles.itemTop}>
                   <span className={styles.itemBadges}>
@@ -426,7 +462,7 @@ export default function SupportPage() {
                     </Button>
                   )}
                 </div>
-                <h2 id="inquiry-detail-title" className={styles.detailTitle}>
+                <h2 id="inquiry-detail-title" tabIndex={-1} className={styles.detailTitle}>
                   {selected.title}
                 </h2>
                 <span className={styles.itemDate}>
@@ -462,7 +498,7 @@ export default function SupportPage() {
               {selected.adminReply && (
                 <section className={styles.replyCard} aria-label="관리자 공식 답변">
                   <div className={styles.replyHeader}>
-                    <span>IEUM 운영팀 공식 답변</span>
+                    <span>{isMock ? '체험용 가상 답변' : 'IEUM 운영팀 공식 답변'}</span>
                     {selected.repliedAt && <span className={styles.itemDate}>{formatDateTime(selected.repliedAt)}</span>}
                   </div>
                   <p className={styles.detailBody}>{selected.adminReply}</p>
@@ -474,6 +510,7 @@ export default function SupportPage() {
                   key={`${selected.id}:${selected.updatedAt}`}
                   inquiry={selected}
                   asAdmin={isMock && demoAdmin}
+                  expectedUserId={user.id}
                   onSaved={handleReplySaved}
                 />
               )}
@@ -486,7 +523,7 @@ export default function SupportPage() {
         open={formOpen}
         onClose={() => !submitting && setFormOpen(false)}
         title={editingInquiry ? '문의 수정' : '새 문의 작성'}
-        description="작성하신 내용은 본인과 IEUM 관리자만 열람할 수 있어요."
+        description={isMock ? MOCK_NOTICE : '작성하신 내용은 본인과 IEUM 관리자만 열람할 수 있어요.'}
       >
         <form className={styles.form} onSubmit={handleSubmitForm} noValidate>
           {formError && (

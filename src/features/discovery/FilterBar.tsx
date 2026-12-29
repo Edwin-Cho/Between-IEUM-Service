@@ -27,13 +27,14 @@ export function FilterBar({ keyword, values, regionOptions, dateOptions, onKeywo
   const applied = (Object.keys(values) as FilterKey[]).filter((key) => values[key] !== '').length
 
   return (
-    <Card as="section" className={styles.bar} aria-label="모임 필터">
+    <Card as="section" tone="plain" padding="none" className={styles.bar} aria-label="모임 필터">
       <Input
         id={KEYWORD_INPUT_ID}
         className={styles.keyword}
-        label="키워드"
+        label="모임 제목·소개 검색"
+        hideLabel
         type="search"
-        placeholder="제목·소개 검색"
+        placeholder="모임 검색"
         leadingIcon={<Search size={16} aria-hidden="true" />}
         value={keyword}
         onChange={(e) => onKeywordChange(e.target.value)}

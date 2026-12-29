@@ -44,7 +44,9 @@
   max-width: calc(var(--layout-max) + var(--layout-gutter) * 2);
   min-height: var(--header-offset);
   margin: 0 auto;
-  padding: var(--space-2) var(--layout-gutter);
+  padding: var(--space-2) max(var(--layout-gutter), env(safe-area-inset-right, 0px))
+    var(--space-2) max(var(--layout-gutter), env(safe-area-inset-left, 0px));
+  padding-top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
 }
 
 .brand {
@@ -170,6 +172,7 @@
   left: 0;
   z-index: 60;
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   background: var(--color-bg);
   border-top: 1px solid var(--color-border);
 }
@@ -219,7 +222,13 @@
   transform: scale(var(--press-scale));
 }
 
+/* 고정 탭은 내부 포커스 링이 경계에 가려지지 않도록 한다. */
+.mobileNav .navLink:focus-visible {
+  outline-offset: -3px;
+}
+
 .navLabel {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -242,24 +251,33 @@
 }
 
 /* ---------------------------------------------------------- 모바일 '더보기' 시트 */
-.sheetBackdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: flex-end;
-  background: rgb(29 27 25 / 38%);
-  animation: ieumBackdropIn var(--duration-fast) var(--ease-out);
-}
-
 .sheet {
+  position: fixed;
+  inset: auto 0 0;
   width: 100%;
-  padding: var(--space-4) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+  max-width: none;
+  max-height: calc(100vh - var(--space-4));
+  max-height: calc(100dvh - var(--space-4));
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right, 0px))
+    calc(var(--space-6) + env(safe-area-inset-bottom, 0px)) max(var(--space-4), env(safe-area-inset-left, 0px));
   background: var(--color-surface);
+  color: var(--color-text);
+  border: 0;
   border-top: 1px solid var(--color-border);
   border-radius: var(--radius-modal) var(--radius-modal) 0 0;
   box-shadow: var(--shadow-overlay);
+}
+
+.sheet[open] {
   animation: ieumSheetUp var(--duration-base) var(--ease-out);
+}
+
+.sheet::backdrop {
+  background: rgb(29 27 25 / 38%);
+  animation: ieumBackdropIn var(--duration-fast) var(--ease-out);
 }
 
 .sheetHeader {
@@ -319,7 +337,8 @@
   width: 100%;
   max-width: calc(var(--layout-max) + var(--layout-gutter) * 2);
   margin: 0 auto;
-  padding: var(--space-5) var(--layout-gutter) var(--space-12);
+  padding: var(--space-5) max(var(--layout-gutter), env(safe-area-inset-right, 0px))
+    var(--space-12) max(var(--layout-gutter), env(safe-area-inset-left, 0px));
 }
 
 .main:focus {
@@ -337,7 +356,8 @@
   gap: var(--space-6);
   max-width: calc(var(--layout-max) + var(--layout-gutter) * 2);
   margin: 0 auto;
-  padding: var(--space-8) var(--layout-gutter) calc(var(--space-8) + var(--bottom-inset));
+  padding: var(--space-8) max(var(--layout-gutter), env(safe-area-inset-right, 0px))
+    calc(var(--space-8) + var(--bottom-inset)) max(var(--layout-gutter), env(safe-area-inset-left, 0px));
 }
 
 .footerBrand {
@@ -411,8 +431,7 @@
     min-width: 0;
   }
 
-  .mobileNav,
-  .sheetBackdrop {
+  .mobileNav {
     display: none;
   }
 
@@ -499,8 +518,8 @@
   }
 
   .dropdown,
-  .sheetBackdrop,
-  .sheet {
+  .sheet[open],
+  .sheet::backdrop {
     animation: none;
   }
 }

@@ -6,7 +6,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: var(--space-3) var(--space-2);
+  gap: var(--space-2);
+  /* 카드의 기본 overflow:hidden이 키보드 포커스 링을 잘라내지 않도록 한다. */
+  overflow: visible;
 }
 
 .keyword {
