@@ -1,8 +1,18 @@
 import { test, expect } from '@playwright/test'
 
 async function indicatorStyle(rail, indicator, choice) {
-  await expect(rail.getByRole('button', { name: choice, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const pressed = rail.getByRole('button', { name: choice, exact: true })
+  await expect(pressed).toHaveAttribute('aria-pressed', 'true')
   await expect(indicator).toHaveCSS('opacity', '1')
+  // The custom property is updated before the 240ms width/transform transition finishes.
+  // Wait for the actual marker to arrive at its target, not just for the target to change.
+  await expect.poll(() => indicator.evaluate(el => {
+    const selected = el.parentElement?.querySelector('button[aria-pressed="true"]')
+    if (!selected || el.getAnimations().some(animation => animation.pending || animation.playState === 'running')) return false
+    const marker = el.getBoundingClientRect(), pill = selected.getBoundingClientRect()
+    return Math.abs(marker.left - pill.left) <= 1 && Math.abs(marker.top - pill.top) <= 1 &&
+      Math.abs(marker.width - pill.width) <= 1 && Math.abs(marker.height - pill.height) <= 1
+  })).toBe(true)
   return indicator.evaluate(el => {
     const style = getComputedStyle(el), line = getComputedStyle(el, '::after')
     return { color: line.backgroundColor, height: line.height, bottom: line.bottom, width: line.width, radius: line.borderRadius,
@@ -39,28 +49,17 @@ for (const width of [390, 1440]) {
     expect(await marker.evaluate(el => getComputedStyle(el).transitionDuration.split(',').every(x => parseFloat(x) === 0))).toBe(true)
   })
 }
-test('manual selection of the current restaurant district cancels a pending location response', async ({ page }) => {
+test('offline samples never collect real location even after keyboard focus', async ({ page }) => {
   await page.addInitScript(() => {
     window.qaGeoCalls = 0
-    Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
-      value: success => { window.qaGeoCalls++; window.qaResolveGeo = success },
-    })
+    Object.defineProperty(navigator.geolocation, 'getCurrentPosition', { value: () => { window.qaGeoCalls++ } })
   })
   await page.goto('/restaurants')
-  const district = page.getByRole('combobox', { name: '검색 권역' })
-  const chooseCurrent = async () => {
-    await district.fill('강남구')
-    await page.getByRole('option', { name: '서울특별시 강남구', exact: true }).click()
-  }
+  const field = page.getByRole('combobox', { name: '검색 권역' })
+  await field.fill('강남구')
+  await page.getByRole('option', { name: '서울특별시 강남구', exact: true }).click()
+  await expect(page.getByRole('button', { name: '내 위치로 검색', exact: true })).toBeDisabled()
   await expect(page.getByRole('heading', { name: '강남 화로 숙성 삼겹' })).toBeVisible()
-  await chooseCurrent()
+  await page.keyboard.press('Tab')
   expect(await page.evaluate(() => window.qaGeoCalls)).toBe(0)
-  await page.getByRole('button', { name: '내 위치로 검색', exact: true }).click()
-  await expect.poll(() => page.evaluate(() => window.qaGeoCalls)).toBe(1)
-  await chooseCurrent()
-  await page.evaluate(() => window.qaResolveGeo({ coords: { latitude: 37.5445, longitude: 127.0561 } }))
-  await expect(district).toHaveValue('서울특별시 강남구')
-  await expect(page.getByRole('heading', { name: '강남 화로 숙성 삼겹' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '성수 연무장 돼지집' })).toHaveCount(0)
-  expect(await page.evaluate(() => window.qaGeoCalls)).toBe(1)
 })

@@ -75,16 +75,16 @@ export function MenuPhotoEditor({ value, onChange, existingUrl, disabled = false
   return (
     <section className={styles.editor} aria-labelledby={id}>
       <h4 id={id} className={styles.heading}>메뉴 사진 <small>(선택)</small></h4>
-      <p className={styles.hint}>먹을 메뉴를 직접 찍은 사진이 있다면 올려 주세요. JPG, PNG, 정적 WebP 형식으로 최대 10MB까지 선택할 수 있어요.</p>
+      <p id={id + '-limits'} className={styles.hint}>JPG · PNG · 정적 WebP, 최대 10 MiB. 가로·세로 각각 8,192px 이하, 전체 2,000만 픽셀 이하예요.</p>
       <p id={id + '-privacy'} className={styles.hint}>
         {dataSourceMode === 'mock' ? '체험 모드에서는 이 브라우저에만 저장돼요.' : '모임을 저장하면 모임 방문자와 사진 링크를 아는 사람이 볼 수 있어요.'}
-        {' '}가운데를 4:3으로 자른 사진만 사용해요. 등록 전에는 이 탭의 임시 초안에만 보관해요.
+        {' '}가운데를 4:3으로 잘라 512 × 384px WebP(최대 512 KiB)로 저장해요. 등록 전에는 이 탭의 임시 초안에만 보관해요.
       </p>
       {value && <LocalPreview photo={value} />}
       {showExisting && <img className={styles.preview} src={existingUrl!} alt="현재 등록된 메뉴 사진" width={512} height={384} />}
       <div className={styles.actions}>
         <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="메뉴 사진 파일" onChange={choose} disabled={disabled} />
-        <button ref={picker} type="button" className={styles.pick} aria-describedby={id + '-privacy'}
+        <button ref={picker} type="button" className={styles.pick} aria-describedby={id + '-limits ' + id + '-privacy'}
           disabled={disabled} onClick={() => input.current?.click()}>
           <Camera size={18} aria-hidden="true" />{hasPhoto ? '메뉴 사진 바꾸기' : '메뉴 사진 올리기'}
         </button>

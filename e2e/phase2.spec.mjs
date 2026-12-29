@@ -62,7 +62,7 @@ test('ordinary and prefilled drafts remain independent through reloads', async (
   await expect(title).toHaveValue('수정된 맛집 초안')
 })
 
-test('restaurant location is opt-in and recommendation leads to OPEN meetings', async ({ page }) => {
+test('unconfigured restaurant location is disabled; recommendation leads to OPEN meetings', async ({ page }) => {
   await page.addInitScript(() => {
     window.__locationCalls = 0
     Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
@@ -72,8 +72,10 @@ test('restaurant location is opt-in and recommendation leads to OPEN meetings', 
   await page.goto('/restaurants')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   expect(await page.evaluate(() => window.__locationCalls)).toBe(0)
-  await page.getByRole('button', { name: /내 위치|내 주변/ }).first().click()
-  await expect.poll(() => page.evaluate(() => window.__locationCalls)).toBe(1)
+  await expect(page.getByRole('button', { name: '내 위치로 검색', exact: true })).toBeDisabled()
+  await expect(page.getByRole('region', { name: '음식점 위치 지도' })).toBeVisible()
+  await expect(page.getByText('지도 미연결 시에는 기기 위치를 요청하지 않아요.')).toBeVisible()
+  expect(await page.evaluate(() => window.__locationCalls)).toBe(0)
   await page.goto('/recommend')
   await page.getByRole('button', { name: /오늘의 메뉴 추천받기|바로 추천|메뉴 추천받기/ }).first().click()
   const link = page.getByRole('link', { name: /열린 모임 보기/ })

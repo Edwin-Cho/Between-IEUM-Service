@@ -98,7 +98,8 @@
   --layout-max: 1152px;
   --layout-gutter: 16px; /* 768px+ 에서 24px */
   --header-offset: 60px; /* 768px+ 에서 68px — scroll-padding-top 계산용 */
-  --bottom-inset: calc(64px + env(safe-area-inset-bottom, 0px)); /* 모바일 하단 탭 바 전용, 768px+ 에서 0px */
+  --mobile-nav-height: 54px;
+  --bottom-inset: calc(var(--mobile-nav-height) + 1px + env(safe-area-inset-bottom, 0px)); /* 모바일 하단 탭 바 전용, 768px+ 에서 0px */
 
   /* 참고용 — 미디어 쿼리에는 숫자를 직접 씁니다 */
   --breakpoint-mobile: 360px;

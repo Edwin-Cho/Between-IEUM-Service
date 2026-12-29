@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Compass, Plus, RefreshCw, Sparkles } from 'lucide-react'
-import { Badge, Button, ButtonLink, Card, Chip, EmptyState, SegmentedTabs } from '../components/ui'
+import { Link } from 'react-router-dom'
+import { Compass, LoaderCircle, Plus, RefreshCw, Sparkles } from 'lucide-react'
+import { Badge, Button, ButtonLink, Card, Chip, EmptyState } from '../components/ui'
 import { MENU_CATEGORIES, type MenuCategory } from '../types/domain'
 import {
   BUDGET_OPTIONS,
@@ -19,24 +20,9 @@ import { MenuReel, MenuRevealCelebration } from '../features/recommend/MenuReel'
 import { MENU_REEL_DURATION_MS, planMenuDraw, type MenuReelPlan } from '../features/recommend/menuReelModel'
 import styles from '../features/recommend/RecommendPage.module.css'
 
-import { useCurrentUser } from '../features/auth/useCurrentUser'
-import { NearbyRecommendations, type NearbyControls } from '../features/recommend/NearbyRecommendations'
-
-type Mode = 'menu' | 'nearby'
 const MAX_HISTORY = 5
 
-
 export default function RecommendPage() {
-  const [mode, setMode] = useState<Mode>('menu')
-  const { user, loading } = useCurrentUser()
-  const nearby = useRef<NearbyControls>(null)
-  const modes = [
-    { id: 'menu' as const, label: '메뉴만 추천' },
-    {
-      id: 'nearby' as const, label: '내 위치로 식당 찾기', disabled: loading,
-      describedBy: 'nearby-location-notice', onActivate: () => nearby.current?.start(),
-    },
-  ]
   const [mealTime, setMealTime] = useState<MealTimeOption>('ANY')
   const [partySize, setPartySize] = useState<PartySizeOption>('2')
   const [budget, setBudget] = useState<BudgetOption>('ANY')
@@ -49,7 +35,6 @@ export default function RecommendPage() {
   const [freshDraw, setFreshDraw] = useState(false)
   const [announcement, setAnnouncement] = useState<{ id: number; text: string }>({ id: 0, text: '' })
   const pendingDraw = useRef<{ token: symbol; timer: number | null } | null>(null)
-  const resultArea = useRef<HTMLElement>(null)
 
   const pool = useMemo(
     () =>
@@ -69,16 +54,6 @@ export default function RecommendPage() {
   }
 
   useEffect(() => clearTimers, [])
-
-  useEffect(() => {
-    // On a small screen keep the activated draw in sight, without moving focus
-    // or adding smooth-scroll motion. The desktop layout does not need this.
-    if (!(reel || (freshDraw && current)) || !window.matchMedia('(max-width: 767px)').matches) return
-    const element = resultArea.current
-    if (element && element.getBoundingClientRect().top > window.innerHeight * 0.42) {
-      element.scrollIntoView({ block: 'start', behavior: 'instant' })
-    }
-  }, [reel, current, freshDraw])
 
   const clearRecommendation = () => {
     clearTimers()
@@ -111,7 +86,6 @@ export default function RecommendPage() {
     if (!draw) return
     const token = Symbol('menu-draw')
     pendingDraw.current = { token, timer: null }
-    setOptionsOpen(false)
     setFreshDraw(false)
     if (!draw.reel) {
       applyWinner(draw.winner)
@@ -149,14 +123,6 @@ export default function RecommendPage() {
     setExcluded([])
   }
 
-  const switchMode = (next: Mode) => {
-    if (next === mode) return
-    if (next === 'menu') nearby.current?.reset()
-    clearTimers()
-    setReel(null)
-    setFreshDraw(false)
-    setMode(next)
-  }
   const allExcluded = excluded.length >= MENU_CATEGORIES.length
   const shuffling = reel !== null
 
@@ -165,18 +131,10 @@ export default function RecommendPage() {
       <header className={styles.header}>
         <h1 className={styles.title}>오늘의 메뉴 추천</h1>
         <p className={styles.subtitle}>
-          먹고 싶은 메뉴를 뽑거나, 지금 내 주변에서 함께 갈 식당을 찾아보세요.
-        </p>
-        <p id="nearby-location-notice" className={styles.locationNotice}>
-          ‘내 위치로 식당 찾기’를 누르고 위치를 허용하면 현재 좌표를 카카오맵에 보내 반경 1.5km 안의 식당을 찾아요. 이음은 위치와 검색 결과를 저장하지 않아요.
+          오늘 함께 먹을 메뉴를 골라 보세요. 식당을 찾으려면 <Link className={styles.discoveryLink} to="/restaurants">맛집 탐방으로</Link>
         </p>
       </header>
 
-      <SegmentedTabs label="추천 방식" items={modes} value={mode} onChange={switchMode} renderPanel={(id, active) => id === 'nearby' ? (
-        // Keep the controller ready for the tab's click. Hidden panels are inert;
-        // leaving this mode clears the request and all transient results.
-        loading ? null : <NearbyRecommendations key={user?.id ?? 'guest'} ref={nearby} />
-      ) : !active ? null : (
       <div className={styles.layout}>
         <Card as="section" padding="lg" className={styles.formCard} aria-labelledby="recommend-options-title">
           <h2 id="recommend-options-title" className={styles.sectionLabel}>빠른 메뉴 추천</h2>
@@ -188,12 +146,13 @@ export default function RecommendPage() {
           <div className={styles.submitRow}>
             <Button
               onClick={handleRecommend}
-              disabled={pool.candidates.length === 0 || shuffling}
-              loading={shuffling}
-              loadingText="메뉴 고르는 중…"
-              icon={current ? <RefreshCw size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
+              className={styles.drawButton}
+              disabled={pool.candidates.length === 0}
+              aria-disabled={shuffling || undefined}
+              aria-busy={shuffling || undefined}
+              icon={shuffling ? <LoaderCircle size={18} aria-hidden="true" className={styles.drawSpinner} /> : current ? <RefreshCw size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
             >
-              {current ? '다른 메뉴 다시 뽑기' : '오늘의 메뉴 추천받기'}
+              {shuffling ? '메뉴 고르는 중…' : current ? '다른 메뉴 다시 뽑기' : '오늘의 메뉴 추천받기'}
             </Button>
             {(mealTime !== 'ANY' || partySize !== '2' || budget !== 'ANY' || excluded.length > 0) && (
               <Button variant="secondary" onClick={handleReset} disabled={shuffling}>
@@ -278,7 +237,7 @@ export default function RecommendPage() {
           </div>
         </Card>
 
-        <section className={styles.resultArea} ref={resultArea} aria-label="메뉴 추천 결과">
+        <section className={styles.resultArea} aria-label="메뉴 추천 결과">
           <p className="visually-hidden" role="status" aria-atomic="true" data-testid="menu-announcement">
             <span key={announcement.id}>{announcement.text}</span>
           </p>
@@ -373,7 +332,6 @@ export default function RecommendPage() {
         </section>
         <FoodPhotoGallery />
       </div>
-      )} />
     </div>
   )
 }

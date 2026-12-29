@@ -9,14 +9,15 @@ export interface FeedReturn {
   /** 떠날 때의 location.search ('' 또는 '?menu=...') */
   search: string
   scrollY: number
+  filtersExpanded?: boolean
 }
 
 /** 라우터 state — 이 값이 있거나 브라우저 뒤로 가기(POP)일 때만 스크롤을 복원 */
 export const FEED_RESTORE_STATE = { restoreFeed: true } as const
 
-export function saveFeedReturn(search: string): void {
+export function saveFeedReturn(search: string, filtersExpanded = false): void {
   try {
-    const value: FeedReturn = { search, scrollY: Math.round(window.scrollY) }
+    const value: FeedReturn = { search, scrollY: Math.round(window.scrollY), filtersExpanded }
     sessionStorage.setItem(FEED_RETURN_KEY, JSON.stringify(value))
   } catch {
     // 저장소를 쓸 수 없으면 복원 없이 동작
@@ -31,7 +32,7 @@ export function readFeedReturn(): FeedReturn | null {
     if (typeof parsed.search !== 'string' || typeof parsed.scrollY !== 'number') return null
     // 다른 사이트로 가는 주소가 되지 않게 쿼리 문자열만 허용
     if (parsed.search !== '' && !parsed.search.startsWith('?')) return null
-    return { search: parsed.search, scrollY: Math.max(0, parsed.scrollY) }
+    return { search: parsed.search, scrollY: Math.max(0, parsed.scrollY), filtersExpanded: parsed.filtersExpanded === true }
   } catch {
     return null
   }

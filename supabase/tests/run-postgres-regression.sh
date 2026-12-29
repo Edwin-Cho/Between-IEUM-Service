@@ -31,6 +31,7 @@ db -f "$repo/supabase/tests/006_meeting_location_pin.sql"
 db -f "$repo/supabase/tests/007_profile_avatar.sql"
 db -f "$repo/supabase/tests/008_meeting_menu_photo.sql"
 db -f "$repo/supabase/tests/009_meeting_region.sql"
+db -f "$repo/supabase/tests/010_meeting_optional_place.sql"
 
 # Real two-session tests under READ COMMITTED. The first transaction sleeps with
 # its locks held. Poll PG wait events to verify that the second actually waits.

@@ -1,6 +1,6 @@
 import type { BadgeVariant } from '../../components/ui'
 import type { MeetingStatus } from '../../types/domain'
-import { displayRegionName } from '../regions/regionCatalog'
+import { displayRegionName, findRegionByName } from '../regions/regionCatalog'
 
 export const STATUS_BADGE: Record<MeetingStatus, { variant: BadgeVariant; label: string }> = {
   OPEN: { variant: 'open', label: '모집 중' },
@@ -18,6 +18,8 @@ const REGION_SEPARATOR = ' · '
 /** 지역 = " · " 앞부분 (예: "성수 · 연무장길 식당" → "성수"), 구분자가 없는 기존 데이터는 앞 두 단어 */
 export function regionOf(location: string): string {
   const at = location.indexOf(REGION_SEPARATOR)
+  const wholeRegion = at < 0 ? findRegionByName(location) : null
+  if (wholeRegion) return displayRegionName(wholeRegion.name)
   const label = at >= 0 ? location.slice(0, at).trim() : location.trim().split(/\s+/).slice(0, 2).join(' ')
   return displayRegionName(label)
 }
@@ -26,6 +28,8 @@ export function regionOf(location: string): string {
 export function placeOf(location: string): string {
   const at = location.indexOf(REGION_SEPARATOR)
   if (at >= 0) return location.slice(at + REGION_SEPARATOR.length).trim() || location
+  // Optional detail: use the complete official region, not its last word as a fake venue.
+  if (findRegionByName(location)) return location
   return location.trim().split(/\s+/).slice(2).join(' ') || location
 }
 

@@ -166,6 +166,7 @@ function syncMeetingStatus(db: MockDatabase, meetingId: string): void {
 }
 
 function matchesFilter(meeting: StoredMeeting, filter: MeetingFilter, region: FeedRegionFilter | null): boolean {
+  if (filter.discoverableOnly && effectiveStatus(meeting) === 'CLOSED') return false
   if (filter.menuCategory && meeting.menuCategory !== filter.menuCategory) return false
   if (filter.status && effectiveStatus(meeting) !== filter.status) return false
   if (region && !region.matches(meeting.regionCode, meeting.location)) return false
@@ -324,8 +325,8 @@ const mockAuth: AuthRepository = {
 function meetingDraftFields(draft: MeetingDraft) {
   if (draft.regionCode !== undefined) {
     const region = draft.regionCode && findRegionByCode(draft.regionCode)
-    if (!region || !draft.location.startsWith(region.name + ' · ') || !draft.location.slice(region.name.length + 3).trim()) {
-      throw new Error('목록에서 지역을 선택하고 상세 장소를 적어 주세요.')
+    if (!region || (draft.location !== region.name && (!draft.location.startsWith(region.name + ' · ') || !draft.location.slice(region.name.length + 3).trim()))) {
+      throw new Error('공식 지역을 목록에서 선택해 주세요. 상세 장소는 선택 사항이에요.')
     }
   }
   return {

@@ -33,6 +33,16 @@
     transform var(--duration-fast) var(--ease-out);
 }
 
+@media (max-width: 767px) {
+  .tab {
+    padding-inline: 4px;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+}
+
 .tab:hover:not(.active) {
   color: var(--color-text);
 }

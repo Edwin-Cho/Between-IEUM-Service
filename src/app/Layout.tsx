@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  BookOpen,
   ChartColumn,
   ChevronDown,
   Compass,
@@ -34,6 +35,7 @@ const DESKTOP_PRIMARY_NAV = [
 const DESKTOP_MORE_NAV = [
   { to: '/insights', label: '운영 인사이트', icon: ChartColumn },
   { to: '/support', label: '고객 소통 창구', icon: Headphones },
+  { to: '/guide', label: '이용 안내', icon: BookOpen },
 ] as const
 
 /** 모바일(<768px) 하단 고정 탭 바 — 5칸 이하 유지 (4개 직접 + 더보기 시트 1개) */
@@ -50,6 +52,7 @@ const MOBILE_MORE_ITEMS = [
   { to: '/support', label: '고객 소통 창구', icon: Headphones },
   { to: '/insights', label: '운영 인사이트', icon: ChartColumn },
   { to: '/profile', label: '프로필', icon: User },
+  { to: '/guide', label: '이용 안내', icon: BookOpen },
 ] as const
 
 /** 화면 키보드가 열려 보이는 높이가 이만큼 줄면 "키보드 열림"으로 봅니다 */
@@ -98,6 +101,7 @@ const FOOTER_LINKS = [
   { to: '/support', label: '고객 소통 창구' },
   { to: '/insights', label: '인사이트' },
   { to: '/profile', label: '프로필' },
+  { to: '/guide', label: '이용 안내' },
 ] as const
 
 function routeTitle(pathname: string): string {
@@ -106,6 +110,7 @@ function routeTitle(pathname: string): string {
   if (pathname.startsWith('/meetings/')) return 'IEUM. — 모임 상세'
   if (pathname === '/matches') return 'IEUM. — 내 모임'
   if (pathname === '/insights') return 'IEUM. — 운영 인사이트'
+  if (pathname === '/guide') return 'IEUM. — 이용 안내'
   if (pathname === '/profile') return 'IEUM. — 프로필'
   if (pathname === '/restaurants') return 'IEUM. — 맛집 탐방'
   if (pathname === '/recommend') return 'IEUM. — 오늘의 메뉴 추천'
@@ -125,12 +130,14 @@ export function Layout() {
   const mobileCloseRef = useRef<HTMLButtonElement>(null)
   const keyboardOpen = useOnScreenKeyboard()
 
+  const [footerNavOpen, setFooterNavOpen] = useState(false)
   const [desktopMoreOpen, setDesktopMoreOpen] = useState(false)
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
   // 현재 history entry에서만 펼침 상태를 유지한다. 뒤로 가기로 이전 메뉴가 다시 열리지 않는다.
   const [menuLocationKey, setMenuLocationKey] = useState(locationKey)
   if (menuLocationKey !== locationKey) {
     setMenuLocationKey(locationKey)
+    setFooterNavOpen(false)
     setDesktopMoreOpen(false)
     setMobileSheetOpen(false)
   }
@@ -387,7 +394,7 @@ export function Layout() {
       </ToastProvider>
 
       <footer className={styles.footer}>
-        <div className={styles.footerInner}>
+        <div className={styles.footerInner} data-expanded={footerNavOpen}>
           <div className={styles.footerBrand}>
             <p className={styles.footerLogo}>
               IEUM<span className={styles.brandDot}>.</span>
@@ -396,7 +403,16 @@ export function Layout() {
             <p className={styles.footerPhilosophy}>식사는 시작이고, 연결은 가치다.</p>
           </div>
 
-          <nav className={styles.footerNav} aria-label="바닥글 메뉴">
+          <button
+            type="button"
+            className={styles.footerToggle}
+            aria-expanded={footerNavOpen}
+            aria-controls="footer-site-links"
+            onClick={() => setFooterNavOpen(open => !open)}
+          >
+            전체 메뉴 <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          <nav id="footer-site-links" className={styles.footerNav} aria-label="바닥글 메뉴">
             <ul className={styles.footerLinks}>
               {FOOTER_LINKS.map(({ to, label }) => (
                 <li key={to}>

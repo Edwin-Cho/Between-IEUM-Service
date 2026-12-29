@@ -43,3 +43,16 @@ test('DB 009 whitelist is generated from the exact bundled official rows',()=>{
   assert.deepEqual(db,rows)
   assert.equal(findRegionByName('임의 장소'),null)
 })
+
+test('region-only canonical location roundtrips a full dong and optional user-chosen pin',()=>{
+  const input={...valid,...meetingRegionFields('서울특별시 강남구 역삼동'),place:'  '}
+  const pin={provider:'kakao',kind:'manual-pin',lat:37.5,lng:127.04}
+  assert.deepEqual(validateMeetingForm(input,{now,locationPin:pin}),{})
+  const draft=valuesToDraft(input,pin)
+  assert.equal(draft.location,'서울특별시 강남구 역삼동')
+  assert.deepEqual(draft.locationPin,pin)
+  const again=valuesFromMeeting(draft)
+  assert.equal(again.regionCode,input.regionCode)
+  assert.equal(again.place,'')
+  assert.equal(valuesToDraft(again,pin).location,draft.location)
+})

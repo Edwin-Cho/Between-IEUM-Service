@@ -6,8 +6,10 @@ import { MENU_CATEGORIES, type Meeting, type MeetingLocationPin, type Restaurant
 import { useMountedMutation } from '../auth/useMountedMutation'
 import { RegionPicker } from '../regions/RegionPicker'
 import type { RegionChoice } from '../regions/regionCatalog'
+import { parseMeetingLocationPin } from './meetingLocationPin'
 import { MenuPhotoEditor } from './MenuPhotoEditor'
 import { isMenuPhotoMockUrl, menuPhotoMockUrl } from './menuPhotoImage'
+import { MeetingPinRegionHint } from '../maps/MeetingPinRegionHint'
 import { MeetingLocationPicker } from '../maps/MeetingLocationPicker'
 import { formatPromotionMeetingNote, promotionMeetingPlace, promotionToday } from '../partners/promotionMeeting'
 import {
@@ -19,8 +21,6 @@ import {
   PARTICIPANTS_MIN,
   TITLE_MAX,
   MENU_NAME_MAX,
-  selectedMeetingRegion,
-  canSetMeetingLocationPin,
   descriptionWithPromotion,
   isSameMeetingLocationPin,
   isSameValues,
@@ -53,7 +53,7 @@ const COST_PRESETS: { label: string; value: string }[] = [
 ]
 
 const PREFILL_LABELS: Record<MeetingPrefillSource, string> = {
-  restaurant: '맛집 탐방에서 선택한 장소를 확인해 주세요. 지역은 목록에서 선택하고 만날 장소는 직접 확인해 적어 주세요.',
+  restaurant: '맛집 탐방에서 선택한 장소를 확인해 주세요. 지역을 확인하고 필요하면 만날 장소를 더 적어 주세요.',
   partner: '식당 홍보에서 선택한 매장 정보를 채워 두었어요. 혜택 보장은 아니에요.',
   recommend: '오늘의 메뉴 추천 결과를 채워 두었어요.',
 }
@@ -153,7 +153,6 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   const minParticipants = meeting ? Math.max(PARTICIPANTS_MIN, meeting.confirmedCount + 1) : PARTICIPANTS_MIN
   const isDirty = menuPhoto !== undefined || prefillDetached || !isSameValues(values, initialValues) ||
     !isSameMeetingLocationPin(locationPin, initialLocationPin)
-  const locationReady = Boolean(selectedMeetingRegion(values)) && canSetMeetingLocationPin(values)
   const photoPending = photoBusy || photoEncoding
   const representativeCategory = MENU_CATEGORIES.find(c => c === values.menuCategory && c !== '기타')
   const initialPlaceId = !prefillDetached ? prefill?.restaurantPlaceId : undefined
@@ -201,7 +200,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
     setSubmitError('')
     const code = choice?.code ?? ''
     const name = choice?.name ?? ''
-    if ((values.regionCode !== code || values.region !== name) && locationPin) {
+    if ((values.regionCode !== code || values.region !== name) && locationPin && meeting && isSameMeetingLocationPin(locationPin, initialLocationPin)) {
       setLocationPin(null)
       toast.show({ tone: 'info', message: '지역이 변경되어 이전 지도 위치를 해제했어요. 다시 지정해 주세요.' })
     }
@@ -269,7 +268,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
 
   const updateField = (field: MeetingFormField, nextValue: string) => {
     setSubmitError('')
-    if (field === 'place' && values[field] !== nextValue && locationPin) {
+    if (field === 'place' && values[field] !== nextValue && locationPin && meeting && isSameMeetingLocationPin(locationPin, initialLocationPin)) {
       // 위치 문구가 바뀌면 오래된 지도 핀을 자동 재사용하지 않습니다.
       setLocationPin(null)
       toast.show({ tone: 'info', message: '장소 문구가 바뀌어 이전 지도 위치를 해제했어요. 다시 지정해 주세요.' })
@@ -283,9 +282,9 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
       setLocationPin(null)
       return
     }
-    const safePin = meetingLocationPinForValues(values, pin)
+    const safePin = parseMeetingLocationPin(pin)
     if (!safePin) {
-      toast.show({ tone: 'error', message: '공식 지역을 선택하고 장소를 입력한 뒤 올바른 지도 위치를 지정해 주세요.' })
+      toast.show({ tone: 'error', message: '지도에서 위치를 다시 선택해 주세요.' })
       return
     }
     setLocationPin(safePin)
@@ -598,6 +597,19 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               일시 및 장소
             </h3>
             <div className={`${styles.groupBody} ${styles.pairs}`}>
+              <div className={styles.locationPickerSlot}>
+                <p className={styles.draftNoticeText}>
+                  핀과 약속 장소는 공개돼요. 집 주소 대신 공개된 장소를 골라 주세요.
+                </p>
+                <MeetingLocationPicker
+                  value={locationPin}
+                  onChange={updateLocationPin}
+                  initialQuery={[values.region.trim(), values.place.trim()].filter(Boolean).join(' ')}
+                  initialPlaceId={initialPlaceId}
+                  disabled={isSubmitting}
+                />
+                {locationPin?.kind === 'manual-pin' && <MeetingPinRegionHint key={locationPin.lat + ':' + locationPin.lng} lat={locationPin.lat} lng={locationPin.lng} selected={values.regionCode} disabled={isSubmitting} onSelect={chooseRegion} />}
+              </div>
               <RegionPicker
                 id="meeting-region"
                 disabled={isSubmitting}
@@ -605,46 +617,18 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
                 required
                 value={values.regionCode}
                 error={errors.region}
-                hint={meeting && !values.regionCode && values.region ? `기존 지역: ${values.region} (장소를 바꾸려면 목록에서 새 지역을 선택하세요)` : '시·군·구 또는 읍·면·동을 검색해 목록에서 선택하세요.'}
+                hint={meeting && !values.regionCode && values.region ? `기존 지역: ${values.region} (장소를 바꾸려면 목록에서 새 지역을 선택하세요)` : '약속 장소가 있는 구·동을 확인해 주세요. 지도 없이도 검색할 수 있어요.'}
                 onChange={chooseRegion}
               />
               <Input
                 id="meeting-place"
                 disabled={isSubmitting}
-                label="장소"
-                required
-                placeholder="예: 성수역 2번 출구"
+                label="상세 장소 (선택)"
+                placeholder="예: 정문 왼쪽 벤치"
                 value={values.place}
                 error={errors.place}
                 onChange={(e) => updateField('place', e.target.value)}
               />
-              <div className={styles.locationPickerSlot}>
-                <p className={styles.draftNoticeText}>
-                  지역과 장소에 적은 내용과 지도 위치는 모임을 볼 수 있는 모든 사람에게 공개돼요.
-                  집 주소 대신 공개된 약속 장소만 사용해 주세요.
-                </p>
-                <MeetingLocationPicker
-                  value={locationPin}
-                  onChange={updateLocationPin}
-                  initialQuery={[values.region.trim(), values.place.trim()].filter(Boolean).join(' ')}
-                  initialPlaceId={initialPlaceId}
-                  disabled={isSubmitting || !locationReady}
-                />
-                {!locationReady ? (
-                  <p role="status" className={styles.draftNoticeText}>
-                    공식 지역을 선택하고 장소를 직접 입력한 후 지도 위치나 링크를 지정할 수 있어요.
-                  </p>
-                ) : !locationPin ? (
-                  <p role="status" className={styles.draftNoticeText}>
-                    지도 위치 미지정 · 지도 없이 직접 작성한 장소 문구만으로도 모임을 등록할 수 있어요.
-                  </p>
-                ) : (
-                  <p role="status" className={styles.draftNoticeText}>
-                    {locationPin.kind === 'manual-pin' ? '직접 지정한 지도 위치' : '카카오맵 장소 링크'}가 연결됐어요.
-                    지역이나 장소 문구를 변경하면 다시 지정해야 해요.
-                  </p>
-                )}
-              </div>
               <Input
                 id="meeting-date"
                 disabled={isSubmitting}

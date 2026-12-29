@@ -93,7 +93,7 @@
 
 .searchInputWrap {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
   align-items: end;
 }
@@ -441,13 +441,8 @@
   .page { gap: var(--space-4); }
   .controls { gap: var(--space-3); min-width: 0; }
   .modeBanner { padding: var(--space-2) var(--space-3); }
-  .chipGroup {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    overscroll-behavior-x: contain;
-  }
-  .chipGroup > * { flex: 0 0 auto; }
+  .chipGroup { flex-wrap: wrap; min-width: 0; }
+  .locationRow, .searchRow, .searchInputWrap, .mapCard, .results { min-width: 0; }
   .header { gap: var(--space-2); }
   .mapCard { scroll-margin-block: 70px; }
   .card { scroll-margin-block: 70px 96px; }
@@ -520,3 +515,29 @@
 .results ul[inert] { opacity: .66; pointer-events: none; }
 
 .mapWait { min-height: 220px; display: grid; place-items: center; color: var(--color-text-muted); }
+
+.page, .page > *, .controls > * { min-width: 0; }
+.privacyNote { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); overflow-wrap: anywhere; }
+.privacyNote button { margin-inline-start: 6px; padding-inline: 6px; min-height: var(--target-min); text-decoration: underline; }
+.filterActions:empty { display: none; }
+.mapWait { margin: 0; padding: 14px; text-align: center; min-height: clamp(168px, 31svh, 280px); }
+@media (max-width: 480px) {
+  .locationRow { grid-template-columns: minmax(0, 1fr); }
+  .locationRow > button { justify-self: start; min-height: var(--target-min); }
+  .searchInputWrap > * { min-width: 0; }
+  .kakaoCanvas { height: clamp(200px, 34svh, 300px); }
+  .sampleMap { padding: var(--space-3); }
+  .pinBoard { height: 175px; }
+  .cardActions > * { min-width: 0; max-width: 100%; }
+}
+
+.mapCaption { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; font-size: var(--text-label); color: var(--color-text-muted); }
+
+.pinBoard { --pin-gutter: min(24%, 65px); }
+.pinBoard .pinButton { max-width: min(48%, 128px); min-height: 40px; }
+.noPins { display: grid; place-items: center; height: 200px; font-size: var(--text-label); color: var(--color-text-muted); margin: 0; }
+@media (min-width: 768px) { .noPins { height: 230px; } }
+@media (max-width: 480px) { .noPins { height: 175px; } }
+
+.locationDefault { display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: var(--target-min); font-size: var(--text-label); cursor: pointer; }
+.locationDefault input { accent-color: var(--color-action); width: 17px; height: 17px; }

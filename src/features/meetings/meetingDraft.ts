@@ -3,6 +3,12 @@ import { meetingRegionFields, meetingLocationPinForValues, meetingLocationText, 
 
 /** 로그아웃 정책(ieum.draft.* 전체 제거)을 유지하고, 로그인 사용자와 작성 경로별로 격리합니다. */
 import { isMenuPhotoMockUrl } from './menuPhotoImage'
+import { parseMeetingLocationPin } from './meetingLocationPin'
+
+// Pin-first: while official region selection is pending, retain only a canonical
+// independent pin/ID in this user's tab draft. The submit path still validates region.
+const draftPin = (values: MeetingFormValues, value: unknown) =>
+  !values.region && !values.regionCode ? parseMeetingLocationPin(value) : meetingLocationPinForValues(values, value)
 
 const DRAFT_PREFIX = 'ieum.draft.'
 
@@ -70,7 +76,7 @@ export function loadMeetingDraft(
   if (stored.menuPhotoData === null || isMenuPhotoMockUrl(stored.menuPhotoData)) snapshot.menuPhotoData = stored.menuPhotoData
   if (Object.hasOwn(stored, 'locationPin')) {
     snapshot.locationPin = (stored.pinLocation === oldPinLocation || stored.pinLocation === meetingLocationText(values))
-      ? meetingLocationPinForValues(values, stored.locationPin)
+      ? draftPin(values, stored.locationPin)
       : null
   }
   return snapshot
@@ -87,7 +93,7 @@ export function saveMeetingDraft(
     const stored: StoredDraft = { userId, values: snapshot.values, prefillDetached: snapshot.prefillDetached }
     if (snapshot.menuPhotoData === null || isMenuPhotoMockUrl(snapshot.menuPhotoData)) stored.menuPhotoData = snapshot.menuPhotoData
     if (Object.hasOwn(snapshot, 'locationPin')) {
-      stored.locationPin = meetingLocationPinForValues(snapshot.values, snapshot.locationPin)
+      stored.locationPin = draftPin(snapshot.values, snapshot.locationPin)
       if (stored.locationPin) stored.pinLocation = meetingLocationText(snapshot.values)
     }
     sessionStorage.setItem(key, JSON.stringify(stored))

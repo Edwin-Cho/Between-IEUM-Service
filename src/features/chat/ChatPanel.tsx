@@ -50,6 +50,8 @@ type SendFeedback =
 function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
   const headingId = useId()
   const inputId = useId()
+  const scrollHintId = useId()
+  const [scrollable, setScrollable] = useState(false)
   const logRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const { messages, loadState, loadError, connection, nicknames, entryMessageIds, historyReady, reconnect, send } = useChat(meeting.id, userId)
@@ -152,6 +154,7 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
     if (!log || loadState !== 'ready' || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => {
       if (!activeRef.current) return
+      setScrollable(log.scrollHeight > log.clientHeight + 1)
       if (atBottomRef.current) log.scrollTop = log.scrollHeight
       else restoreChatReadAnchor(log, anchorRef.current)
       anchorRef.current = captureChatReadAnchor(log)
@@ -181,14 +184,29 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
     scrollToBottom(reduce ? 'auto' : 'smooth')
   }
 
-  // 작성 중에 새 메시지로 목록이 늘어 작성창이 가려지면, 가려진 만큼만 화면을 올림.
-  // 포커스는 건드리지 않고, 작성창에 포커스가 없을 때(읽는 중)는 화면을 움직이지 않음
-  useLayoutEffect(() => {
+  // Reveal only the focused composer when the soft keyboard changes the viewport.
+  // A received message is never itself a reason to scroll the whole page.
+  useEffect(() => {
     const form = formRef.current
-    if (!form || !form.contains(document.activeElement)) return
-    const hidden = form.getBoundingClientRect().bottom - (visibleBottom() - COMPOSER_GAP)
-    if (hidden > 0) window.scrollBy({ top: hidden, behavior: 'auto' })
-  }, [messages.length])
+    const viewport = window.visualViewport
+    if (!form) return
+    let frame = 0
+    const exposeInput = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (!form.contains(document.activeElement)) return
+        const hidden = form.getBoundingClientRect().bottom - (visibleBottom() - COMPOSER_GAP)
+        if (hidden > 1) window.scrollBy({ top: hidden, behavior: 'instant' })
+      })
+    }
+    form.addEventListener('focusin', exposeInput)
+    viewport?.addEventListener('resize', exposeInput)
+    return () => {
+      cancelAnimationFrame(frame)
+      form.removeEventListener('focusin', exposeInput)
+      viewport?.removeEventListener('resize', exposeInput)
+    }
+  }, [])
 
   const submit = async (text: string) => {
     if (!activeRef.current || sendingRef.current || inputDisabled || sendNeedsReview || !text.trim()) return
@@ -289,6 +307,10 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
       </div>
       {loadState === 'ready' && loadError && <p role="status" className={styles.refreshNotice}>대화 갱신 실패: {loadError} 마지막 조회 내역을 보여 드려요.</p>}
 
+      <div id={scrollHintId} className={styles.scrollGuide}>
+        <strong>대화 내역</strong>
+        <span>{scrollable ? '메시지는 안쪽에서, 페이지는 바깥에서 스크롤해요.' : '이전 메시지가 쌓이면 여기에서 스크롤해요.'}</span>
+      </div>
       <div className={styles.logWrap}>
         <div
           ref={logRef}
@@ -300,6 +322,8 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
           role="log"
           aria-live="off"
           aria-label="채팅 메시지"
+          aria-describedby={scrollHintId}
+          data-scrollable={scrollable || undefined}
           aria-busy={loadState === 'loading' || undefined}
           tabIndex={0}
           className={styles.log}

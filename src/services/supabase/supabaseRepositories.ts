@@ -588,6 +588,9 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
   const meetings: MeetingRepository = {
     async list(filter = {}) {
       let query = client.from('meetings').select('*').order('meet_at', { ascending: true })
+      // Public discovery excludes closed and elapsed meetings before records/counts reach the browser.
+      // Do not apply this option to history, meeting details or operator analytics.
+      if (filter.discoverableOnly) query = query.neq('status', 'CLOSED').gt('meet_at', new Date().toISOString())
       if (filter.menuCategory) query = query.eq('menu_category', filter.menuCategory)
       if (filter.status && filter.status !== 'CLOSED') {
         query = query.eq('status', filter.status).gt('meet_at', new Date().toISOString())

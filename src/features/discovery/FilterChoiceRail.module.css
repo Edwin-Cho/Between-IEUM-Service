@@ -7,3 +7,18 @@
   scroll-padding-inline: 6px;
 }
 .rail > button { scroll-margin-inline: 6px; }
+
+/* Wrap rather than hide later categories behind a horizontal gesture. */
+@media (max-width: 767px) {
+  .rail.rail {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+    column-gap: 6px;
+  }
+  .rail.rail > button { min-height: var(--target-min); padding-inline: 17px 9px; }
+}

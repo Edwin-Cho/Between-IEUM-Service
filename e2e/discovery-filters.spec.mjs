@@ -6,7 +6,7 @@ for (const width of [360,1440]) {
     await page.goto('/?date=2027-01-31&menu='+encodeURIComponent('삼겹살')+'&q=qa')
     const filter = page.getByRole('region',{name:'모임 필터'})
     const status = page.getByRole('group',{name:'모집 상태'})
-    await expect(status.getByRole('button',{name:'전체',exact:true})).toHaveAttribute('aria-pressed','true')
+    await expect(status.getByRole('button',{name:'모집 중',exact:true})).toHaveAttribute('aria-pressed','true')
     await expect(filter.getByRole('combobox',{name:/메뉴|모집 상태|날짜/})).toHaveCount(0)
     const full = status.getByRole('button',{name:'정원 마감'})
     await full.click()

@@ -18,6 +18,8 @@ interface RegionPickerProps {
   placeholder?: string
   hint?: string
   error?: string
+  /** A typed edit is not a selection; filters can cancel a pending external lookup. */
+  onQueryEdit?: () => void
   /** Read-only discovery filters, not writable meeting locations. Existing
    * free-form regions can be selected, but arbitrary typed text never commits. */
   browse?: {
@@ -87,7 +89,7 @@ function measure(input: HTMLInputElement): Placement | null {
 /** A query is not a selection. Form fields invalidate the old code on edit;
  * discovery filters keep the committed region until an explicit selection. */
 export function RegionPicker({ value, onChange, label, id: explicitId, disabled, required,
-  browse, clearOnEdit = true, placeholder = '시·군·구 또는 읍·면·동 검색', hint = '지역명을 검색한 뒤 목록에서 선택해 주세요.', error }: RegionPickerProps) {
+  browse, onQueryEdit, clearOnEdit = true, placeholder = '시·군·구 또는 읍·면·동 검색', hint = '지역명을 검색한 뒤 목록에서 선택해 주세요.', error }: RegionPickerProps) {
   const generated = useId(), id = explicitId ?? generated, listId = id + '-list'
   const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
@@ -187,10 +189,14 @@ export function RegionPicker({ value, onChange, label, id: explicitId, disabled,
         onFocus={e => { start(); e.currentTarget.select() }} onClick={() => { if (!editing) start() }}
         onBlur={() => setEditing(false)} onKeyDown={onKeys}
         onChange={e => {
+          // An external location store may re-render synchronously during cancellation.
+          // Capture the authored input before notifying the other control.
+          const nextQuery = e.currentTarget.value
+          onQueryEdit?.()
           // A legacy row can have a stored region string but no current code.
           // Notify on its first edit too: an attempted replacement is not an unchanged legacy value.
           if (clearOnEdit && (value || !query || !editing)) onChange(null)
-          setQuery(e.target.value); setTyped(true); setActiveKey(null); setEditing(true)
+          setQuery(nextQuery); setTyped(true); setActiveKey(null); setEditing(true)
           if (input.current) setPosition(measure(input.current))
         }} />
       {browse && selectedName && <button type="button" className={styles.clear} aria-label="지역 필터 해제"

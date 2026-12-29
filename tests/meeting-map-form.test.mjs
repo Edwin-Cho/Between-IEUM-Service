@@ -97,7 +97,6 @@ test('manual coordinate or ID link has exact independent payload and legacy text
 test('a valid location pin requires independently authored, bounded location text', () => {
   for (const invalid of [
     { ...values, region: '' },
-    { ...values, place: '' },
     { ...values, region: '서울 · 성동구' },
     { ...values, region: '가'.repeat(40), place: '나'.repeat(78) },
   ]) {
@@ -144,4 +143,12 @@ test('corrupt or stale draft pin fails closed while text survives', () => {
   const restored = loadMeetingDraft(key, 'account-a', EMPTY_VALUES)
   assert.equal(restored.locationPin, undefined)
   assert.deepEqual(restored.values, values)
+})
+
+test('incomplete pin-first drafts restore manual coordinates, but cannot be submitted without a region',()=>{
+  const key = meetingDraftKey('pin-first')
+  assert.equal(saveMeetingDraft(key,'pin-first',{values:EMPTY_VALUES,locationPin:manualPin,prefillDetached:false}),true)
+  assert.deepEqual(loadMeetingDraft(key,'pin-first',EMPTY_VALUES).locationPin,manualPin)
+  assert.ok(validateMeetingForm(EMPTY_VALUES,{now,locationPin:manualPin}).region)
+  assert.throws(()=>valuesToDraft(EMPTY_VALUES,manualPin),/공식 지역/)
 })

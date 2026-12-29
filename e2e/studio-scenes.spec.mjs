@@ -1,28 +1,34 @@
 import { test, expect } from '@playwright/test'
 
-test('original brand mascots stay intact on mobile and desktop; the sample album is independent', async ({ page }) => {
+test('original home mascot stays intact; the separate guide retains the second mascot and demo album', async ({ page }) => {
   for (const viewport of [{width:360,height:800},{width:1440,height:900}]) {
     await page.setViewportSize(viewport)
     await page.goto('/')
     const hero = page.locator('section[aria-labelledby="home-hero-title"]')
-    const story = page.locator('section[aria-labelledby="story-title"]')
     const image = hero.locator('img')
-    const mascot = story.locator('img')
-    for (const [pic,source] of [[image,/hero-ieum-together(?:-[a-zA-Z0-9_]+)?\.jpg/],[mascot,/mascot-welcome(?:-[a-zA-Z0-9_]+)?\.jpg/]]) {
-      await expect(pic).toHaveAttribute('src',source)
-      await pic.scrollIntoViewIfNeeded()
-      await expect.poll(()=>pic.evaluate(n=>n.complete && n.naturalWidth>0)).toBe(true)
-    }
+    await expect(image).toHaveAttribute('src',/hero-ieum-together(?:-[a-zA-Z0-9_]+)?\.jpg/)
+    await expect.poll(()=>image.evaluate(n=>n.complete && n.naturalWidth>0)).toBe(true)
     await expect(hero.locator('img[src*="/demo-media/"],figure')).toHaveCount(0)
+    await expect(page.locator('section[aria-labelledby="story-title"]')).toHaveCount(0)
+    await expect(page.getByRole('button',{name:/체험용 모임 사진첩/})).toHaveCount(0)
+    await expect(page.getByRole('heading',{name:'이용 방법',exact:true})).toHaveCount(0)
+    const first = page.locator('li').filter({ has: page.locator('a[href="/meetings/meeting-1"]') })
+    await expect(first.locator('img')).toHaveAttribute('src','/demo-media/food/samgyeopsal.webp')
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
+    await page.locator('main').getByRole('link',{name:'이용 안내',exact:true}).click()
+    await expect(page).toHaveURL(/\/guide$/)
+    const story=page.locator('section[aria-labelledby="story-title"]')
+    const mascot=story.locator('img')
+    await expect(mascot).toHaveAttribute('src',/mascot-welcome(?:-[a-zA-Z0-9_]+)?\.jpg/)
+    await mascot.scrollIntoViewIfNeeded()
+    await expect.poll(()=>mascot.evaluate(n=>n.complete && n.naturalWidth>0)).toBe(true)
     await expect(story.locator('img[src*="/demo-media/"],figure')).toHaveCount(0)
+    await expect(page.getByRole('heading',{name:'이용 방법',exact:true})).toBeVisible()
     await expect(page.locator('figure[aria-label="이음 모임 분위기 사진첩"]')).toHaveCount(0)
     await expect(page.getByRole('button',{name:/체험용 모임 사진첩/})).toHaveAttribute('aria-expanded','false')
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
   }
   await page.getByRole('button',{name:/체험용 모임 사진첩/}).click()
-  const first = page.locator('li').filter({ has: page.locator('a[href="/meetings/meeting-1"]') })
-  const cardImage=first.locator('img')
-  await expect(cardImage).toHaveAttribute('src','/demo-media/food/samgyeopsal.webp')
   const album = page.locator('figure[aria-label="이음 모임 분위기 사진첩"]')
   await album.getByRole('button',{name:'다음 분위기 사진'}).click()
   await expect(album.locator('img')).toHaveAttribute('src','/demo-media/studio/brunch-02.webp')

@@ -65,12 +65,12 @@ export interface KakaoPlacesSearchOptions {
 export interface KakaoPlacesService {
   keywordSearch(
     keyword: string,
-    callback: (data: KakaoPlaceResult[], status: string) => void,
+    callback: (data: KakaoPlaceResult[], status: string, pagination?: { hasNextPage: boolean; nextPage(): void }) => void,
     options?: KakaoPlacesSearchOptions,
   ): void
   categorySearch(
     categoryCode: string,
-    callback: (data: KakaoPlaceResult[], status: string) => void,
+    callback: (data: KakaoPlaceResult[], status: string, pagination?: { hasNextPage: boolean; nextPage(): void }) => void,
     options?: KakaoPlacesSearchOptions,
   ): void
 }
@@ -87,6 +87,7 @@ export interface KakaoMapsNamespace {
   }
   services: {
     Geocoder: new () => {
+      coord2RegionCode(lng: number, lat: number, callback: (rows: { region_type: string; code: string }[], status: string) => void): void
       addressSearch(query: string, callback: (rows: KakaoRegionAddress[], status: string) => void): void
     }
     Places: new () => KakaoPlacesService
