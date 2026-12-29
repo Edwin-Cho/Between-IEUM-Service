@@ -27,6 +27,7 @@
   width: var(--link);
   height: 2px;
   background: rgb(29 27 25 / 14%);
+  transition: background-color var(--duration-base) var(--ease-out);
 }
 
 .seat::after {
@@ -37,6 +38,8 @@
   border: 1.5px solid var(--color-control-border);
   border-radius: 50%;
   background: var(--color-surface);
+  transition: background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
 }
 
 .taken::after {

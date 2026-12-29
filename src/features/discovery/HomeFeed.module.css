@@ -13,6 +13,7 @@
 }
 
 .feedHeader {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -35,9 +36,46 @@
 }
 
 .feedCount {
+  min-height: 1.5em;
   color: var(--color-text-muted);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+}
+
+/* Non-blocking feedback while the next query is pending. The previous list remains visible. */
+.feed[data-feed-loading='true'] .feedHeader::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: 28%;
+  height: 2px;
+  background: var(--color-action);
+  border-radius: var(--radius-pill);
+  animation: feedWaiting 950ms ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes feedWaiting {
+  from { transform: translateX(0); opacity: 0.45; }
+  to { transform: translateX(255%); opacity: 1; }
+}
+
+.feed .grid {
+  transition: opacity 160ms var(--ease-out);
+}
+
+.feed .grid[aria-busy='true'] {
+  opacity: 0.84;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed[data-feed-loading='true'] .feedHeader::after {
+    animation: none;
+    opacity: 1;
+  }
+  .feed .grid { transition: none; }
+  .feed .grid[aria-busy='true'] { opacity: 1; }
 }
 
 /* 카드 격자 — 모바일 1열 (가로 카드), 560px+ 2열, 960px+ 3열 */

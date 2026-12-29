@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { ArrowDown, ShieldCheck } from 'lucide-react'
-import { Badge, BrandArtwork, Button, Input, Modal, Skeleton, useToast, type BadgeVariant } from '../../components/ui'
+import { ArrowDown, Check, SendHorizontal, ShieldCheck } from 'lucide-react'
+import { Badge, BrandArtwork, Button, Input, Modal, Skeleton, type BadgeVariant } from '../../components/ui'
 import type { Meeting, Message } from '../../types/domain'
 import { dayKey, errorMessage, formatChatDay, formatFullDate, formatTime, initialOf } from './format'
 import { useChat, type ChatConnection } from './useChat'
 import { readChatDraft, writeChatDraft } from './chatDraft'
+import { captureChatReadAnchor, chatMessageDelta, isChatAtBottom, restoreChatReadAnchor, type ChatReadAnchor } from './chatScrollModel'
 import styles from './ChatPanel.module.css'
 
 const CONNECTION_BADGE: Record<ChatConnection, { label: string; variant: BadgeVariant }> = {
@@ -14,9 +15,6 @@ const CONNECTION_BADGE: Record<ChatConnection, { label: string; variant: BadgeVa
 }
 
 const QUICK_GREETINGS = ['안녕하세요, 약속 장소에서 봬요', '조금 일찍 도착할 것 같아요']
-
-/** 맨 아래로 보는 중으로 여길 여유(px) — 이보다 위로 올려 읽는 중이면 새 메시지가 와도 스크롤하지 않음 */
-const BOTTOM_THRESHOLD = 32
 
 /** 작성창과 그 아래를 가리는 것(하단 탭 바·화면 키보드) 사이에 남길 여백 */
 const COMPOSER_GAP = 12
@@ -39,32 +37,41 @@ interface ChatPanelProps {
   onLatestMessage?: (meetingId: string, message: Message) => void
 }
 
-/** 모임 채팅 — 새 메시지는 role=log 로 알리고 포커스는 옮기지 않습니다 */
+/** 모임 채팅 — 초기 내역과 새 메시지를 구분하고, 새 메시지가 와도 포커스를 옮기지 않습니다. */
 export function ChatPanel(props: ChatPanelProps) {
   // 방 또는 사용자가 바뀌면 작성창과 진행 중 비동기 UI도 새로 시작합니다.
   return <ChatRoom key={JSON.stringify([props.userId, props.meeting.id])} {...props} />
 }
 
+type SendFeedback =
+  | { kind: 'idle' | 'pending' | 'sent' }
+  | { kind: 'uncertain' | 'reviewing'; message: string }
+
 function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
-  const toast = useToast()
   const headingId = useId()
   const inputId = useId()
   const logRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
-  const { messages, loadState, loadError, connection, nicknames, reconnect, send } = useChat(meeting.id, userId)
+  const { messages, loadState, loadError, connection, nicknames, entryMessageIds, historyReady, reconnect, send } = useChat(meeting.id, userId)
   // 사용자·방에 해당하는 초안만 복원
   const [draft, setDraft] = useState(() => readChatDraft(meeting.id, userId))
-  const [sending, setSending] = useState(false)
+  const [sendFeedback, setSendFeedback] = useState<SendFeedback>({ kind: 'idle' })
+  const sending = sendFeedback.kind === 'pending'
+  const sendNeedsReview = sendFeedback.kind === 'uncertain' || (sendFeedback.kind === 'reviewing' && !historyReady)
   const sendingRef = useRef(false)
   const activeRef = useRef(false)
-  const [hasNew, setHasNew] = useState(false)
-  /** 목록을 맨 아래에서 보고 있는지 — 스크롤할 때만 갱신해, 새 메시지가 그려지기 전 위치를 기억 */
+  const [newCount, setNewCount] = useState(0)
+  const [notice, setNotice] = useState({ id: 0, text: '' })
+  /** 새 메시지가 그려지기 전 위치를 기억하고 위쪽 메시지를 읽고 있으면 유지. */
   const atBottomRef = useRef(true)
+  const anchorRef = useRef<ChatReadAnchor | null>(null)
+  const jumpingRef = useRef(false)
+  const previousIds = useRef<Set<string> | null>(null)
   /** 입력창에서 마지막으로 놓인 커서(선택) 위치 — 빠른 인사말을 그 자리에 넣음. null 이면 끝에 덧붙임 */
   const caretRef = useRef<{ start: number; end: number } | null>(null)
-  const lastMessageId = useRef<string | null>(null)
   const [safetyOpen, setSafetyOpen] = useState(false)
   const inputDisabled = loadState !== 'ready'
+  const hasMessages = messages.length > 0
   const badge = CONNECTION_BADGE[connection]
 
   useLayoutEffect(() => {
@@ -86,40 +93,91 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
   const scrollToBottom = (behavior: ScrollBehavior = 'auto') => {
     const log = logRef.current
     if (!log) return
+    jumpingRef.current = behavior === 'smooth' && !isChatAtBottom(log)
     log.scrollTo({ top: log.scrollHeight, behavior })
     atBottomRef.current = true
-    setHasNew(false)
+    if (!jumpingRef.current) anchorRef.current = captureChatReadAnchor(log)
+    setNewCount(0)
   }
 
-  // 새 메시지: 맨 아래에서 보고 있었거나 내가 보낸 메시지면 맨 아래로 따라가고,
-  // 위로 올려 지난 메시지를 읽는 중이면 위치를 그대로 두고 "새 메시지" 버튼만 보여 줌 (포커스 이동 없음)
+  // History hydration is the baseline. Genuine newly inserted IDs (including
+  // catch-up) update the count; the active reading anchor is preserved.
   useLayoutEffect(() => {
     const log = logRef.current
-    if (!log || loadState !== 'ready') return
-    const last = messages.at(-1)
-    const previousId = lastMessageId.current
-    lastMessageId.current = last?.id ?? null
-    if (!last || last.id === previousId) return
-    // 첫 로드(이전 마지막 메시지 없음)·내 메시지·맨 아래에서 보는 중 → 따라감
-    if (previousId === null || last.senderId === userId || atBottomRef.current) {
+    if (!log) return
+    if (loadState !== 'ready') {
+      if (messages.length === 0) {
+        previousIds.current = null
+        anchorRef.current = null
+        atBottomRef.current = true
+        // Clear the old presentation state after this commit; the non-ready
+        // rendering below already hides it immediately.
+        queueMicrotask(() => {
+          if (activeRef.current && previousIds.current === null) {
+            setNewCount(0)
+            setNotice((prev) => ({ ...prev, text: '' }))
+          }
+        })
+      }
+      return
+    }
+    const delta = chatMessageDelta(previousIds.current, messages)
+    previousIds.current = delta.ids
+    const following = delta.initial || atBottomRef.current
+    if (following) {
       log.scrollTop = log.scrollHeight
       atBottomRef.current = true
-      setHasNew(false)
+      jumpingRef.current = false
+      setNewCount(0)
     } else {
-      setHasNew(true)
+      restoreChatReadAnchor(log, anchorRef.current)
+      if (delta.added.length) setNewCount((count) => count + delta.added.length)
     }
-  }, [messages, loadState, userId])
+    anchorRef.current = captureChatReadAnchor(log)
+
+    const incoming = delta.added.filter((message) => message.senderId !== userId)
+    if (incoming.length) {
+      const message = incoming.at(-1)!
+      const text = following && incoming.length === 1
+        ? `${nicknames[message.senderId] ?? '참여자'}: ${message.content}`
+        : `새 메시지 ${incoming.length}개가 도착했어요.`
+      setNotice((prev) => ({ id: prev.id + 1, text }))
+    }
+  }, [messages, loadState, userId, nicknames])
+
+  // Preserve the same anchor through wrapping, nickname updates and viewport
+  // resizing; following the conversation is deliberate, not page auto-scroll.
+  useLayoutEffect(() => {
+    const log = logRef.current
+    if (!log || loadState !== 'ready' || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (!activeRef.current) return
+      if (atBottomRef.current) log.scrollTop = log.scrollHeight
+      else restoreChatReadAnchor(log, anchorRef.current)
+      anchorRef.current = captureChatReadAnchor(log)
+    })
+    observer.observe(log)
+    const list = log.querySelector('ol')
+    if (list) observer.observe(list)
+    return () => observer.disconnect()
+  }, [loadState, hasMessages])
 
   const onLogScroll = () => {
     const log = logRef.current
-    if (!log) return
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight <= BOTTOM_THRESHOLD
+    if (!log || loadState !== 'ready') return
+    const atBottom = isChatAtBottom(log)
+    anchorRef.current = captureChatReadAnchor(log)
+    if (jumpingRef.current && !atBottom) return
+    jumpingRef.current = false
     atBottomRef.current = atBottom
-    if (atBottom) setHasNew(false)
+    if (atBottom) setNewCount(0)
   }
+
+  const interruptJump = () => { jumpingRef.current = false }
 
   const jumpToNew = () => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    logRef.current?.focus({ preventScroll: true })
     scrollToBottom(reduce ? 'auto' : 'smooth')
   }
 
@@ -133,26 +191,30 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
   }, [messages.length])
 
   const submit = async (text: string) => {
-    if (!activeRef.current || sendingRef.current || !text.trim()) return
+    if (!activeRef.current || sendingRef.current || inputDisabled || sendNeedsReview || !text.trim()) return
+    const returnFocus = formRef.current?.contains(document.activeElement) ?? false
     sendingRef.current = true
-    setSending(true)
+    setSendFeedback({ kind: 'pending' })
     try {
       await send(text)
       if (!activeRef.current) return
       // 보내는 동안 더 입력했으면 그 내용은 남김. 비우면 초안 저장 효과가 sessionStorage 키도 지움
       setDraft((current) => (current === text ? '' : current))
       caretRef.current = null
+      setSendFeedback({ kind: 'sent' })
+      // Only an acknowledged send from this composer deliberately follows the
+      // bottom (own messages received from another tab do not force it).
+      scrollToBottom('auto')
+      if (returnFocus && (document.activeElement === document.body || formRef.current?.contains(document.activeElement))) {
+        document.getElementById(inputId)?.focus({ preventScroll: true })
+      }
     } catch (error) {
       if (!activeRef.current) return
-      // 작성 내용은 그대로 두고 재시도 제공
-      toast.show({
-        tone: 'error',
-        message: errorMessage(error, '메시지를 보내지 못했어요.'),
-        action: { label: '다시 시도', onClick: () => void submit(text) },
-      })
+      // Without an idempotency key a transport failure may have committed.
+      // Never auto-retry or pretend that the server definitely rejected it.
+      setSendFeedback({ kind: 'uncertain', message: '전송 결과 확인 필요: ' + errorMessage(error, '응답을 확인하지 못했어요.') })
     } finally {
       sendingRef.current = false
-      if (activeRef.current) setSending(false)
     }
   }
 
@@ -178,6 +240,7 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
     const next = `${before}${lead}${text}${trail}${after}`.slice(0, 500)
     const position = Math.min(before.length + lead.length + text.length, next.length)
     setDraft(next)
+    if (sendFeedback.kind === 'sent') setSendFeedback({ kind: 'idle' })
     caretRef.current = { start: position, end: position }
     const input = document.getElementById(inputId) as HTMLInputElement | null
     if (!input) return
@@ -217,20 +280,25 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
           >
             안전 안내
           </Button>
-          {connection === 'closed' && loadState === 'ready' && (
+          {(connection === 'closed' || loadError) && loadState === 'ready' && (
             <Button variant="secondary" size="sm" onClick={reconnect}>
               다시 연결
             </Button>
           )}
         </div>
       </div>
+      {loadState === 'ready' && loadError && <p role="status" className={styles.refreshNotice}>대화 갱신 실패: {loadError} 마지막 조회 내역을 보여 드려요.</p>}
 
       <div className={styles.logWrap}>
         <div
           ref={logRef}
           onScroll={onLogScroll}
+          onWheel={interruptJump}
+          onPointerDown={interruptJump}
+          onTouchStart={interruptJump}
+          onKeyDown={interruptJump}
           role="log"
-          aria-live="polite"
+          aria-live="off"
           aria-label="채팅 메시지"
           aria-busy={loadState === 'loading' || undefined}
           tabIndex={0}
@@ -275,7 +343,10 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
                         <time dateTime={day}>{formatChatDay(message.createdAt)}</time>
                       </li>
                     )}
-                    <li className={mine ? `${styles.message} ${styles.mine}` : styles.message}>
+                    <li className={mine ? `${styles.message} ${styles.mine}` : styles.message}
+                      data-chat-message-id={message.id}
+                      data-chat-entry={entryMessageIds.includes(message.id) ? (mine ? 'outgoing' : 'incoming') : undefined}
+                    >
                       {mine ? (
                         <span className="visually-hidden">내 메시지: </span>
                       ) : (
@@ -299,7 +370,8 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
             </ol>
           )}
         </div>
-        {hasNew && (
+        <p className="visually-hidden" role="status" aria-atomic="true" data-testid="chat-incoming-announcement"><span key={notice.id}>{loadState === 'ready' ? notice.text : ''}</span></p>
+        {loadState === 'ready' && newCount > 0 && (
           <div className={styles.newWrap}>
             <Button
               variant="secondary"
@@ -308,7 +380,7 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
               onClick={jumpToNew}
               className={styles.newButton}
             >
-              새 메시지
+              새 메시지 {newCount > 99 ? '99+' : newCount}개
             </Button>
           </div>
         )}
@@ -337,6 +409,7 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
             value={draft}
             onChange={(event) => {
               setDraft(event.target.value)
+              if (sendFeedback.kind === 'sent') setSendFeedback({ kind: 'idle' })
               rememberCaret(event.target)
             }}
             onSelect={(event) => rememberCaret(event.currentTarget)}
@@ -349,12 +422,29 @@ function ChatRoom({ meeting, userId, onLatestMessage }: ChatPanelProps) {
           <Button
             type="submit"
             loading={sending}
-            disabled={inputDisabled}
+            loadingText="전송 중…"
+            disabled={inputDisabled || sendNeedsReview || !draft.trim()}
+            icon={<SendHorizontal size={17} aria-hidden="true" className={styles.sendIcon} />}
             className={styles.send}
+            data-chat-send-ready={!inputDisabled && !sendNeedsReview && !sending && Boolean(draft.trim())}
           >
             보내기
           </Button>
         </form>
+        <div className={styles.composerMeta}>
+          <span role="status" className={styles.sendStatus} data-testid="chat-send-status" data-state={sendFeedback.kind}>
+            {sending ? '전송 응답을 기다리는 중…' : sendFeedback.kind === 'sent' ? <><Check size={14} aria-hidden="true" /> 전송 완료</> : ''}
+          </span>
+          <span aria-hidden="true" className={styles.charCount}>{draft.length}/500</span>
+        </div>
+        {(sendFeedback.kind === 'uncertain' || sendFeedback.kind === 'reviewing') && (
+          <div className={styles.sendWarning}>
+            <p role="alert">{sendFeedback.message} {sendFeedback.kind === 'reviewing' && historyReady ? '같은 메시지가 있는지 확인하고 필요한 경우에만 직접 보내 주세요.' : '중복을 피하려면 먼저 대화 내역을 확인해 주세요.'}</p>
+            <Button variant="secondary" size="sm" disabled={sendFeedback.kind === 'reviewing' && !historyReady && !loadError} onClick={() => { setSendFeedback({ ...sendFeedback, kind: 'reviewing' }); reconnect() }}>
+              대화 내역 {sendFeedback.kind === 'reviewing' && historyReady ? '다시 확인' : '확인'}
+            </Button>
+          </div>
+        )}
       </div>
 
       <Modal

@@ -77,20 +77,16 @@ export function normalizeKakaoPlaceUrl(value: string): string | null {
   }
 }
 
-/** 맛집 카드에서 /meetings/new 프리필 URL 생성 */
-export function buildMeetingLinkFromRestaurant(item: RestaurantItem): string {
-  const params = new URLSearchParams()
-  params.set('from', 'restaurant')
-  params.set('title', `${item.name} 함께 갈 분`)
-  params.set('menu', item.category)
-  params.set('region', item.region.replace(/·/g, ' ').trim())
-  params.set('place', `${item.name} (${item.roadAddress})`)
-  const placeUrl = normalizeKakaoPlaceUrl(item.placeUrl)
-  const noteParts = [
-    item.id.startsWith('sample-') ? '샘플 맛집 정보입니다. 실제 식당 및 약속 장소는 확인해 주세요.' : '',
-    item.highlight ? item.highlight : `${item.name}에서 함께 식사할 분을 찾아요.`,
-    placeUrl ? `카카오맵: ${placeUrl}` : '',
-  ].filter(Boolean)
-  params.set('note', noteParts.join('\n'))
+/**
+ * 카카오 검색 응답은 표시용이며 모집글이나 URL에 장소명·주소·메뉴·좌표를 넘기지 않습니다.
+ * 공식 Kakao Places ID만 연결하고, 샘플은 앱에 내장된 고정 ID로만 참조합니다.
+ */
+export function buildMeetingLinkFromRestaurant(item: RestaurantItem, source: 'kakao' | 'sample' = 'kakao'): string {
+  const params = new URLSearchParams({ from: 'restaurant' })
+  if (source === 'sample' && /^sample-[a-z]+-\d+$/.test(item.id)) {
+    params.set('sampleId', item.id)
+  } else if (source === 'kakao' && /^\d{1,64}$/.test(item.id)) {
+    params.set('placeId', item.id)
+  }
   return `/meetings/new?${params.toString()}`
 }

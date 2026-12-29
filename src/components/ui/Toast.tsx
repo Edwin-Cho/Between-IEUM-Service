@@ -11,36 +11,88 @@ interface ToastItem extends ToastOptions {
 const ICONS = { success: CheckCircle2, info: Info, error: AlertCircle } as const
 const DEFAULT_DURATION = 4000
 
+interface ToastTimer {
+  timeout: number | null
+  remaining: number
+  startedAt: number
+  holds: Set<'focus' | 'pointer'>
+}
+
 /**
  * 토스트 영역. 알림 영역(role=status / role=alert)은 항상 DOM 에 두어
  * 스크린 리더가 새 메시지를 놓치지 않게 합니다.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([])
-  const timers = useRef(new Map<string, number>())
+  const timers = useRef(new Map<string, ToastTimer>())
 
   const dismiss = useCallback((id: string) => {
-    window.clearTimeout(timers.current.get(id))
+    const timer = timers.current.get(id)
+    if (timer?.timeout != null) window.clearTimeout(timer.timeout)
     timers.current.delete(id)
     setItems((list) => list.filter((t) => t.id !== id))
   }, [])
+
+  const schedule = useCallback((id: string) => {
+    const timer = timers.current.get(id)
+    if (!timer || timer.timeout !== null || timer.holds.size) return
+    timer.startedAt = performance.now()
+    timer.timeout = window.setTimeout(() => dismiss(id), Math.max(0, timer.remaining))
+  }, [dismiss])
+
+  const hold = useCallback((id: string, reason: 'focus' | 'pointer') => {
+    const timer = timers.current.get(id)
+    if (!timer) return
+    timer.holds.add(reason)
+    if (timer.timeout !== null) {
+      window.clearTimeout(timer.timeout)
+      timer.timeout = null
+      timer.remaining = Math.max(0, timer.remaining - (performance.now() - timer.startedAt))
+    }
+  }, [])
+
+  const resume = useCallback((id: string, reason: 'focus' | 'pointer') => {
+    const timer = timers.current.get(id)
+    if (!timer) return
+    timer.holds.delete(reason)
+    schedule(id)
+  }, [schedule])
 
   const show = useCallback(
     (options: ToastOptions) => {
       const id = crypto.randomUUID()
       const item: ToastItem = { ...options, id, tone: options.tone ?? 'info' }
-      setItems((list) => [...list.slice(-2), item]) // 최대 3개
-      if (!options.action) {
-        timers.current.set(id, window.setTimeout(() => dismiss(id), options.duration ?? DEFAULT_DURATION))
+      setItems((list) => [...list.slice(-2), item])
+      // Errors remain until dismissed (unless a caller gives an explicit timeout).
+      // Actionable notifications never time out while the user is deciding.
+      const duration = options.duration ?? (item.tone === 'error' ? null : DEFAULT_DURATION)
+      if (!options.action && duration !== null && Number.isFinite(duration)) {
+        timers.current.set(id, { timeout: null, remaining: duration, startedAt: 0, holds: new Set() })
+        schedule(id)
       }
       return id
     },
-    [dismiss],
+    [schedule],
   )
 
   useEffect(() => {
+    const visible = new Set(items.map((item) => item.id))
+    for (const [id, timer] of timers.current) {
+      if (!visible.has(id)) {
+        if (timer.timeout !== null) window.clearTimeout(timer.timeout)
+        timers.current.delete(id)
+      }
+    }
+  }, [items])
+
+  useEffect(() => {
     const map = timers.current
-    return () => map.forEach((timer) => window.clearTimeout(timer))
+    return () => {
+      map.forEach((timer) => {
+        if (timer.timeout !== null) window.clearTimeout(timer.timeout)
+      })
+      map.clear()
+    }
   }, [])
 
   const api = useMemo<ToastApi>(() => ({ show, dismiss }), [show, dismiss])
@@ -51,7 +103,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       .map((t) => {
         const Icon = ICONS[t.tone]
         return (
-          <div key={t.id} className={`${styles.toast} ${styles[t.tone]}`}>
+          <div
+            key={t.id}
+            className={`${styles.toast} ${styles[t.tone]}`}
+            onMouseEnter={() => hold(t.id, 'pointer')}
+            onMouseLeave={() => resume(t.id, 'pointer')}
+            onFocusCapture={() => hold(t.id, 'focus')}
+            onBlurCapture={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                resume(t.id, 'focus')
+              }
+            }}
+          >
             <Icon size={20} aria-hidden="true" className={styles.icon} />
             <p className={styles.message}>{t.message}</p>
             {t.action && (

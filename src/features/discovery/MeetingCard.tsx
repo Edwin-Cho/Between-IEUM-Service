@@ -11,6 +11,7 @@ export interface MeetingCardProps {
   hostName?: string | null
   /** 상세로 이동하기 직전 (피드 복귀 위치 저장용) */
   onNavigate?: () => void
+  eagerArtwork?: boolean
 }
 
 /**
@@ -19,7 +20,7 @@ export interface MeetingCardProps {
  * 좌석 점은 옆 "k/N명 확정" 글자와 같은 내용이라 보조기기에서는 숨김.
  * 모바일(560px 미만)은 왼쪽 작은 사진 + 오른쪽 글.
  */
-export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps) {
+export function MeetingCard({ meeting, hostName, onNavigate, eagerArtwork = false }: MeetingCardProps) {
   const confirmed = meeting.confirmedCount + 1
   const max = meeting.maxParticipants
   const remaining = Math.max(0, max - confirmed)
@@ -30,8 +31,8 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
     .join(' · ')
 
   return (
-    <Card as="li" tone="plain" padding="none" className={styles.card}>
-      <CategoryArtwork category={meeting.menuCategory} className={styles.art} />
+    <Card as="li" tone="plain" padding="none" className={`${styles.card} ${styles.interactiveCard}`}>
+      <CategoryArtwork category={meeting.menuCategory} className={styles.art} loading={eagerArtwork ? 'eager' : 'lazy'} />
       <div className={styles.head}>
         <h3 className={styles.title}>
           <Link to={`/meetings/${meeting.id}`} className={styles.link} onClick={onNavigate}>
@@ -75,7 +76,7 @@ export function MeetingCard({ meeting, hostName, onNavigate }: MeetingCardProps)
 /** 로딩 카드 — 실제 카드와 같은 격자·같은 4:3 사진 틀 */
 export function MeetingCardSkeleton() {
   return (
-    <Card as="li" tone="plain" padding="none" className={styles.card}>
+    <Card as="li" tone="plain" padding="none" className={`${styles.card} ${styles.skeletonCard}`}>
       <div className={`${styles.art} ${styles.skeletonArt}`}>
         <Skeleton shape="rect" width="100%" height="100%" />
       </div>
@@ -87,6 +88,9 @@ export function MeetingCardSkeleton() {
       </div>
       <div className={styles.host}>
         <Skeleton width="60%" />
+      </div>
+      <div className={styles.footer}>
+        <Skeleton width="72%" height={22} />
       </div>
     </Card>
   )

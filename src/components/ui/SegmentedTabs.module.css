@@ -27,6 +27,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
 
@@ -57,7 +58,17 @@
   margin-top: var(--space-4);
 }
 
+.panel:not([hidden]) {
+  animation: panelIn var(--duration-fast) var(--ease-out) both;
+}
+
+@keyframes panelIn {
+  from { opacity: 0.88; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .panel:not([hidden]) { animation: none; }
   .tab:active {
     transform: none;
   }

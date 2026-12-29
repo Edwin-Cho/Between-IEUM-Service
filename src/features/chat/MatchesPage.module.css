@@ -127,3 +127,28 @@
     display: none;
   }
 }
+
+
+.listStatus {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  margin-bottom: var(--space-2);
+  min-height: 1.5em;
+}
+.pendingCard { animation: selectedMeetingReveal 190ms var(--ease-out); }
+@keyframes selectedMeetingReveal {
+  from { opacity: 0.8; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pendingCard { animation: none; }
+}
+
+
+.dialogError {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-error-text);
+  background: var(--color-error-bg);
+  overflow-wrap: anywhere;
+}

@@ -16,6 +16,8 @@ import {
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ButtonLink, ToastProvider } from '../components/ui'
 import { repositories } from '../services'
+import { safeReferrerOrigin } from '../features/analytics/referrer'
+import { useSlidingIndicator } from '../features/discovery/useSlidingIndicator'
 import styles from './Layout.module.css'
 
 /** 데스크톱(768px+) 상단 헤더 주요 메뉴 */
@@ -135,6 +137,9 @@ export function Layout() {
 
   const desktopMoreActive = DESKTOP_MORE_NAV.some((item) => pathname.startsWith(item.to))
   const mobileMoreActive = MOBILE_MORE_ITEMS.some((item) => pathname.startsWith(item.to))
+  const navActiveSelector = ':scope > li > a[aria-current="page"], :scope > li > button[data-route-active="true"]'
+  const { containerRef: desktopNavListRef, indicatorRef: desktopIndicatorRef } = useSlidingIndicator<HTMLUListElement, HTMLLIElement>(navActiveSelector, pathname)
+  const { containerRef: mobileNavListRef, indicatorRef: mobileIndicatorRef } = useSlidingIndicator<HTMLUListElement, HTMLLIElement>(navActiveSelector, pathname)
 
   useEffect(() => {
     document.title = routeTitle(pathname)
@@ -142,7 +147,7 @@ export function Layout() {
     const isFirstLoad = lastTrackedPath.current === null
     lastTrackedPath.current = pathname
 
-    void repositories.analytics.track('page_view', { path: pathname, referrer: document.referrer || null })
+    void repositories.analytics.track('page_view', { path: pathname, referrer: safeReferrerOrigin(document.referrer) })
     if (!isFirstLoad) {
       window.scrollTo(0, 0)
       mainRef.current?.focus()
@@ -213,7 +218,8 @@ export function Layout() {
 
           {/* 데스크톱(768px+) 상단 한 줄 내비 */}
           <nav className={styles.desktopNav} aria-label="주요 메뉴">
-            <ul className={styles.desktopNavList}>
+            <ul ref={desktopNavListRef} className={styles.desktopNavList}>
+              <li ref={desktopIndicatorRef} className={styles.navIndicator} aria-hidden="true" data-testid="desktop-nav-indicator" />
               {DESKTOP_PRIMARY_NAV.map(({ to, label, end }) => (
                 <li key={to}>
                   <NavLink
@@ -239,6 +245,7 @@ export function Layout() {
                   ref={desktopMoreTrigger}
                   type="button"
                   className={`${styles.navLink} ${styles.moreTrigger} ${desktopMoreActive ? styles.active : ''}`}
+                  data-route-active={desktopMoreActive ? 'true' : undefined}
                   aria-expanded={desktopMoreOpen}
                   aria-controls="desktop-more-menu"
                   onClick={() => setDesktopMoreOpen((prev) => !prev)}
@@ -268,7 +275,8 @@ export function Layout() {
 
           {/* 모바일(<768px) 하단 고정 탭 바 (5칸 유지) */}
           <nav className={styles.mobileNav} aria-label="모바일 주요 메뉴">
-            <ul className={styles.mobileNavList}>
+            <ul ref={mobileNavListRef} className={styles.mobileNavList}>
+              <li ref={mobileIndicatorRef} className={styles.navIndicator} aria-hidden="true" data-testid="mobile-nav-indicator" />
               {MOBILE_TAB_ITEMS.map(({ to, label, end, icon: Icon }) => (
                 <li key={to}>
                   <NavLink
@@ -286,6 +294,7 @@ export function Layout() {
                   ref={mobileMoreTrigger}
                   type="button"
                   className={`${styles.navLink} ${styles.moreTrigger} ${mobileMoreActive || mobileSheetOpen ? styles.active : ''}`}
+                  data-route-active={mobileMoreActive ? 'true' : undefined}
                   aria-expanded={mobileSheetOpen}
                   aria-haspopup="dialog"
                   aria-controls="mobile-more-sheet"

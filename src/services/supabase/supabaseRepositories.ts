@@ -1,4 +1,6 @@
 import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../../features/partners/promotionMeeting'
+import { parseMeetingLocationPin, validateMeetingLocationPin } from '../../features/meetings/meetingLocationPin'
+import { AVATAR_BUCKET, isAvatarPathForUser, isRealAvatarOwner, newAvatarPath, readAvatarBlob } from '../../features/auth/profileAvatarData'
 /**
  * Supabase Repository — supabase/migrations/001_init.sql 의 5개 테이블 대응 어댑터
  * DB(snake_case) ↔ 도메인 타입(camelCase) 변환과 한국어 오류 메시지를 담당합니다.
@@ -43,6 +45,7 @@ interface ProfileRow {
   preferred_area: string
   trust_score: number
   role?: UserRole
+  avatar_path?: string | null
   created_at: string
 }
 
@@ -83,6 +86,7 @@ interface MeetingRow {
   title: string
   menu_category: MenuCategory
   location: string
+  location_pin?: unknown
   meet_at: string
   max_participants: number
   status: MeetingStatus
@@ -169,6 +173,7 @@ const toMeeting = (r: MeetingRow, confirmedCount: number): Meeting => {
     title: r.title,
     menuCategory: r.menu_category,
     location: r.location,
+    locationPin: parseMeetingLocationPin(r.location_pin),
     meetAt: r.meet_at,
     maxParticipants: r.max_participants,
     status,
@@ -199,6 +204,7 @@ const toDraftRow = (d: MeetingDraft) => ({
   title: d.title,
   menu_category: d.menuCategory,
   location: d.location,
+  ...(d.locationPin === undefined ? {} : { location_pin: validateMeetingLocationPin(d.locationPin) }),
   meet_at: d.meetAt,
   max_participants: d.maxParticipants,
   description: d.description,
@@ -259,6 +265,83 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     return rows.map((r) => toMeeting(r, counts.get(r.id) ?? 0))
   }
 
+  function profileWithAvatar(row: ProfileRow): Profile {
+    const profile = toProfile(row)
+    const path = row.avatar_path
+    if (!isRealAvatarOwner(row.id) || !isAvatarPathForUser(path, row.id)) {
+      return { ...profile, avatarPath: null, avatarUrl: null }
+    }
+    const { data } = client.storage.from(AVATAR_BUCKET).getPublicUrl(path)
+    return { ...profile, avatarPath: path, avatarUrl: data.publicUrl }
+  }
+
+  async function requireAvatarOwner(userId: string): Promise<void> {
+    if (!isRealAvatarOwner(userId)) throw new Error('프로필 계정 정보가 올바르지 않아요.')
+    const { data, error } = await client.auth.getUser()
+    if (error || data.user?.id !== userId) throw new Error('본인의 프로필 사진만 변경할 수 있어요.')
+  }
+
+  async function readOwnedProfile(userId: string): Promise<ProfileRow> {
+    await requireAvatarOwner(userId)
+    const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
+    if (error || !data || data.id !== userId) throw new Error('프로필을 확인하지 못했어요.')
+    return data as ProfileRow
+  }
+
+  /** Confirm outcome before deleting a potentially linked object. */
+  class AvatarLinkUncertainError extends Error {}
+
+  async function saveAvatarLink(userId: string, previous: ProfileRow, path: string | null): Promise<ProfileRow> {
+    try {
+      await requireAvatarOwner(userId)
+      // Compare-and-set: a stale concurrent upload cannot overwrite a newer
+      // path or later delete the newer file while cleaning up.
+      let update = client.from('profiles').update({ avatar_path: path }).eq('id', userId)
+      update = previous.avatar_path == null
+        ? update.is('avatar_path', null)
+        : update.eq('avatar_path', previous.avatar_path)
+      const { data, error } = await update.select().maybeSingle()
+      if (!error && data && data.id === userId && (data.avatar_path ?? null) === path) return data as ProfileRow
+    } catch {
+      // Network failure might happen after PostgREST committed.
+    }
+    let actual: ProfileRow
+    try { actual = await readOwnedProfile(userId) }
+    catch {
+      throw new AvatarLinkUncertainError('사진의 저장 또는 삭제 여부를 확인하지 못했어요. 새로고침해 주세요. 공개 파일이 남아 있을 수 있어요.')
+    }
+    if ((actual.avatar_path ?? null) === path) return actual
+    throw new Error('프로필 사진 변경이 완료되지 않았어요. 새로고침한 뒤 다시 시도해 주세요.')
+  }
+
+  async function removeAvatarObject(userId: string, path: string): Promise<boolean> {
+    if (!isAvatarPathForUser(path, userId)) return false
+    try {
+      const current = await readOwnedProfile(userId)
+      if (current.avatar_path === path) return false
+      await requireAvatarOwner(userId)
+      const bucket = client.storage.from(AVATAR_BUCKET)
+      // Idempotent cleanup; verify absence, not merely a successful remove call.
+      try { await bucket.remove([path]) } catch { /* check existence below */ }
+      await requireAvatarOwner(userId)
+      const exists = await bucket.exists(path)
+      await requireAvatarOwner(userId)
+      return exists.data === false
+    } catch { return false }
+  }
+
+  async function cleanupPreviousAvatar(userId: string, previous: ProfileRow, current: ProfileRow): Promise<Profile> {
+    const profile = profileWithAvatar(current)
+    const old = previous.avatar_path
+    if (!old || old === current.avatar_path) return profile
+    const removed = isAvatarPathForUser(old, userId) && await removeAvatarObject(userId, old)
+    return removed ? profile : {
+      ...profile,
+      avatarCleanupWarning: '프로필 사진은 변경됐지만 이전 공개 파일의 삭제를 확인하지 못했어요. 기존 링크로 사진에 접근할 수 있을 수 있어요.',
+    }
+  }
+
+
   const auth: AuthRepository = {
     async getCurrentUser() {
       const { data } = await client.auth.getUser()
@@ -311,7 +394,7 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     async getProfile(userId) {
       const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
       if (error) fail(error, '프로필을 불러오지 못했어요.')
-      return data ? toProfile(data as ProfileRow) : null
+      return data ? profileWithAvatar(data as ProfileRow) : null
     },
 
     async getNicknames(userIds) {
@@ -332,8 +415,52 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       if (update.preferredArea !== undefined) row.preferred_area = update.preferredArea
       const { data, error } = await client.from('profiles').update(row).eq('id', userId).select().single()
       if (error) fail(error, '프로필을 저장하지 못했어요.')
-      return toProfile(data as ProfileRow)
+      return profileWithAvatar(data as ProfileRow)
     },
+
+    async updateAvatar(userId, blob) {
+      const previous = await readOwnedProfile(userId)
+      await readAvatarBlob(blob)
+      await requireAvatarOwner(userId)
+      const path = newAvatarPath(userId)
+      const bucket = client.storage.from(AVATAR_BUCKET)
+      try {
+        const { error } = await bucket.upload(path, blob, {
+          contentType: 'image/webp', cacheControl: '60', upsert: false,
+        })
+        if (error) throw error
+      } catch (uploadError) {
+        // A known collision is not our uploaded file; do not delete it.
+        const issue = uploadError as { statusCode?: string | number; status?: string | number; code?: string } | null
+        if (String(issue?.statusCode ?? issue?.status) === '409' || issue?.code === 'Duplicate') {
+          throw new Error('사진 저장 경로가 겹쳤어요. 다시 시도해 주세요.', { cause: uploadError })
+        }
+        const removed = await removeAvatarObject(userId, path)
+        throw new Error(removed
+          ? '프로필 사진을 업로드하지 못했어요.'
+          : '사진 업로드 결과를 확인하지 못했어요. 공개 파일이 남아 있을 수 있어요.', { cause: uploadError })
+      }
+
+      let current: ProfileRow
+      try {
+        current = await saveAvatarLink(userId, previous, path)
+      } catch (error) {
+        if (error instanceof AvatarLinkUncertainError) throw error
+        // Reread proved this new key is NOT the current profile reference.
+        const removed = await removeAvatarObject(userId, path)
+        if (!removed) throw new Error('프로필 사진 저장에 실패했고 새 공개 파일의 삭제도 확인하지 못했어요.', { cause: error })
+        throw error
+      }
+      return cleanupPreviousAvatar(userId, previous, current)
+    },
+
+    async removeAvatar(userId) {
+      const previous = await readOwnedProfile(userId)
+      if (!previous.avatar_path) return profileWithAvatar(previous)
+      const current = await saveAvatarLink(userId, previous, null)
+      return cleanupPreviousAvatar(userId, previous, current)
+    },
+
   }
 
   const meetings: MeetingRepository = {

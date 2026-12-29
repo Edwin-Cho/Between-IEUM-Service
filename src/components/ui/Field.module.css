@@ -8,6 +8,11 @@
 .label {
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.field:focus-within .label {
+  color: var(--color-action);
 }
 
 .required {
@@ -35,7 +40,7 @@
   border-radius: var(--radius-control);
   /* iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대함 → 768px 미만은 16px */
   font-size: 16px;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 
 @media (min-width: 768px) {
@@ -52,6 +57,11 @@
   border-color: var(--color-text-muted);
 }
 
+.control:focus:not(:disabled) {
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
+}
+
 .control:disabled {
   background: var(--color-surface-muted);
   cursor: not-allowed;
@@ -59,7 +69,7 @@
 
 .control[aria-invalid='true'] {
   border-color: var(--color-error);
-  border-width: 2px;
+  box-shadow: inset 0 0 0 1px var(--color-error);
 }
 
 /* 브라우저 기본 화살표를 모두 끄고 직접 그린 화살표 하나만 표시 */

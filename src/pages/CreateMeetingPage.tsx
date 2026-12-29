@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { Button, ButtonLink, Card, EmptyState } from '../components/ui'
-import { repositories } from '../services'
+import { dataSourceMode, repositories } from '../services'
 import type { AuthUser, Meeting } from '../types/domain'
 import { CreateGuide } from '../features/meetings/CreateGuide'
 import { MeetingForm, MeetingFormSkeleton } from '../features/meetings/MeetingForm'
-import { meetingPrefillIdentity, prefillFromSearchParams } from '../features/meetings/meetingFormModel'
+import { canonicalMeetingSearch, meetingPrefillIdentity, prefillFromSearchParams } from '../features/meetings/meetingFormModel'
 import { useCurrentUser } from '../features/meetings/useCurrentUser'
 import styles from '../features/meetings/meetings.module.css'
 
@@ -90,10 +90,14 @@ export default function CreateMeetingPage() {
   const [searchParams] = useSearchParams()
   const location = useLocation()
   const editId = searchParams.get('edit')?.trim() || null
-  const prefill = editId ? null : prefillFromSearchParams(searchParams)
+  const prefill = editId ? null : prefillFromSearchParams(searchParams, { allowSample: dataSourceMode === 'mock' })
   const prefillKey = meetingPrefillIdentity(prefill)
+  const safeSearch = canonicalMeetingSearch(searchParams, prefill)
+  if (location.search !== safeSearch) {
+    return <Navigate to={{ pathname: location.pathname, search: safeSearch }} replace />
+  }
 
-  const redirectPath = encodeURIComponent(`${location.pathname}${location.search}`)
+  const redirectPath = encodeURIComponent(`${location.pathname}${safeSearch}`)
 
   let pageContent
   if (loading) {

@@ -145,7 +145,7 @@ export default function HomePage() {
       'filter_applied',
       {
         menuCategory: filter.menuCategory ?? null,
-        location: filter.location ?? null,
+        hasLocation: Boolean(filter.location),
         status: filter.status ?? null,
         date: filter.date ?? null,
         hasQuery: Boolean(filter.query),
@@ -185,7 +185,9 @@ export default function HomePage() {
 
   const createHref = user ? CREATE_PATH : `/profile?redirect=${encodeURIComponent(CREATE_PATH)}`
   const showError = !loading && result.error !== null
-  const liveMessage = loading || showError || meetings === null ? '' : `조건에 맞는 모임 ${meetings.length}개를 찾았어요.`
+  const liveMessage = loading
+    ? '조건에 맞는 모임을 불러오는 중이에요.'
+    : showError || meetings === null ? '' : `조건에 맞는 모임 ${meetings.length}개를 찾았어요.`
 
   const resetFromEmpty = () => {
     reset()
@@ -203,18 +205,22 @@ export default function HomePage() {
     <div className={styles.page}>
       <HomeHero />
 
-      <section className={styles.feed} aria-labelledby={FEED_TITLE_ID}>
+      <section className={styles.feed} aria-labelledby={FEED_TITLE_ID} data-feed-loading={loading ? 'true' : undefined}>
         <div className={styles.feedHeader}>
           <div className={styles.feedIntro}>
             <h2 id={FEED_TITLE_ID} className={styles.feedTitle} tabIndex={-1}>
               모임 둘러보기
             </h2>
-            {!loading && !showError && meetings !== null && (
-              <p className={`${styles.feedCount} tabularNums`}>
-                모집 중 {meetings.filter((m) => m.status === 'OPEN' && m.confirmedCount + 1 < m.maxParticipants).length}개
-                <span aria-hidden="true"> · </span>전체 {meetings.length}개
-              </p>
-            )}
+            <p className={`${styles.feedCount} tabularNums`}>
+              {loading ? (
+                !meetings?.length ? '모임을 불러오는 중…' : '새 조건을 불러오는 중 · 이전 목록 표시'
+              ) : showError || meetings === null ? '모임 목록을 확인할 수 없어요.' : (
+                <>
+                  모집 중 {meetings.filter((m) => m.status === 'OPEN' && m.confirmedCount + 1 < m.maxParticipants).length}개
+                  <span aria-hidden="true"> · </span>전체 {meetings.length}개
+                </>
+              )}
+            </p>
           </div>
           {hasFilter && (
             <Button variant="secondary" size="sm" onClick={resetFromHeader}>
@@ -245,7 +251,7 @@ export default function HomePage() {
               다시 시도
             </Button>
           </div>
-        ) : meetings === null ? (
+        ) : meetings === null || (loading && meetings.length === 0) ? (
           <div aria-busy="true">
             <span className="visually-hidden">모임을 불러오는 중…</span>
             <ul className={styles.grid}>
@@ -275,12 +281,13 @@ export default function HomePage() {
           />
         ) : (
           <ul className={styles.grid} aria-busy={loading || undefined}>
-            {meetings.map((m) => (
+            {meetings.map((m, index) => (
               <MeetingCard
                 key={m.id}
                 meeting={m}
                 hostName={hostNames[m.hostId] ?? null}
                 onNavigate={rememberFeed}
+                eagerArtwork={index < 3}
               />
             ))}
           </ul>

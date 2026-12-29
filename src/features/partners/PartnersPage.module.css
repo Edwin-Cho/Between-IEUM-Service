@@ -1,7 +1,7 @@
 @keyframes fadeUp {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    opacity: 0.82;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -87,7 +87,7 @@
   display: grid;
   grid-template-rows: auto 1fr;
   overflow: hidden;
-  animation: fadeUp var(--duration-enter) var(--ease-out) both;
+  animation: fadeUp 200ms var(--ease-out);
   transition:
     transform var(--duration-base) var(--ease-out),
     box-shadow var(--duration-base) var(--ease-out);
@@ -343,4 +343,116 @@
   .filterExtrasCollapsed { display: none; }
   .cardHeading { grid-template-columns: minmax(0, 1fr) 68px; }
   .cardBody { gap: var(--space-2); padding: var(--space-3); }
+}
+
+.activeFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.filterToken {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+  font-size: var(--text-label);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  animation: fadeUp 160ms var(--ease-out);
+  transition: border-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+.filterToken svg { flex: none; }
+.filterToken:hover { border-color: var(--color-action); }
+.filterToken:active { transform: scale(.96); }
+
+.filterToggle[aria-expanded='true'] {
+  background: var(--color-surface-inset);
+  border-color: var(--color-action);
+}
+.summaryRow { position: relative; }
+.summaryRow[data-loading='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  width: 28%;
+  height: 2px;
+  background: var(--color-action);
+  border-radius: var(--radius-pill);
+  animation: benefitSearching 900ms ease-in-out infinite alternate;
+}
+@keyframes benefitSearching {
+  from { transform: translateX(0); opacity: .45; }
+  to { transform: translateX(255%); opacity: 1; }
+}
+
+.card:focus-within { border-color: var(--color-control-border); }
+.cardActions button[data-copied='true'] { color: var(--color-success-text); background: var(--color-surface-inset); }
+.cardActions button:active, .cardActions a:active { transform: scale(.97); }
+
+.details summary {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
+  min-height: var(--target-min);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  list-style: none;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.details summary::-webkit-details-marker { display: none; }
+.details summary:hover,
+.details[open] summary {
+  background: var(--color-surface-inset);
+  color: var(--color-action);
+}
+.details summary svg {
+  flex: none;
+  transition: transform 180ms var(--ease-out);
+}
+.details[open] summary svg { transform: rotate(180deg); }
+.detailsBody {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-control);
+}
+.details[open] .detailsBody { animation: fadeUp 180ms var(--ease-out); }
+
+.preview, .confirmSummary {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+.previewLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  gap: var(--space-3);
+  align-items: start;
+}
+.previewArtwork { border-radius: var(--radius-control); }
+.preview span, .confirmSummary span { color: var(--color-text-muted); font-size: var(--text-label); }
+
+@media (max-width: 767px) {
+  .filterExtras:not(.filterExtrasCollapsed) { animation: fadeUp 180ms var(--ease-out); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filterToken, .details[open] .detailsBody, .filterExtras:not(.filterExtrasCollapsed),
+  .summaryRow[data-loading='true']::after { animation: none; }
+  .filterToken:active, .cardActions button:active, .cardActions a:active { transform: none; }
+  .details summary svg { transition: none; }
 }

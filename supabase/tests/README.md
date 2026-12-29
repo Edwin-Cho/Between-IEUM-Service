@@ -159,3 +159,35 @@ fixture deliberately grants broad table/column access, so **never run it on
 an application or production database**. The local fixture exercises actual
 PostgreSQL roles (anon, authenticated owner/peer/admin), not a real Supabase
 Auth JWT, PostgREST gateway or production database.
+
+## Meeting location pin (006)
+
+Apply 006 before releasing the map UI. Legacy meetings retain their original
+text and NULL location_pin; no automatic geocoding/migration is attempted.
+The public meeting read policy remains unchanged; a host must select a public
+meeting venue, not publish a personal/home location.
+
+The stored column allows exactly one of two shapes:
+
+    {"provider":"kakao","kind":"manual-pin","lat":37.5,"lng":127}
+    {"provider":"kakao","kind":"place-link","placeId":"123456789"}
+
+Manual pins must come from independent user-selected map points, not from
+re-clicking or adjusting a Kakao place/road-address search result. A place-link
+keeps only a digit ID (1–64) for linking to Kakao; no response coordinates,
+address, label, or arbitrary URL. The location text remains user-authored.
+The DB validates shape/bounds but cannot attest the source of a client event.
+Official guidance:
+[direct-map selection](https://devtalk.kakao.com/t/api/153697) and
+[place search data retention](https://devtalk.kakao.com/t/api/152312/2).
+
+The disposable CI harness tests an existing pre-006 meeting against migration
+006 and then checks valid writes, invalid metadata/ranges, host-only mutation,
+legacy text-only reads, public venue reads and stale-pin clearing. Changing
+location text without a new distinct reference clears the old reference.
+Explicit SQL NULL clears it; ordinary unrelated edits keep it.
+## 007 profile avatar metadata/RLS
+
+The disposable bootstrap also creates a minimal Storage metadata fixture. Migration 007 requires existing Storage metadata RLS and intentionally refuses a pre-existing avatars bucket. The runner tests owner-scoped profile paths, bucket limits, anonymous and cross-user metadata access, upload/delete rules, immutable uploads, active-reference deletion, and restrictive protection against permissive existing Storage policies. Legacy profiles retain null avatars.
+
+The fixture does not verify public object delivery, image encoding, MIME/size enforcement in Storage's transport layer or CDN behavior. Verify those separately on a non-production Storage project using synthetic images. See [profile avatar release checks](../../docs/profile-avatar-release.md).

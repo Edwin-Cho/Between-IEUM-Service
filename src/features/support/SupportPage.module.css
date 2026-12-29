@@ -1,7 +1,7 @@
 @keyframes fadeUp {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    opacity: 0.84;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -11,8 +11,8 @@
 
 @keyframes detailIn {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    opacity: 0.82;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -90,6 +90,7 @@
 }
 
 .listItem {
+  position: relative;
   display: grid;
   gap: var(--space-2);
   width: 100%;
@@ -156,7 +157,7 @@
 .detail {
   display: grid;
   gap: var(--space-4);
-  animation: detailIn var(--duration-base) var(--ease-out);
+  animation: detailIn 180ms var(--ease-out);
 }
 
 .detailHeader {
@@ -324,4 +325,96 @@
   .mobileBack { display: block; }
   .page { gap: var(--space-4); }
   .header { align-items: flex-start; gap: var(--space-2); }
+}
+
+.listPane { display: grid; gap: var(--space-2); min-width: 0; }
+.statusFilterRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+.statusFilterRow button { min-height: var(--target-min); }
+.listCount { color: var(--color-text-muted); font-size: var(--text-label); font-variant-numeric: tabular-nums; }
+.filteredEmpty { display: grid; gap: var(--space-3); color: var(--color-text-muted); text-align: center; }
+
+.listItem {
+  transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out),
+    background-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+.listItem::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-action);
+  transform: scaleY(0.35);
+  opacity: 0;
+  transition: transform 180ms var(--ease-out), opacity 150ms var(--ease-out);
+  pointer-events: none;
+}
+.listItemSelected {
+  border-color: var(--color-action);
+  background: color-mix(in srgb, var(--color-action) 4%, var(--color-surface));
+  box-shadow: 0 0 0 1px var(--color-action);
+}
+.listItemSelected::before { transform: scaleY(1); opacity: 1; }
+.itemMeta { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.itemMeta svg { flex: none; transition: transform 150ms var(--ease-out); }
+.listItemSelected .itemMeta svg { color: var(--color-action); transform: translateX(2px); }
+.itemMeta > span { min-width: 0; overflow-wrap: anywhere; }
+
+.stepItem[aria-current="step"] .stepLabel {
+  color: var(--color-action);
+  font-weight: var(--weight-semibold);
+}
+.stepItem.stepAnswered[aria-current="step"] .stepLabel { color: var(--color-success-text); }
+.stepItem[aria-current="step"] .stepTrack {
+  box-shadow: 0 0 0 1px var(--color-control-border);
+}
+.adminBanner, .replyCard { animation: detailIn 180ms var(--ease-out); }
+.composeProgress {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-inset);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+.composeTrack {
+  height: 4px;
+  background: var(--color-border);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+.composeTrack > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-action);
+  transition: width 220ms var(--ease-out);
+}
+
+@media (max-width: 899px) {
+  .listPane.mobileListHidden { display: none; }
+  .statusFilterRow {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    padding: 4px;
+    margin-inline: -4px;
+    max-width: 100%;
+  }
+  .statusFilterRow > button { flex-shrink: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listItem, .listItem::before, .itemMeta svg, .composeTrack > span { transition: none; }
+  .listItemSelected .itemMeta svg { transform: none; }
+  .adminBanner, .replyCard { animation: none; }
 }

@@ -45,7 +45,7 @@ afterEach(() => {
   }
 })
 
-test('restaurant category mapping, distance formatting, and prefill URL round-trip', () => {
+test('restaurant category mapping, distance formatting, and ID-only link round-trip', () => {
   assert.equal(mapKakaoCategory('음식점 > 한식 > 육류,고기 > 삼겹살'), '삼겹살')
   assert.equal(mapKakaoCategory('음식점 > 한식 > 닭요리 > 닭갈비'), '닭갈비')
   assert.equal(mapKakaoCategory('음식점 > 일식 > 초밥,롤'), '일식')
@@ -56,7 +56,7 @@ test('restaurant category mapping, distance formatting, and prefill URL round-tr
   assert.equal(formatDistance(1450), '1.5km')
 
   const link = buildMeetingLinkFromRestaurant({
-    id: 'r1',
+    id: '123456',
     name: '성수 연무장 돼지집',
     category: '삼겹살',
     rawCategory: '삼겹살',
@@ -72,10 +72,12 @@ test('restaurant category mapping, distance formatting, and prefill URL round-tr
   const prefill = prefillFromSearchParams(query)
   assert.ok(prefill)
   assert.equal(prefill.source, 'restaurant')
-  assert.equal(prefill.values.menuCategory, '삼겹살')
-  assert.equal(prefill.values.region, '서울 성동구')
-  assert.ok(!prefill.values.region.includes('·'))
-  assert.ok(prefill.values.place.includes('성수 연무장 돼지집'))
+  assert.deepEqual([...query.entries()], [['from', 'restaurant'], ['placeId', '123456']])
+  assert.equal(prefill.restaurantPlaceId, '123456')
+  assert.equal(prefill.values.menuCategory, '')
+  assert.equal(prefill.values.region, '')
+  assert.equal(prefill.values.place, '')
+  assert.equal(prefill.values.description, '')
 })
 
 test('menu recommender honors excluded categories and avoids consecutive repeats', () => {

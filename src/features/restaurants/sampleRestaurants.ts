@@ -230,6 +230,14 @@ const SAMPLE_SEEDS: readonly SampleRestaurantSeed[] = [
   },
 ]
 
+/** Exact app-authored fixture only; no arbitrary URL strings or fake Kakao IDs. */
+export function sampleRestaurantPrefillById(id: string): Pick<SampleRestaurantSeed, 'name' | 'category' | 'roadAddress' | 'region' | 'highlight'> | null {
+  const item = SAMPLE_SEEDS.find(seed => seed.id === id)
+  if (!item) return null
+  const { name, category, roadAddress, region, highlight } = item
+  return { name, category, roadAddress, region, highlight }
+}
+
 export function querySampleRestaurants(options: {
   centerLat: number
   centerLng: number

@@ -1,7 +1,7 @@
 @keyframes fadeUp {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    opacity: 0.82;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -175,7 +175,7 @@
   background: var(--color-primary);
   border: 2px solid var(--color-surface);
   transform: translate(-50%, -50%);
-  animation: pinPulse 2.2s ease-out infinite;
+  animation: pinPulse 1.1s ease-out 2;
   pointer-events: none;
 }
 
@@ -289,7 +289,7 @@
   display: grid;
   gap: var(--space-3);
   align-content: space-between;
-  animation: fadeUp var(--duration-enter) var(--ease-out) both;
+  animation: fadeUp 200ms var(--ease-out);
   transition:
     transform var(--duration-base) var(--ease-out),
     box-shadow var(--duration-base) var(--ease-out),
@@ -450,4 +450,62 @@
 }
 @media (max-width: 360px) {
   .locationRow { grid-template-columns: minmax(0, 1fr); }
+}
+
+.filterActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.filterActions button[aria-expanded="true"],
+.cardActions button[aria-current="location"] {
+  color: var(--color-action);
+  background: var(--color-surface-inset);
+}
+
+.cardActions button[data-copied="true"] {
+  color: var(--color-success-text);
+  background: var(--color-surface-inset);
+}
+
+.cardHighlighted {
+  border-color: var(--color-action);
+  box-shadow: 0 0 0 1px var(--color-action);
+}
+
+.card:focus-within {
+  border-color: var(--color-control-border);
+}
+
+.cardActions button:active, .extLink:active, .filterActions button:active {
+  transform: scale(0.97);
+}
+
+.mapCard { animation: fadeUp 180ms var(--ease-out); scroll-margin-block: 76px 100px; }
+.pinButton { max-width: 70%; }
+.pinButton > span { overflow: hidden; text-overflow: ellipsis; }
+.pinButton > svg { flex: none; }
+
+.resultHeader { position: relative; }
+.page[data-searching='true'] .resultHeader::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  height: 2px;
+  width: 26%;
+  background: var(--color-action);
+  border-radius: var(--radius-pill);
+  animation: restaurantSearching 850ms ease-in-out infinite alternate;
+}
+@keyframes restaurantSearching {
+  from { transform: translateX(0); opacity: .45; }
+  to { transform: translateX(280%); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mapCard, .page[data-searching='true'] .resultHeader::after { animation: none; }
+  .cardActions button:active, .extLink:active, .filterActions button:active { transform: none; }
 }

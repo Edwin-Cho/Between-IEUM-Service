@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { repositories } from '../../services'
 import type { ChatConnectionStatus } from '../../services'
-import { createChatState, mergeMessages, updateChatState, type ChatScope, type ChatState } from './chatState'
+import { createChatState, failChatHistory, ingestChatMessages, updateChatState, type ChatScope, type ChatState } from './chatState'
 import { errorMessage } from './format'
 
 export type ChatConnection = ChatConnectionStatus
@@ -25,7 +25,7 @@ export function useChat(meetingId: string, userId: string) {
       : createChatState(meetingId, userId)
   if (state !== stored) setStored(state)
 
-  const { scope, messages, loadState, loadError, connection, attempt, nicknames } = state
+  const { scope, messages, loadState, loadError, connection, attempt, nicknames, entryMessageIds, motionReady } = state
   const live = connection === 'live'
   const profileRequests = useRef<ProfileRequests | null>(null)
   const update = useCallback(
@@ -50,19 +50,14 @@ export function useChat(meetingId: string, userId: string) {
         const list = await repositories.chat.listMessages(scope.meetingId)
         if (request === requests) {
           updateAttempt((previous) => ({
-            ...previous,
-            messages: mergeMessages(previous.messages, list, scope.meetingId),
+            ...ingestChatMessages(previous, list, 'history'),
             loadState: 'ready',
             loadError: '',
           }))
         }
       } catch (error) {
         if (request === requests) {
-          updateAttempt((previous) => ({
-            ...previous,
-            loadState: 'error',
-            loadError: errorMessage(error, '메시지를 불러오지 못했어요.'),
-          }))
+          updateAttempt((previous) => failChatHistory(previous, errorMessage(error, '메시지를 불러오지 못했어요.')))
         }
       }
     }
@@ -70,12 +65,9 @@ export function useChat(meetingId: string, userId: string) {
     try {
       unsubscribe = repositories.chat.subscribe(
         scope.meetingId,
-        (message) => updateAttempt((previous) => ({
-          ...previous,
-          messages: mergeMessages(previous.messages, [message], scope.meetingId),
-        })),
+        (message) => updateAttempt((previous) => ingestChatMessages(previous, [message], 'live')),
         (status) => {
-          updateAttempt((previous) => ({ ...previous, connection: status }))
+          updateAttempt((previous) => ({ ...previous, connection: status, motionReady: status === 'live' ? previous.motionReady : false }))
           if (status === 'live' && active) void refresh()
         },
       )
@@ -119,7 +111,7 @@ export function useChat(meetingId: string, userId: string) {
           if (!found.includes(id)) requests.requested.delete(id)
         }
         if (found.length > 0) {
-          update((previous) => ({
+          update((previous) => previous.accessDenied ? previous : ({
             ...previous,
             nicknames: { ...previous.nicknames, ...Object.fromEntries(found.map((id) => [id, names[id]])) },
           }))
@@ -139,6 +131,8 @@ export function useChat(meetingId: string, userId: string) {
       connection: 'connecting',
       loadState: previous.loadState === 'error' ? 'loading' : previous.loadState,
       loadError: '',
+      motionReady: false,
+      entryMessageIds: [],
       attempt: previous.attempt + 1,
     }))
   }, [update])
@@ -147,10 +141,7 @@ export function useChat(meetingId: string, userId: string) {
   const send = useCallback(
     async (text: string) => {
       const message = await repositories.chat.sendMessage(scope.meetingId, scope.userId, text)
-      update((previous) => ({
-        ...previous,
-        messages: mergeMessages(previous.messages, [message], scope.meetingId),
-      }))
+      update((previous) => ingestChatMessages(previous, [message], 'send'))
       void repositories.analytics.track(
         'chat_message_sent',
         { meetingId: scope.meetingId, messageLength: message.content.length },
@@ -161,5 +152,5 @@ export function useChat(meetingId: string, userId: string) {
     [scope, update],
   )
 
-  return { messages, loadState, loadError, connection, nicknames, reconnect, send }
+  return { messages, loadState, loadError, connection, nicknames, entryMessageIds, historyReady: motionReady, reconnect, send }
 }

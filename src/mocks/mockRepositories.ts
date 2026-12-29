@@ -12,6 +12,7 @@ import {
   type AuthUser,
   type Inquiry,
   type Meeting,
+  type MeetingDraft,
   type MeetingFilter,
   type MeetingParticipant,
   type Message,
@@ -30,6 +31,8 @@ import type {
 } from '../services/types'
 import { getSessionId } from '../services/session'
 import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../features/partners/promotionMeeting'
+import { parseMeetingLocationPin, sameMeetingLocationPin, validateMeetingLocationPin } from '../features/meetings/meetingLocationPin'
+import { avatarMockDataUrl, isAvatarMockDataUrl, isAvatarPathForUser, newAvatarPath, readAvatarBlob } from '../features/auth/profileAvatarData'
 import {
   createSeedDatabase,
   DEMO_USER_ID,
@@ -60,6 +63,26 @@ function loadDb(): MockDatabase {
           dirty = true
         }
         const normalized = parsed as MockDatabase
+        for (const profile of normalized.profiles) {
+          if ((profile.avatarPath != null || profile.avatarUrl != null) &&
+              !(isAvatarPathForUser(profile.avatarPath, profile.id) && isAvatarMockDataUrl(profile.avatarUrl))) {
+            profile.avatarPath = null
+            profile.avatarUrl = null
+            dirty = true
+          }
+          if ('avatarCleanupWarning' in profile) {
+            delete profile.avatarCleanupWarning
+            dirty = true
+          }
+        }
+        for (const meeting of normalized.meetings) {
+          // Legacy text is safe to retain; discard any invalid stored pin
+          // rather than keeping malformed/raw provider metadata in storage.
+          if (meeting.locationPin != null && !parseMeetingLocationPin(meeting.locationPin)) {
+            meeting.locationPin = null
+            dirty = true
+          }
+        }
         // 예전 버전이 저장해 둔 비밀번호가 남아 있거나 Phase 2 컬렉션이 없으면 보강합니다.
         if (dirty) saveDb(normalized)
         return normalized
@@ -116,7 +139,7 @@ function effectiveStatus(meeting: StoredMeeting): Meeting['status'] {
 }
 
 function withCount(db: MockDatabase, meeting: StoredMeeting): Meeting {
-  return { ...meeting, status: effectiveStatus(meeting), confirmedCount: confirmedCount(db, meeting.id) }
+  return { ...meeting, locationPin: parseMeetingLocationPin(meeting.locationPin), status: effectiveStatus(meeting), confirmedCount: confirmedCount(db, meeting.id) }
 }
 
 /** 확정 인원(호스트 포함)이 정원에 닿으면 FULL, 자리가 나면 다시 OPEN (수동 CLOSED 는 유지) */
@@ -220,7 +243,8 @@ const mockAuth: AuthRepository = {
 
   async getProfile(userId) {
     await delay()
-    return loadDb().profiles.find((p) => p.id === userId) ?? null
+    const profile = loadDb().profiles.find((p) => p.id === userId)
+    return profile ? { ...profile, avatarPath: profile.avatarPath ?? null, avatarUrl: profile.avatarUrl ?? null } : null
   },
 
   async getNicknames(userIds) {
@@ -232,15 +256,61 @@ const mockAuth: AuthRepository = {
   async updateProfile(userId, update) {
     await delay()
     return mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('본인의 프로필만 수정할 수 있어요.')
       const profile = db.profiles.find((p) => p.id === userId)
       if (!profile) throw new Error('프로필을 찾을 수 없어요.')
-      Object.assign(profile, update)
+      if (update.nickname !== undefined) profile.nickname = update.nickname
+      if (update.bio !== undefined) profile.bio = update.bio
+      if (update.preferredCategories !== undefined) profile.preferredCategories = update.preferredCategories
+      if (update.preferredArea !== undefined) profile.preferredArea = update.preferredArea
       return { ...profile } satisfies Profile
     })
   },
+
+  async updateAvatar(userId, blob) {
+    await delay()
+    if (currentUser(loadDb())?.id !== userId) throw new Error('본인의 프로필 사진만 저장할 수 있어요.')
+    const dataUrl = avatarMockDataUrl(await readAvatarBlob(blob))
+    return mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('로그인 계정이 변경되었어요.')
+      const profile = db.profiles.find((p) => p.id === userId)
+      if (!profile) throw new Error('프로필을 찾을 수 없어요.')
+      const otherBytes = db.profiles.reduce((n, p) => n + (p.id === userId ? 0 : p.avatarUrl?.length ?? 0), 0)
+      if (otherBytes + dataUrl.length > 2_750_000) throw new Error('체험 사진 저장 공간이 부족해요.')
+      profile.avatarPath = newAvatarPath(userId)
+      profile.avatarUrl = dataUrl
+      return { ...profile }
+    })
+  },
+
+  async removeAvatar(userId) {
+    await delay()
+    return mutate((db) => {
+      if (currentUser(db)?.id !== userId) throw new Error('본인의 프로필 사진만 삭제할 수 있어요.')
+      const profile = db.profiles.find((p) => p.id === userId)
+      if (!profile) throw new Error('프로필을 찾을 수 없어요.')
+      profile.avatarPath = null
+      profile.avatarUrl = null
+      return { ...profile }
+    })
+  },
+
 }
 
 // ---------------------------------------------------------------- Meetings
+
+/** Match the real adapter's allowlist; do not copy arbitrary client fields. */
+function meetingDraftFields(draft: MeetingDraft) {
+  return {
+    title: draft.title,
+    menuCategory: draft.menuCategory,
+    location: draft.location,
+    meetAt: draft.meetAt,
+    maxParticipants: draft.maxParticipants,
+    description: draft.description,
+    estimatedCost: draft.estimatedCost ?? null,
+  }
+}
 
 const mockMeetings: MeetingRepository = {
   async list(filter = {}) {
@@ -262,9 +332,10 @@ const mockMeetings: MeetingRepository = {
   async create(hostId, draft) {
     await delay()
     return mutate((db) => {
+      if (currentUser(db)?.id !== hostId) throw new Error('본인만 모임을 만들 수 있어요.')
       const meeting: StoredMeeting = {
-        ...draft,
-        estimatedCost: draft.estimatedCost ?? null,
+        ...meetingDraftFields(draft),
+        locationPin: validateMeetingLocationPin(draft.locationPin),
         id: `meeting-${crypto.randomUUID()}`,
         hostId,
         status: 'OPEN',
@@ -280,11 +351,17 @@ const mockMeetings: MeetingRepository = {
     return mutate((db) => {
       const meeting = db.meetings.find((m) => m.id === id)
       if (!meeting) throw new Error('모임을 찾을 수 없어요.')
+      if (currentUser(db)?.id !== meeting.hostId) throw new Error('모임 호스트만 수정할 수 있어요.')
       if (draft.maxParticipants !== meeting.maxParticipants && draft.maxParticipants < confirmedCount(db, id) + 1) {
         throw new Error('이미 확정된 인원보다 최대 인원을 줄일 수 없어요.')
       }
       // A persisted CLOSED status stays closed, including after rescheduling.
-      Object.assign(meeting, draft)
+      const oldPin = parseMeetingLocationPin(meeting.locationPin)
+      const proposedPin = draft.locationPin === undefined ? oldPin : validateMeetingLocationPin(draft.locationPin)
+      const locationPin = draft.location !== meeting.location && sameMeetingLocationPin(proposedPin, oldPin)
+        ? null
+        : proposedPin
+      Object.assign(meeting, meetingDraftFields(draft), { locationPin })
       syncMeetingStatus(db, id)
       return withCount(db, meeting)
     })

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Copy, ExternalLink, LocateFixed, MapPin, Phone, Plus, Search, Utensils } from 'lucide-react'
 import { Badge, Button, ButtonLink, Card, Chip, EmptyState, Input, Select, Skeleton, useToast } from '../components/ui'
+import { dataSourceMode } from '../services'
 import { MENU_CATEGORIES, type MenuCategory } from '../types/domain'
 import {
   buildMeetingLinkFromRestaurant,
@@ -33,6 +34,12 @@ interface Coordinates {
   districtId: string | null
 }
 
+interface RestaurantMapMarker {
+  item: RestaurantItem
+  marker: KakaoMarkerInstance
+  click: () => void
+}
+
 interface KakaoSearchResult {
   key: string
   items: RestaurantItem[]
@@ -50,8 +57,10 @@ function escapeHtml(value: string): string {
 }
 
 /** 샘플 권역 핀 보드용 상대 좌표(15%~85% 범위 내 배치) */
-function pinPositions(items: readonly RestaurantItem[]): { item: RestaurantItem; x: number; y: number }[] {
+function pinPositions(items: readonly RestaurantItem[], selectedId: string | null): { item: RestaurantItem; x: number; y: number }[] {
   const visible = items.slice(0, 6)
+  const selected = items.find(item => item.id === selectedId)
+  if (selected && !visible.some(item => item.id === selectedId)) visible.splice(5, 1, selected)
   if (visible.length === 0) return []
   const lats = visible.map((i) => i.lat)
   const lngs = visible.map((i) => i.lng)
@@ -97,7 +106,7 @@ export default function RestaurantsPage() {
   const kakaoRef = useRef<KakaoMapsNamespace | null>(null)
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<KakaoMapInstance | null>(null)
-  const markersRef = useRef<KakaoMarkerInstance[]>([])
+  const markersRef = useRef<RestaurantMapMarker[]>([])
   const infoWindowRef = useRef<KakaoInfoWindowInstance | null>(null)
 
   const requestMyLocation = useCallback(() => {
@@ -150,6 +159,29 @@ export default function RestaurantsPage() {
     }
   }, [sdkAttempt])
 
+  const focusRestaurantCard = useCallback((item: RestaurantItem) => {
+    setSelectedId(item.id)
+    window.requestAnimationFrame(() => {
+      const card = document.getElementById(`restaurant-card-${item.id}`)
+      card?.querySelector<HTMLElement>('[data-restaurant-map-button]')?.focus({ preventScroll: true })
+      card?.scrollIntoView({
+        block: 'nearest',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
+    })
+  }, [])
+
+  const clearMarkers = useCallback(() => {
+    const maps = kakaoRef.current
+    markersRef.current.forEach(({ marker, click }) => {
+      maps?.event.removeListener(marker, 'click', click)
+      marker.setMap(null)
+    })
+    markersRef.current = []
+    infoWindowRef.current?.close()
+    infoWindowRef.current = null
+  }, [])
+
   const syncMarkers = useCallback((items: RestaurantItem[], center: Coordinates) => {
     const maps = kakaoRef.current
     const container = mapContainerRef.current
@@ -163,9 +195,7 @@ export default function RestaurantsPage() {
       mapInstanceRef.current.panTo(centerLatLng)
     }
 
-    markersRef.current.forEach((m) => m.setMap(null))
-    markersRef.current = []
-    infoWindowRef.current?.close()
+    clearMarkers()
 
     const map = mapInstanceRef.current
     items.slice(0, 15).forEach((item) => {
@@ -174,28 +204,21 @@ export default function RestaurantsPage() {
         position: new maps.LatLng(item.lat, item.lng),
         title: item.name,
       })
-      maps.event.addListener(marker, 'click', () => {
-        setSelectedId(item.id)
-        const iw = new maps.InfoWindow({
-          content: `<div style="padding:6px 10px;font-size:12px;color:#1D1B19;white-space:nowrap;">${escapeHtml(item.name)}</div>`,
-        })
-        infoWindowRef.current?.close()
-        infoWindowRef.current = iw
-        iw.open(map, marker)
-      })
-      markersRef.current.push(marker)
+      const click = () => focusRestaurantCard(item)
+      maps.event.addListener(marker, 'click', click)
+      markersRef.current.push({ item, marker, click })
     })
-  }, [])
+  }, [clearMarkers, focusRestaurantCard])
 
   const sampleResults = useMemo(
     () =>
-      querySampleRestaurants({
+      dataSourceMode === 'mock' ? querySampleRestaurants({
         centerLat: coords.lat,
         centerLng: coords.lng,
         districtId: coords.districtId,
         keyword: submittedKeyword,
         category,
-      }),
+      }) : [],
     [coords.lat, coords.lng, coords.districtId, submittedKeyword, category],
   )
 
@@ -213,7 +236,9 @@ export default function RestaurantsPage() {
       setKakaoResult({
         key: kakaoQueryKey,
         items: sampleResults,
-        error: '카카오 지도 검색을 사용할 수 없어 서울 샘플을 보여 드려요. 실제 식당 정보가 아니에요.',
+        error: dataSourceMode === 'mock'
+          ? '카카오 지도 검색을 사용할 수 없어 서울 샘플을 보여 드려요. 실제 식당 정보가 아니에요.'
+          : '카카오 맛집 검색을 사용할 수 없어요. 다시 시도하거나 모임 장소를 직접 입력해 주세요.',
       })
     }
     const timeout = window.setTimeout(fallback, 10_000)
@@ -289,8 +314,10 @@ export default function RestaurantsPage() {
     [sdkMode, kakaoResult, kakaoQueryKey, sampleResults],
   )
   const searchError = sdkMode === 'kakao' && kakaoResult?.key === kakaoQueryKey ? kakaoResult.error : null
-  const usingSample = sdkMode === 'sample' || Boolean(searchError)
-  const plottedPins = useMemo(() => pinPositions(results), [results])
+  const searchUnavailable = sdkMode === 'sample' || Boolean(searchError)
+  const usingSample = dataSourceMode === 'mock' && searchUnavailable
+  const unavailable = dataSourceMode !== 'mock' && searchUnavailable
+  const plottedPins = useMemo(() => pinPositions(results, selectedId), [results, selectedId])
 
   useEffect(() => {
     if (!showMap || sdkMode !== 'kakao' || searchError || searching || mapError) return
@@ -302,12 +329,29 @@ export default function RestaurantsPage() {
     }
     return () => {
       if (timer !== undefined) window.clearTimeout(timer)
-      markersRef.current.forEach((marker) => marker.setMap(null))
-      markersRef.current = []
-      infoWindowRef.current?.close()
-      infoWindowRef.current = null
+      clearMarkers()
     }
-  }, [showMap, sdkMode, searchError, searching, results, coords, syncMarkers, mapError])
+  }, [showMap, sdkMode, searchError, searching, results, coords, syncMarkers, mapError, clearMarkers])
+
+  useEffect(() => {
+    if (!showMap || sdkMode !== 'kakao' || searchError || searching || mapError || !selectedId) return
+    const maps = kakaoRef.current
+    const map = mapInstanceRef.current
+    const selected = markersRef.current.find(entry => entry.item.id === selectedId)
+    if (!maps || !map || !selected) return
+    try {
+      map.panTo(new maps.LatLng(selected.item.lat, selected.item.lng))
+      infoWindowRef.current?.close()
+      const info = new maps.InfoWindow({
+        content: `<div style="padding:6px 10px;font-size:12px;color:#1D1B19;white-space:nowrap;">${escapeHtml(selected.item.name)}</div>`,
+      })
+      infoWindowRef.current = info
+      info.open(map, selected.marker)
+    } catch {
+      // Keep the real search list usable if a selected marker's presentation fails.
+      infoWindowRef.current?.close()
+    }
+  }, [showMap, sdkMode, searchError, searching, mapError, selectedId, results, coords])
 
   const setMapContainer = useCallback((container: HTMLDivElement | null) => {
     if (mapContainerRef.current !== container) {
@@ -318,6 +362,7 @@ export default function RestaurantsPage() {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    setSelectedId(null)
     setSubmittedKeyword(keyword.trim())
   }
 
@@ -334,10 +379,20 @@ export default function RestaurantsPage() {
     setGeoStatus(`${district.label} 권역 기준 반경 1.5km를 검색해요.`)
   }
 
-  const handlePinSelect = (item: RestaurantItem) => {
+  const handlePinSelect = focusRestaurantCard
+
+  const handleShowOnMap = (item: RestaurantItem) => {
     setSelectedId(item.id)
-    const cardEl = document.getElementById(`restaurant-card-${item.id}`)
-    cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    setMapError(false)
+    setShowMap(true)
+    window.requestAnimationFrame(() => {
+      const panel = document.getElementById('restaurant-map-panel')
+      panel?.focus({ preventScroll: true })
+      panel?.scrollIntoView({
+        block: 'start',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
+    })
   }
 
   const handleCopyAddress = async (item: RestaurantItem) => {
@@ -356,6 +411,7 @@ export default function RestaurantsPage() {
     setSubmittedKeyword('')
     setCategory('')
     setSelectedId(null)
+    document.getElementById('restaurant-keyword')?.focus({ preventScroll: true })
   }
 
   return (
@@ -363,7 +419,7 @@ export default function RestaurantsPage() {
       <header className={styles.header}>
         <div className={styles.headerCopy}>
           <h1 className={styles.title}>맛집 탐방</h1>
-          <p className={styles.subtitle}>주변 식당을 찾아 바로 모임을 열어 보세요.</p>
+          <p className={styles.subtitle}>주변 식당을 찾아 모임을 열어 보세요. 실제 장소 정보는 직접 입력합니다.</p>
         </div>
 
       </header>
@@ -383,6 +439,18 @@ export default function RestaurantsPage() {
               지도 연결 다시 시도
             </Button>
           )}
+        </div>
+      )}
+
+      {unavailable && sdkMode === 'sample' && (
+        <div role="alert" className={styles.modeBanner}>
+          <span>현재 카카오 맛집 검색을 이용할 수 없어요. 모임 장소는 직접 입력할 수 있어요.</span>
+          {getKakaoMapKey() && <Button size="sm" variant="secondary" onClick={() => {
+            setSdkMode('loading')
+            setKakaoResult(null)
+            setSdkAttempt((attempt) => attempt + 1)
+          }}>지도 연결 다시 시도</Button>}
+          <ButtonLink size="sm" to="/meetings/new">장소 직접 입력하기</ButtonLink>
         </div>
       )}
 
@@ -414,6 +482,7 @@ export default function RestaurantsPage() {
           size="sm"
           icon={<LocateFixed size={16} aria-hidden="true" />}
           loading={locating}
+          disabled={unavailable}
           loadingText="위치 확인 중…"
           onClick={requestMyLocation}
         >
@@ -438,7 +507,7 @@ export default function RestaurantsPage() {
 
         <div className={styles.chipGroup} role="group" aria-label="메뉴 카테고리 필터">
           <span className={styles.groupLabel}>메뉴</span>
-          <Chip size="sm" pressed={category === ''} onPressedChange={() => setCategory('')}>
+          <Chip size="sm" pressed={category === ''} onPressedChange={() => { setSelectedId(null); setCategory('') }}>
             전체
           </Chip>
           {MENU_CATEGORIES.map((item) => (
@@ -446,21 +515,26 @@ export default function RestaurantsPage() {
               key={item}
               size="sm"
               pressed={category === item}
-              onPressedChange={(next) => setCategory(next ? item : '')}
+              onPressedChange={(next) => { setSelectedId(null); setCategory(next ? item : '') }}
             >
               {item}
             </Chip>
           ))}
         </div>
-        <Button variant="ghost" size="sm" aria-expanded={showMap}
+        <div className={styles.filterActions}>
+        {!unavailable && <Button variant="ghost" size="sm" aria-expanded={showMap}
           onClick={() => { setMapError(false); setShowMap((open) => !open) }}
           icon={<MapPin size={16} aria-hidden="true" />}>
           {showMap ? '지도 숨기기' : '지도 보기 (선택 사항)'}
-        </Button>
+        </Button>}
+        {(keyword || submittedKeyword || category) && (
+          <Button variant="ghost" size="sm" onClick={handleResetFilters}>검색 필터 초기화</Button>
+        )}
+        </div>
       </Card>
 
-      {showMap && (
-        <Card as="section" padding="none" className={styles.mapCard} aria-label="음식점 위치 지도">
+      {showMap && !unavailable && (
+        <Card as="section" id="restaurant-map-panel" tabIndex={-1} padding="none" className={styles.mapCard} aria-label="음식점 위치 지도">
         {sdkMode === 'loading' ? (
           <p className={styles.sampleMapMeta} role="status">지도를 연결하고 있어요.</p>
         ) : mapError && sdkMode === 'kakao' && !searchError ? (
@@ -489,6 +563,7 @@ export default function RestaurantsPage() {
                       style={{ left: `${x}%`, top: `${y}%` }}
                       className={`${styles.pinButton} ${active ? styles.pinButtonActive : ''}`}
                       aria-pressed={active}
+                      title={item.name}
                       onClick={() => handlePinSelect(item)}
                     >
                       <MapPin size={12} aria-hidden="true" />
@@ -503,14 +578,14 @@ export default function RestaurantsPage() {
         </Card>
       )}
 
-      <section aria-labelledby="restaurant-results-title" className={styles.page}>
+      <section aria-labelledby="restaurant-results-title" className={styles.page} data-searching={searching ? 'true' : undefined}>
         <div className={styles.resultHeader}>
           <h2 id="restaurant-results-title" className={styles.sampleMapTitle}>
             <Utensils size={18} aria-hidden="true" />
             <span>추천 음식점 목록</span>
           </h2>
           <span className={styles.resultCount} role="status" aria-live="polite">
-            총 {results.length}곳
+            {searching ? '음식점을 찾는 중…' : unavailable ? '현재 검색 불가' : `총 ${results.length}곳`}
           </span>
         </div>
 
@@ -525,6 +600,12 @@ export default function RestaurantsPage() {
               </Card>
             ))}
           </div>
+        ) : unavailable ? (
+          <EmptyState
+            title="맛집 검색을 사용할 수 없어요"
+            description="카카오 지도 연결이 복구될 때까지 장소를 직접 입력해 모임을 만들 수 있어요."
+            action={<ButtonLink to="/meetings/new">장소 직접 입력하기</ButtonLink>}
+          />
         ) : results.length === 0 ? (
           <EmptyState
             title="조건에 맞는 식당을 찾지 못했어요"
@@ -537,7 +618,7 @@ export default function RestaurantsPage() {
           />
         ) : (
           <ul className={styles.grid}>
-            {results.map((item, index) => {
+            {results.map((item) => {
               const highlighted = selectedId === item.id
               const copied = copiedId === item.id
               const safePlaceUrl = normalizeKakaoPlaceUrl(item.placeUrl)
@@ -547,9 +628,7 @@ export default function RestaurantsPage() {
                   id={`restaurant-card-${item.id}`}
                   as="li"
                   padding="md"
-                  style={{ animationDelay: `${Math.min(index * 40, 200)}ms` }}
                   className={`${styles.card} ${highlighted ? styles.cardHighlighted : ''}`}
-                  onClick={() => setSelectedId(item.id)}
                 >
                   <div className={styles.cardTop}>
                     <div className={styles.cardBadges}>
@@ -578,13 +657,24 @@ export default function RestaurantsPage() {
 
                   <div className={styles.cardActions}>
                     <ButtonLink
-                      to={buildMeetingLinkFromRestaurant(item)}
+                      to={buildMeetingLinkFromRestaurant(item, usingSample ? 'sample' : 'kakao')}
                       size="sm"
                       icon={<Plus size={16} aria-hidden="true" />}
                     >
                       이 식당으로 모임 만들기
                     </ButtonLink>
                     <Button
+                      variant="ghost"
+                      size="sm"
+                      data-restaurant-map-button="true"
+                      aria-current={highlighted ? 'location' : undefined}
+                      icon={<MapPin size={14} aria-hidden="true" />}
+                      onClick={() => handleShowOnMap(item)}
+                    >
+                      지도에서 보기
+                    </Button>
+                    {usingSample && <Button
+                      data-copied={copied ? 'true' : undefined}
                       variant="ghost"
                       size="sm"
                       icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
@@ -594,7 +684,7 @@ export default function RestaurantsPage() {
                       }}
                     >
                       {copied ? '복사됨' : '주소 복사'}
-                    </Button>
+                    </Button>}
                     {safePlaceUrl && <a
                       href={safePlaceUrl}
                       target="_blank"

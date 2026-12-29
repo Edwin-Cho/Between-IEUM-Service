@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MENU_CATEGORIES } from '../src/types/domain.ts'
+import { prefillFromSearchParams } from '../src/features/meetings/meetingFormModel.ts'
 import { MENU_CATALOG, filterMenuCandidates } from '../src/features/recommend/menuCatalog.ts'
 import { querySampleRestaurants, SEOUL_DISTRICTS } from '../src/features/restaurants/sampleRestaurants.ts'
 import {
@@ -38,9 +39,12 @@ test('place URLs require trusted Kakao hosts and HTTP(S); legacy HTTP is upgrade
   ]) assert.equal(normalizeKakaoPlaceUrl(url), null, url)
 
   const item = querySampleRestaurants({ centerLat: SEOUL_DISTRICTS[0].lat, centerLng: SEOUL_DISTRICTS[0].lng })[0]
-  const query = new URLSearchParams(buildMeetingLinkFromRestaurant({ ...item, placeUrl: 'https://evil.test' }).split('?')[1])
-  assert.ok(!query.get('note').includes('evil.test'))
-  assert.ok(query.get('note').includes('샘플'))
+  const query = new URLSearchParams(buildMeetingLinkFromRestaurant({ ...item, placeUrl: 'https://evil.test' }, 'sample').split('?')[1])
+  assert.deepEqual([...query.entries()], [['from', 'restaurant'], ['sampleId', item.id]])
+  const prefill = prefillFromSearchParams(query, { allowSample: true })
+  assert.ok(!prefill.values.description.includes('evil.test'))
+  assert.ok(prefill.values.description.includes('샘플'))
+  assert.equal(prefill.restaurantPlaceId, undefined)
 })
 
 test('budget cap is respected in strict and relaxed recommendation pools', () => {

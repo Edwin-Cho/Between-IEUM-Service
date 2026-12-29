@@ -39,7 +39,9 @@ afterEach(() => {
   else delete globalThis.sessionStorage
 })
 
-const query = (source, title) => prefillFromSearchParams(new URLSearchParams({ from: source, title }))
+const query = (source, title) => prefillFromSearchParams(new URLSearchParams(
+  source === 'restaurant' ? { from: source, placeId: title === 'Same' ? '101' : '202' } : { from: source, title },
+))
 const snapshot = (title, prefillDetached = false) => ({
   values: { ...EMPTY_VALUES, title }, prefillDetached,
 })
