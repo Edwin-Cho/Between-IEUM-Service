@@ -23,6 +23,7 @@ import {
   type KakaoPlaceResult,
 } from '../features/restaurants/kakaoMapLoader'
 import { querySampleRestaurants, SEOUL_DISTRICTS } from '../features/restaurants/sampleRestaurants'
+import { FilterChoiceRail } from '../features/discovery/FilterChoiceRail'
 import styles from '../features/restaurants/RestaurantsPage.module.css'
 
 const DEFAULT_DISTRICT = SEOUL_DISTRICTS[0]
@@ -505,7 +506,7 @@ export default function RestaurantsPage() {
           </div>
         </form>
 
-        <div className={styles.chipGroup} role="group" aria-label="메뉴 카테고리 필터">
+        <FilterChoiceRail className={styles.chipGroup} label="메뉴 카테고리 필터" value={category}>
           <span className={styles.groupLabel}>메뉴</span>
           <Chip size="sm" pressed={category === ''} onPressedChange={() => { setSelectedId(null); setCategory('') }}>
             전체
@@ -520,7 +521,10 @@ export default function RestaurantsPage() {
               {item}
             </Chip>
           ))}
-        </div>
+        </FilterChoiceRail>
+        {keyword.trim() !== submittedKeyword && (
+          <p className={styles.pendingQuery}>검색어를 바꿨어요. ‘검색’을 누르면 목록에 적용돼요.</p>
+        )}
         <div className={styles.filterActions}>
         {!unavailable && <Button variant="ghost" size="sm" aria-expanded={showMap}
           onClick={() => { setMapError(false); setShowMap((open) => !open) }}
@@ -584,7 +588,8 @@ export default function RestaurantsPage() {
             <Utensils size={18} aria-hidden="true" />
             <span>추천 음식점 목록</span>
           </h2>
-          <span className={styles.resultCount} role="status" aria-live="polite">
+          <span className={styles.resultCount} role="status" aria-live="polite" aria-atomic="true">
+            <span>{[category, submittedKeyword].filter(Boolean).join(' · ') || '전체 메뉴'} · </span>
             {searching ? '음식점을 찾는 중…' : unavailable ? '현재 검색 불가' : `총 ${results.length}곳`}
           </span>
         </div>

@@ -11,7 +11,8 @@ export function HomeHero() {
         <p className={styles.label}>식사 모임 매칭 서비스</p>
         <h1 id="home-hero-title" className={styles.title}>
           혼자보다 함께,
-          <br />
+          <br className={styles.titleBreak} />
+          {' '}
           자연스럽게.
         </h1>
         <p className={styles.lead}>원하는 시간과 장소에서 함께 식사해요. 비용은 1/N로.</p>

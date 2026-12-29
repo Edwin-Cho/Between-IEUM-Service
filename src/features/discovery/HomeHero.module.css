@@ -102,3 +102,13 @@
 @media (prefers-reduced-motion: reduce) {
   .visual { animation: none; }
 }
+
+/* Wide desktop keeps the useful first meeting, including its seat state, in the
+ * initial viewport even with the new recruitment-state filter row. */
+@media (min-width: 1200px) {
+  .hero { min-height: 132px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .copy { gap: var(--space-1); }
+  .title { font-size: clamp(30px, 2.65vw, 38px); }
+  .titleBreak { display: none; }
+  .visual { max-width: 210px; }
+}

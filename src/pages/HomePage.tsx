@@ -8,7 +8,10 @@ import { FEED_TITLE_ID, HomeHero } from '../features/discovery/HomeHero'
 import { MeetingCard, MeetingCardSkeleton } from '../features/discovery/MeetingCard'
 import { MenuChips } from '../features/discovery/MenuChips'
 import { FEED_RESTORE_STATE, clearFeedReturn, readFeedReturn, saveFeedReturn } from '../features/discovery/feedReturn'
-import { buildDateOptions, formatDay, regionOf } from '../features/discovery/format'
+import { regionOf } from '../features/discovery/format'
+import { localDayKey } from '../features/discovery/calendarModel'
+import { feedStatus } from '../features/discovery/feedStatus'
+import { StatusChips } from '../features/discovery/StatusChips'
 import { sortMeetings } from '../features/discovery/sort'
 import { useMeetingClock } from '../features/discovery/useMeetingClock'
 import { useCurrentUser } from '../features/discovery/useCurrentUser'
@@ -92,14 +95,15 @@ export default function HomePage() {
   }, [allMeetings, result.meetings])
   const now = useMeetingClock(schedules)
   const available = useMemo(
-    () => allMeetings?.filter((m) => m.status === 'OPEN' && Date.parse(m.meetAt) > now) ?? null,
+    () => allMeetings?.filter((m) => feedStatus(m, now) === 'OPEN') ?? null,
     [allMeetings, now],
   )
   const meetings = useMemo(() => {
     if (!result.meetings) return null
-    const current = result.meetings.map((m) =>
-      Date.parse(m.meetAt) <= now ? { ...m, status: 'CLOSED' as const } : m,
-    )
+    const current = result.meetings.map((m) => {
+      const status = feedStatus(m, now)
+      return m.status === status ? m : { ...m, status }
+    })
     return sortMeetings(filter.status ? current.filter((m) => m.status === filter.status) : current, new Date(now))
   }, [result.meetings, filter.status, now])
 
@@ -159,14 +163,6 @@ export default function HomePage() {
     return list.map((r) => ({ value: r, label: r }))
   }, [regions, values.region])
 
-  const dateOptions = useMemo(() => {
-    const options = buildDateOptions(new Date(now))
-    if (values.date && !options.some((o) => o.value === values.date)) {
-      const [y, m, d] = values.date.split('-').map(Number)
-      options.push({ value: values.date, label: formatDay(new Date(y, m - 1, d)) })
-    }
-    return options
-  }, [values.date, now])
 
   // 목록이 처음 그려진 뒤 한 번만 복원 (이후에는 저장값을 지워 다른 경로로 돌아올 때 튀지 않게)
   const listReady = !loading && !result.error && result.meetings !== null
@@ -211,12 +207,12 @@ export default function HomePage() {
             <h2 id={FEED_TITLE_ID} className={styles.feedTitle} tabIndex={-1}>
               모임 둘러보기
             </h2>
-            <p className={`${styles.feedCount} tabularNums`}>
+            <p key={`${result.request}:${values.status}`} className={`${styles.feedCount} tabularNums`}>
               {loading ? (
                 !meetings?.length ? '모임을 불러오는 중…' : '새 조건을 불러오는 중 · 이전 목록 표시'
               ) : showError || meetings === null ? '모임 목록을 확인할 수 없어요.' : (
                 <>
-                  모집 중 {meetings.filter((m) => m.status === 'OPEN' && m.confirmedCount + 1 < m.maxParticipants).length}개
+                  모집 중 {meetings.filter((m) => m.status === 'OPEN').length}개
                   <span aria-hidden="true"> · </span>전체 {meetings.length}개
                 </>
               )}
@@ -233,12 +229,13 @@ export default function HomePage() {
           keyword={keyword}
           values={values}
           regionOptions={regionOptions}
-          dateOptions={dateOptions}
+          today={localDayKey(new Date(now))}
           onKeywordChange={setKeyword}
           onChange={setValue}
         />
 
         <MenuChips value={values.menu} onChange={(value) => setValue('menu', value)} />
+        <StatusChips value={values.status} onChange={(value) => setValue('status', value)} />
 
         <p className="visually-hidden" role="status" aria-live="polite">
           {liveMessage}

@@ -509,3 +509,5 @@
   .mapCard, .page[data-searching='true'] .resultHeader::after { animation: none; }
   .cardActions button:active, .extLink:active, .filterActions button:active { transform: none; }
 }
+
+.pendingQuery { margin: 0; font-size: var(--text-label); color: var(--color-text-muted); }

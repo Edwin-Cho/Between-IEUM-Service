@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Calendar, Check, ChevronDown, Copy, X, MapPin, Pencil, Phone, Plus, SlidersHorizontal, Store, Tag, Ticket } from 'lucide-react'
+import { Calendar, Check, ChevronDown, Copy, X, MapPin, Pencil, Phone, Plus, Store, Tag, Ticket } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -347,33 +347,36 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
             value={regionQuery}
             onChange={(e) => setRegionQuery(e.target.value)}
           />
-          <Button variant="secondary" size="sm" className={styles.filterToggle} aria-expanded={moreFilters} aria-controls="partner-extra-filters" onClick={() => setMoreFilters((shown) => !shown)} icon={<SlidersHorizontal size={16} aria-hidden="true" />}>{moreFilters ? '닫기' : appliedCount ? `필터 (${appliedCount})` : '필터'}</Button>
+          <Button variant="secondary" size="sm" className={styles.filterToggle} aria-expanded={moreFilters} aria-controls="partner-extra-filters" onClick={() => setMoreFilters((shown) => !shown)} icon={<ChevronDown className={styles.filterChevron} size={16} aria-hidden="true" />}>{moreFilters ? '닫기' : appliedCount ? `필터 (${appliedCount})` : '필터'}</Button>
         </div>
         <div id="partner-extra-filters" className={`${styles.filterExtras} ${!moreFilters ? styles.filterExtrasCollapsed : ''}`}>
-          <div className={styles.filterRow}>
-          <Select
-            id="partner-menu"
-            label="메뉴 카테고리"
-            options={MENU_OPTIONS}
-            value={menuFilter}
-            onChange={(e) => setMenuFilter(e.target.value as MenuCategory | '')}
-          />
-          <Select
-            id="partner-benefit"
-            label="혜택 유형"
-            options={BENEFIT_FILTER_OPTIONS}
-            value={benefitFilter}
-            onChange={(e) => setBenefitFilter(e.target.value as PromotionBenefitType | '')}
-          />
-          </div>
-
-          <div className={styles.chipRow}>
-          {user && <>
-            <span className={styles.filterLabel}>상태</span>
-            <Chip size="sm" pressed={!activeOnly} onPressedChange={(showClosed) => setActiveOnly(!showClosed)}>
-              {isAdmin ? '종료 혜택 포함(관리용)' : '종료된 내 홍보도 보기'}
-            </Chip>
-          </>}
+          <div className={styles.filterClip}>
+            <div className={styles.filterBody}>
+              <div className={styles.filterRow}>
+                <Select
+                  id="partner-menu"
+                  label="메뉴 카테고리"
+                  options={MENU_OPTIONS}
+                  value={menuFilter}
+                  onChange={(e) => setMenuFilter(e.target.value as MenuCategory | '')}
+                />
+                <Select
+                  id="partner-benefit"
+                  label="혜택 유형"
+                  options={BENEFIT_FILTER_OPTIONS}
+                  value={benefitFilter}
+                  onChange={(e) => setBenefitFilter(e.target.value as PromotionBenefitType | '')}
+                />
+              </div>
+              {user && (
+                <div className={styles.chipRow}>
+                  <span className={styles.filterLabel}>상태</span>
+                  <Chip size="sm" pressed={!activeOnly} onPressedChange={(showClosed) => setActiveOnly(!showClosed)}>
+                    {isAdmin ? '종료 혜택 포함(관리용)' : '종료된 내 홍보도 보기'}
+                  </Chip>
+                </div>
+              )}
+            </div>
           </div>
         </div>
         {appliedCount > 0 && (
@@ -382,11 +385,11 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
               onClick={() => { setRegionQuery(''); focusSearch() }}>
               {regionQuery.trim()} <X size={13} aria-hidden="true" />
             </button>}
-            {menuFilter && <button type="button" className={styles.filterToken} aria-label="메뉴 필터 해제"
+            {menuFilter && <button key={menuFilter} type="button" className={styles.filterToken} aria-label="메뉴 필터 해제"
               onClick={() => { setMenuFilter(''); focusSearch() }}>
               {menuFilter} <X size={13} aria-hidden="true" />
             </button>}
-            {benefitFilter && <button type="button" className={styles.filterToken} aria-label="혜택 유형 필터 해제"
+            {benefitFilter && <button key={benefitFilter} type="button" className={styles.filterToken} aria-label="혜택 유형 필터 해제"
               onClick={() => { setBenefitFilter(''); focusSearch() }}>
               {BENEFIT_LABELS[benefitFilter]} <X size={13} aria-hidden="true" />
             </button>}
@@ -400,7 +403,8 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
       </Card>
 
       <div className={styles.summaryRow} data-loading={loading ? 'true' : undefined}>
-        <span role="status" aria-live="polite">
+        <span role="status" aria-live="polite" aria-atomic="true">
+          {appliedCount > 0 ? `필터 ${appliedCount}개 · ` : '필터 없음 · '}
           {loading ? '조건에 맞는 혜택을 찾는 중…' : loadError ? '목록을 불러오지 못했어요' : `총 ${promotions.length}개의 식당 혜택`}
         </span>
         <span>유효기간은 한국 시간 기준이에요.</span>
