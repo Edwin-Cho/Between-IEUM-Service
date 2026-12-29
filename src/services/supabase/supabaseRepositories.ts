@@ -1,5 +1,6 @@
 import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../../features/partners/promotionMeeting'
 import { parseMeetingLocationPin, validateMeetingLocationPin } from '../../features/meetings/meetingLocationPin'
+import { isMenuPhotoPath, MENU_PHOTO_BUCKET, menuNameValue, newMenuPhotoPath, readMenuPhoto } from '../../features/meetings/menuPhotoImage'
 import { AVATAR_BUCKET, isAvatarPathForUser, isRealAvatarOwner, newAvatarPath, readAvatarBlob } from '../../features/auth/profileAvatarData'
 /**
  * Supabase Repository — supabase/migrations/001_init.sql 의 5개 테이블 대응 어댑터
@@ -7,6 +8,7 @@ import { AVATAR_BUCKET, isAvatarPathForUser, isRealAvatarOwner, newAvatarPath, r
  * 권한 검사는 Supabase RLS 정책이 최종 책임을 집니다.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { findRegionByName, regionNameVariants } from '../../features/regions/regionCatalog'
 import type {
   AnalyticsSummary,
   AuthUser,
@@ -86,6 +88,9 @@ interface MeetingRow {
   title: string
   menu_category: MenuCategory
   location: string
+  menu_name?: string | null
+  menu_photo_path?: string | null
+  region_code?: string | null
   location_pin?: unknown
   meet_at: string
   max_participants: number
@@ -172,6 +177,8 @@ const toMeeting = (r: MeetingRow, confirmedCount: number): Meeting => {
     hostId: r.host_id,
     title: r.title,
     menuCategory: r.menu_category,
+    menuName: r.menu_name ?? null,
+    regionCode: r.region_code ?? null,
     location: r.location,
     locationPin: parseMeetingLocationPin(r.location_pin),
     meetAt: r.meet_at,
@@ -203,6 +210,8 @@ const toMessage = (r: MessageRow): Message => ({
 const toDraftRow = (d: MeetingDraft) => ({
   title: d.title,
   menu_category: d.menuCategory,
+  ...(d.menuName === undefined ? {} : { menu_name: menuNameValue(d.menuName) }),
+  ...(d.regionCode === undefined ? {} : { region_code: d.regionCode }),
   location: d.location,
   ...(d.locationPin === undefined ? {} : { location_pin: validateMeetingLocationPin(d.locationPin) }),
   meet_at: d.meetAt,
@@ -213,6 +222,9 @@ const toDraftRow = (d: MeetingDraft) => ({
 
 /** Supabase/PostgREST 오류를 사용자용 한국어 메시지로 변환 */
 function fail(error: DbError, fallback: string): never {
+  if (['42703', 'PGRST204'].includes(error.code ?? '') && /menu_photo_path|menu_name|region_code/i.test(error.message)) {
+    throw new Error('모임 설정이 아직 준비되지 않았어요. 운영자에게 데이터베이스 업데이트를 요청해 주세요.')
+  }
   if (error.code === '23505') throw new Error('이미 신청한 모임이에요.')
   if (error.code === '42501') throw new Error('이 작업을 할 권한이 없어요.')
   if (error.code === 'P0001') throw new Error(error.message) // SQL 트리거의 한국어 오류
@@ -247,6 +259,14 @@ function idBatches(ids: string[], size = 75): string[][] {
 }
 
 export function createSupabaseRepositories(client: SupabaseClient): Repositories {
+  function meetingWithPhoto(row: MeetingRow, count: number): Meeting {
+    const value = toMeeting(row, count)
+    const key = row.menu_photo_path
+    if (!isRealAvatarOwner(row.host_id) || !isRealAvatarOwner(row.id) || !isMenuPhotoPath(key, row.host_id, row.id)) {
+      return { ...value, menuPhotoPath: null, menuPhotoUrl: null }
+    }
+    return { ...value, menuPhotoPath: key, menuPhotoUrl: client.storage.from(MENU_PHOTO_BUCKET).getPublicUrl(key).data.publicUrl }
+  }
   /** 모임 목록에 확정 참여자 수를 붙임 (쿼리 1회 추가) */
   async function withCounts(rows: MeetingRow[]): Promise<Meeting[]> {
     if (rows.length === 0) return []
@@ -262,7 +282,7 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
         counts.set(p.meeting_id, (counts.get(p.meeting_id) ?? 0) + 1)
       }
     }
-    return rows.map((r) => toMeeting(r, counts.get(r.id) ?? 0))
+    return rows.map((r) => meetingWithPhoto(r, counts.get(r.id) ?? 0))
   }
 
   function profileWithAvatar(row: ProfileRow): Profile {
@@ -463,6 +483,108 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
 
   }
 
+  // A public URL is derived only from a validated stored key. No arbitrary URL or
+  // raw file is accepted; the Edge ingress rechecks the bounded static raster.
+  async function menuOwner(host: string) {
+    if (!isRealAvatarOwner(host)) throw new Error('호스트 계정이 올바르지 않아요.')
+    const { data, error } = await client.auth.getUser()
+    if (error || data.user?.id !== host) throw new Error('모임 호스트만 메뉴 사진을 변경할 수 있어요.')
+  }
+  async function readMenuRow(id: string): Promise<MeetingRow | null> {
+    const { data, error } = await client.from('meetings').select('*').eq('id', id).maybeSingle()
+    if (error) throw new Error('모임 저장 상태를 확인하지 못했어요.')
+    return data as MeetingRow | null
+  }
+  async function removeUnlinkedMenu(host: string, id: string, path: string) {
+    try {
+      if (!isMenuPhotoPath(path, host, id)) return false
+      await menuOwner(host)
+      const row = await readMenuRow(id)
+      if (row && (row.host_id !== host || row.menu_photo_path === path)) return false
+      const { data, error } = await client.functions.invoke('meeting-menu-photo', {
+        headers: { 'x-photo-action': 'remove', 'x-meeting-id': id, 'x-photo-name': path.split('/')[2] },
+      })
+      return !error && data?.removed === true
+    } catch { return false }
+  }
+  async function writeMeetingPhoto(id: string, host: string, draft: MeetingDraft, creating: boolean): Promise<Meeting> {
+    if (!isRealAvatarOwner(id)) throw new Error('모임 정보가 올바르지 않아요.')
+    const fields = toDraftRow(draft)
+    await menuOwner(host)
+    const previous = creating ? null : await readMenuRow(id)
+    if (!creating && (!previous || previous.host_id !== host)) throw new Error('모임 호스트만 메뉴 사진을 변경할 수 있어요.')
+    if (previous && !Object.hasOwn(previous, 'menu_photo_path')) throw new Error('모임 사진 저장소 업데이트가 필요해요.')
+    const key = draft.menuPhoto ? newMenuPhotoPath(host, id) : null
+    if (key && draft.menuPhoto) {
+      await readMenuPhoto(draft.menuPhoto)
+      // Server blocks direct writes to the public bucket, even for signed-in users.
+      let uploaded = false
+      let status = 0
+      try {
+        const { data, error } = await client.functions.invoke('meeting-menu-photo', {
+          headers: { 'Content-Type': 'image/webp', 'x-meeting-id': id, 'x-photo-name': key.split('/')[2] },
+          body: draft.menuPhoto,
+        })
+        status = Number(error?.context?.status) || 0
+        uploaded = !error && data?.path === key
+      } catch { /* upload may have committed before a lost response */ }
+      if (!uploaded) {
+        // Known rejections happened before upload. Never remove a 409/collision
+        // or delete an object of uncertain provenance on a transport failure.
+        const rejected: Record<number, string> = {
+          400: '사진 저장 요청이 올바르지 않아요.', 401: '메뉴 사진을 올리려면 다시 로그인해 주세요.',
+          403: '호스트 권한이나 사진 업로드 한도를 확인해 주세요.',
+          404: '운영자가 메뉴 사진 업로드 기능을 먼저 배포해야 해요.',
+          409: '사진 저장 경로가 겹쳤어요. 다시 시도해 주세요.',
+          413: '메뉴 사진 파일이 너무 커요.', 415: '지원하지 않는 사진 형식이에요.',
+          422: '유효한 512×384 WebP 사진을 다시 선택해 주세요.',
+        }
+        throw new Error((rejected[status] ?? '업로드 상태를 확인하지 못했어요. 공개 파일이 남아 있을 수 있어요.') +
+          ' 모집글은 변경되지 않았어요.')
+      }
+    }
+    let saved: MeetingRow | null = null
+    let dbError: DbError | null = null
+    try {
+      await menuOwner(host)
+      const patch = { ...fields, menu_photo_path: key }
+      const table = client.from('meetings')
+      let mutation
+      if (creating) mutation = table.insert({ ...patch, id, host_id: host })
+      else {
+        const q = table.update(patch).eq('id', id).eq('host_id', host)
+        mutation = previous?.menu_photo_path ? q.eq('menu_photo_path', previous.menu_photo_path) : q.is('menu_photo_path', null)
+      }
+      const { data, error } = await mutation.select().maybeSingle()
+      dbError = error
+      if (!error && data?.id === id && data.host_id === host && data.menu_photo_path === key) saved = data as MeetingRow
+    } catch { /* confirm outcome below; never delete a possibly linked upload */ }
+    if (!saved) {
+      let actual: MeetingRow | null
+      try { await menuOwner(host); actual = await readMenuRow(id) }
+      catch { throw new Error('저장 여부를 확인하지 못했어요. 다시 작성하지 말고 내 모임에서 먼저 확인해 주세요. 공개 사진이 남을 수 있어요.') }
+      // A fresh random non-null key proves this exact write committed. A null
+      // key alone does not: two clients could have independently removed it.
+      if (key && actual?.host_id === host && actual.menu_photo_path === key) saved = actual
+      else {
+        if (key && !await removeUnlinkedMenu(host, id, key)) throw new Error('저장에 실패했고 새 공개 사진의 삭제를 확인하지 못했어요.')
+        if (dbError) fail(dbError, '모임을 저장하지 못했어요.')
+        throw new Error('모임이 변경되었거나 저장 여부를 확인하지 못했어요. 새로고침해 주세요.')
+      }
+    }
+    const result = meetingWithPhoto(saved, 0)
+    const oldKey = previous?.menu_photo_path
+    if (oldKey && oldKey !== key && !await removeUnlinkedMenu(host, id, oldKey)) {
+      result.menuPhotoCleanupWarning = '모임은 저장됐지만 이전 공개 사진 삭제를 확인하지 못했어요.'
+    }
+    if (!creating) {
+      // The write is already committed. Never turn a readback count failure
+      // into an invitation to submit/recreate the same meeting.
+      try { result.confirmedCount = (await withCounts([saved]))[0].confirmedCount }
+      catch { result.menuPhotoCleanupWarning = [result.menuPhotoCleanupWarning, '참여 인원은 새로고침해서 확인해 주세요.'].filter(Boolean).join(' ') }
+    }
+    return result
+  }
   const meetings: MeetingRepository = {
     async list(filter = {}) {
       let query = client.from('meetings').select('*').order('meet_at', { ascending: true })
@@ -471,7 +593,18 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
         query = query.eq('status', filter.status).gt('meet_at', new Date().toISOString())
       }
       if (filter.location && sanitize(filter.location)) {
-        query = query.ilike('location', `%${sanitize(filter.location)}%`)
+        const selected = findRegionByName(filter.location)
+        if (selected) {
+          // Values come from the verified local catalog only, not raw query text.
+          // Include the official code and both prefixes for pre-009 meetings.
+          const clauses = regionNameVariants(selected).flatMap(name => {
+            const safe = sanitize(name)
+            return [`location.eq.${safe}`,`location.ilike.${safe} %`]
+          })
+          query = query.or([`region_code.eq.${selected.code}`, ...clauses].join(','))
+        } else {
+          query = query.ilike('location', `%${sanitize(filter.location)}%`)
+        }
       }
       if (filter.date) {
         const [start, end] = dayRange(filter.date)
@@ -480,7 +613,7 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       if (filter.query && sanitize(filter.query)) {
         const q = sanitize(filter.query)
         query = query.or(
-          `title.ilike.%${q}%,description.ilike.%${q}%,menu_category.ilike.%${q}%,location.ilike.%${q}%`,
+          `title.ilike.%${q}%,description.ilike.%${q}%,menu_category.ilike.%${q}%,menu_name.ilike.%${q}%,location.ilike.%${q}%`,
         )
       }
       const { data, error } = await query
@@ -501,16 +634,22 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     },
 
     async create(hostId, draft) {
+      if (draft.menuPhoto != null) return writeMeetingPhoto(crypto.randomUUID(), hostId, draft, true)
       const { data, error } = await client
         .from('meetings')
         .insert({ ...toDraftRow(draft), host_id: hostId })
         .select()
         .single()
       if (error) fail(error, '모집글을 저장하지 못했어요.')
-      return toMeeting(data as MeetingRow, 0)
+      return meetingWithPhoto(data as MeetingRow, 0)
     },
 
     async update(id, draft) {
+      if (draft.menuPhoto !== undefined) {
+        const { data, error } = await client.auth.getUser()
+        if (error || !data.user?.id) throw new Error('다시 로그인한 뒤 메뉴 사진을 변경해 주세요.')
+        return writeMeetingPhoto(id, data.user.id, draft, false)
+      }
       const { data, error } = await client.from('meetings').update(toDraftRow(draft)).eq('id', id).select().single()
       if (error) fail(error, '모집글을 수정하지 못했어요.')
       const [meeting] = await withCounts([data as MeetingRow])

@@ -1,4 +1,5 @@
 import type { RestaurantPromotion } from '../../types/domain'
+import { findRegionByName } from '../regions/regionCatalog'
 
 export const DEFAULT_PROMOTION_GUIDE = '방문 전에 매장의 공식 연락처로 혜택 적용 조건을 확인해 주세요.'
 
@@ -20,8 +21,19 @@ export function formatPromotionMeetingNote(promo: RestaurantPromotion): string {
   ].join('\n')
 }
 
+/** Older promotions contain colloquial region labels. Match only an exact official
+ * name/alias or an explicit official address prefix from the saved address. */
 export function promotionMeetingRegion(promo: RestaurantPromotion): string {
-  return promo.region.replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
+  const label = findRegionByName(promo.region.replace(/·/g, ' ').replace(/\s+/g, ' ').trim())
+  const tokens = promo.address.trim().split(/\s+/)
+  let address = null as ReturnType<typeof findRegionByName>
+  for (let end = Math.min(tokens.length, 6); end >= 2; end--) {
+    address = findRegionByName(tokens.slice(0, end).join(' '))
+    if (address) break
+  }
+  if (label && address && (label.code.slice(0, 5) !== address.code.slice(0, 5) ||
+    (label.level === 'neighborhood' && address.level === 'neighborhood' && label.code !== address.code))) return ''
+  return label?.name ?? address?.name ?? ''
 }
 
 export function promotionMeetingPlace(promo: RestaurantPromotion): string {

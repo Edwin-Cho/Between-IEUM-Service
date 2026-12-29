@@ -1,26 +1,18 @@
 import type { MenuCategory } from '../../types/domain'
-import bossam from '../../assets/ieum/cat-bossam.jpg'
-import chinese from '../../assets/ieum/cat-chinese.jpg'
-import dakgalbi from '../../assets/ieum/cat-dakgalbi.jpg'
-import etc from '../../assets/ieum/cat-etc.jpg'
-import japanese from '../../assets/ieum/cat-japanese.jpg'
-import jeongol from '../../assets/ieum/cat-jeongol.jpg'
-import samgyeopsal from '../../assets/ieum/cat-samgyeopsal.jpg'
-import western from '../../assets/ieum/cat-western.jpg'
 import hero from '../../assets/ieum/hero-ieum-together.jpg'
 import mascotEmpty from '../../assets/ieum/mascot-empty.jpg'
 import mascotWelcome from '../../assets/ieum/mascot-welcome.jpg'
 
-/** 메뉴 카테고리별 3D 음식 이미지 (specs/v0.2/assets, 640×480) */
-export const CATEGORY_ARTWORK: Record<MenuCategory, string> = {
-  삼겹살: samgyeopsal,
-  닭갈비: dakgalbi,
-  전골: jeongol,
-  보쌈: bossam,
-  일식: japanese,
-  중식: chinese,
-  양식: western,
-  기타: etc,
+/** AI-generated category examples, not photos supplied by a host or a restaurant. */
+export const CATEGORY_ARTWORK: Record<MenuCategory, string | null> = {
+  삼겹살: '/demo-media/menu-sets/rec-samgyeop-1.webp',
+  닭갈비: '/demo-media/menu-sets/rec-dakgalbi-1.webp',
+  전골: '/demo-media/menu-sets/rec-jeongol-1.webp',
+  보쌈: '/demo-media/menu-sets/rec-bossam-1.webp',
+  일식: '/demo-media/menu-sets/rec-japanese-1.webp',
+  중식: '/demo-media/menu-sets/rec-chinese-1.webp',
+  양식: '/demo-media/menu-sets/rec-western-1.webp',
+  기타: null,
 }
 
 export type BrandArtworkVariant = 'hero' | 'empty' | 'welcome'

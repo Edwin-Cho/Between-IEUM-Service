@@ -1,7 +1,9 @@
 import type { MeetingLocationPin } from '../../types/domain'
-import { meetingLocationPinForValues, meetingLocationText, meetingPrefillIdentity, type MeetingFormValues, type MeetingPrefill } from './meetingFormModel'
+import { meetingRegionFields, meetingLocationPinForValues, meetingLocationText, meetingPrefillIdentity, type MeetingFormValues, type MeetingPrefill } from './meetingFormModel'
 
 /** 로그아웃 정책(ieum.draft.* 전체 제거)을 유지하고, 로그인 사용자와 작성 경로별로 격리합니다. */
+import { isMenuPhotoMockUrl } from './menuPhotoImage'
+
 const DRAFT_PREFIX = 'ieum.draft.'
 
 export function meetingDraftKey(userId: string, meetingId?: string, prefill?: MeetingPrefill | null): string {
@@ -19,6 +21,8 @@ export interface MeetingDraftSnapshot {
   prefillDetached: boolean
   /** undefined = 이전 버전 초안(핀 미지원), null = 사용자가 연결을 해제함. */
   locationPin?: MeetingLocationPin | null
+  /** Local sanitized sample only; undefined preserves saved photo, null removes. */
+  menuPhotoData?: string | null
 }
 
 interface StoredDraft extends MeetingDraftSnapshot {
@@ -49,12 +53,23 @@ export function loadMeetingDraft(
   const input = stored.values as unknown as Record<string, unknown>
   const values = { ...base }
   for (const field of Object.keys(base) as (keyof MeetingFormValues)[]) {
-    if (typeof input[field] !== 'string') return null
+    if (typeof input[field] !== 'string') {
+      // Older v2 drafts have neither a menu detail nor a region code. Retain text.
+      if (field === 'menuName' || field === 'regionCode') continue
+      return null
+    }
     values[field] = input[field]
   }
+  const oldPinLocation = meetingLocationText(values)
+  if (typeof input.regionCode !== 'string' && (base.regionCode || base.region !== values.region || base.place !== values.place)) {
+    const known = meetingRegionFields(values.region)
+    if (known.regionCode) Object.assign(values, known)
+    else values.regionCode = ''
+  }
   const snapshot: MeetingDraftSnapshot = { values, prefillDetached: stored.prefillDetached === true }
+  if (stored.menuPhotoData === null || isMenuPhotoMockUrl(stored.menuPhotoData)) snapshot.menuPhotoData = stored.menuPhotoData
   if (Object.hasOwn(stored, 'locationPin')) {
-    snapshot.locationPin = stored.pinLocation === meetingLocationText(values)
+    snapshot.locationPin = (stored.pinLocation === oldPinLocation || stored.pinLocation === meetingLocationText(values))
       ? meetingLocationPinForValues(values, stored.locationPin)
       : null
   }
@@ -70,6 +85,7 @@ export function saveMeetingDraft(
 ) {
   try {
     const stored: StoredDraft = { userId, values: snapshot.values, prefillDetached: snapshot.prefillDetached }
+    if (snapshot.menuPhotoData === null || isMenuPhotoMockUrl(snapshot.menuPhotoData)) stored.menuPhotoData = snapshot.menuPhotoData
     if (Object.hasOwn(snapshot, 'locationPin')) {
       stored.locationPin = meetingLocationPinForValues(snapshot.values, snapshot.locationPin)
       if (stored.locationPin) stored.pinLocation = meetingLocationText(snapshot.values)

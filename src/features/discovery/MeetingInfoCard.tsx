@@ -14,7 +14,7 @@ export function MeetingInfoCard({ meeting, host }: { meeting: Meeting; host: Pro
   const tiles = [
     { label: '일시', value: formatMeetAtLong(meeting.meetAt) },
     { label: '장소', value: place === meeting.location ? place : `${region} · ${place}` },
-    { label: '메뉴', value: meeting.menuCategory },
+    { label: '메뉴', value: meeting.menuName?.trim() || meeting.menuCategory },
     { label: '예상 비용', value: formatCost(meeting.estimatedCost) },
   ]
 

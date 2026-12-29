@@ -32,6 +32,8 @@ import type {
 import { getSessionId } from '../services/session'
 import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../features/partners/promotionMeeting'
 import { parseMeetingLocationPin, sameMeetingLocationPin, validateMeetingLocationPin } from '../features/meetings/meetingLocationPin'
+import { findRegionByCode, findRegionByName, regionNameVariants } from '../features/regions/regionCatalog'
+import { isMenuPhotoPath, isMenuPhotoMockUrl, menuPhotoMockUrl, menuNameValue, newMenuPhotoPath, readMenuPhoto } from '../features/meetings/menuPhotoImage'
 import { demoHostPortrait } from '../features/auth/demo/demoPortraits'
 import { avatarMockDataUrl, isAvatarMockDataUrl, isAvatarPathForUser, newAvatarPath, readAvatarBlob } from '../features/auth/profileAvatarData'
 import {
@@ -77,6 +79,12 @@ function loadDb(): MockDatabase {
           }
         }
         for (const meeting of normalized.meetings) {
+          if ((meeting.menuPhotoPath != null || meeting.menuPhotoUrl != null) &&
+              !(isMenuPhotoPath(meeting.menuPhotoPath, meeting.hostId, meeting.id) && isMenuPhotoMockUrl(meeting.menuPhotoUrl))) {
+            meeting.menuPhotoPath = null
+            meeting.menuPhotoUrl = null
+            dirty = true
+          }
           // Legacy text is safe to retain; discard any invalid stored pin
           // rather than keeping malformed/raw provider metadata in storage.
           if (meeting.locationPin != null && !parseMeetingLocationPin(meeting.locationPin)) {
@@ -100,7 +108,13 @@ function loadDb(): MockDatabase {
 /** 비밀번호는 저장하지 않습니다 — 로그인 확인은 코드 안의 체험 계정 목록(seedLogins)으로만 합니다. */
 function saveDb(db: MockDatabase): void {
   const users = db.users.map(({ id, email }) => ({ id, email }))
-  localStorage.setItem(DB_KEY, JSON.stringify({ ...db, users }))
+  try { localStorage.setItem(DB_KEY, JSON.stringify({ ...db, users })) }
+  catch (error) {
+    if (error instanceof DOMException && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')) {
+      throw new Error('브라우저 데모 저장 공간이 부족해요. 기존 사진을 줄이거나 새 사진 없이 저장해 주세요.', { cause: error })
+    }
+    throw error
+  }
 }
 
 let logins: Map<string, { id: string; password: string }> | null = null
@@ -153,11 +167,17 @@ function syncMeetingStatus(db: MockDatabase, meetingId: string): void {
 function matchesFilter(meeting: StoredMeeting, filter: MeetingFilter): boolean {
   if (filter.menuCategory && meeting.menuCategory !== filter.menuCategory) return false
   if (filter.status && effectiveStatus(meeting) !== filter.status) return false
-  if (filter.location && !meeting.location.includes(filter.location.trim())) return false
+  if (filter.location) {
+    const selected = findRegionByName(filter.location)
+    const location = meeting.location.trim()
+    if (selected) {
+      if (meeting.regionCode !== selected.code && !regionNameVariants(selected).some(name => location === name || location.startsWith(name + ' '))) return false
+    } else if (!location.includes(filter.location.trim())) return false
+  }
   if (filter.date && toLocalDate(meeting.meetAt) !== filter.date) return false
   if (filter.query) {
     const q = filter.query.trim().toLowerCase()
-    const hay = `${meeting.title} ${meeting.description} ${meeting.menuCategory} ${meeting.location}`.toLowerCase()
+    const hay = `${meeting.title} ${meeting.description} ${meeting.menuCategory} ${meeting.menuName ?? ''} ${meeting.location}`.toLowerCase()
     if (q && !hay.includes(q)) return false
   }
   return true
@@ -307,7 +327,15 @@ const mockAuth: AuthRepository = {
 
 /** Match the real adapter's allowlist; do not copy arbitrary client fields. */
 function meetingDraftFields(draft: MeetingDraft) {
+  if (draft.regionCode !== undefined) {
+    const region = draft.regionCode && findRegionByCode(draft.regionCode)
+    if (!region || !draft.location.startsWith(region.name + ' · ') || !draft.location.slice(region.name.length + 3).trim()) {
+      throw new Error('목록에서 지역을 선택하고 상세 장소를 적어 주세요.')
+    }
+  }
   return {
+    ...(draft.regionCode === undefined ? {} : { regionCode: draft.regionCode }),
+    ...(draft.menuName === undefined ? {} : { menuName: menuNameValue(draft.menuName) }),
     title: draft.title,
     menuCategory: draft.menuCategory,
     location: draft.location,
@@ -337,12 +365,15 @@ const mockMeetings: MeetingRepository = {
 
   async create(hostId, draft) {
     await delay()
+    const url = draft.menuPhoto ? menuPhotoMockUrl(await readMenuPhoto(draft.menuPhoto)) : null
+    const id = 'meeting-' + crypto.randomUUID()
     return mutate((db) => {
       if (currentUser(db)?.id !== hostId) throw new Error('본인만 모임을 만들 수 있어요.')
       const meeting: StoredMeeting = {
         ...meetingDraftFields(draft),
         locationPin: validateMeetingLocationPin(draft.locationPin),
-        id: `meeting-${crypto.randomUUID()}`,
+        id,
+        ...(url ? { menuPhotoPath: newMenuPhotoPath(hostId, id), menuPhotoUrl: url } : {}),
         hostId,
         status: 'OPEN',
         createdAt: new Date().toISOString(),
@@ -354,6 +385,8 @@ const mockMeetings: MeetingRepository = {
 
   async update(id, draft) {
     await delay()
+    const photo = draft.menuPhoto
+    const url = photo ? menuPhotoMockUrl(await readMenuPhoto(photo)) : null
     return mutate((db) => {
       const meeting = db.meetings.find((m) => m.id === id)
       if (!meeting) throw new Error('모임을 찾을 수 없어요.')
@@ -367,7 +400,8 @@ const mockMeetings: MeetingRepository = {
       const locationPin = draft.location !== meeting.location && sameMeetingLocationPin(proposedPin, oldPin)
         ? null
         : proposedPin
-      Object.assign(meeting, meetingDraftFields(draft), { locationPin })
+      Object.assign(meeting, meetingDraftFields(draft), { locationPin },
+        photo === undefined ? {} : { menuPhotoPath: url ? newMenuPhotoPath(meeting.hostId, id) : null, menuPhotoUrl: url })
       syncMeetingStatus(db, id)
       return withCount(db, meeting)
     })

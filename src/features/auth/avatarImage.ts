@@ -153,6 +153,10 @@ async function decode(file: Blob): Promise<DecodedImage> {
 
 /** Decode, square center-crop and re-encode only raster pixels, never the original/exif data. */
 export async function prepareAvatarImage(file: Blob): Promise<Blob> {
+  return prepareStaticPhoto(file, AVATAR_SIZE, AVATAR_SIZE)
+}
+
+export async function prepareStaticPhoto(file: Blob, outWidth: number, outHeight: number): Promise<Blob> {
   const header = await inspectAvatarInput(file)
   const image = await decode(file)
   try {
@@ -162,14 +166,15 @@ export async function prepareAvatarImage(file: Blob): Promise<Blob> {
           (width === header.height && height === header.width))) return invalid()
 
     const canvas = document.createElement('canvas')
-    canvas.width = AVATAR_SIZE
-    canvas.height = AVATAR_SIZE
+    canvas.width = outWidth
+    canvas.height = outHeight
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('사진을 편집할 수 없는 브라우저예요.')
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
-    const side = Math.min(width, height)
-    ctx.drawImage(image.source, (width - side) / 2, (height - side) / 2, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE)
+    const scale = Math.min(width / outWidth, height / outHeight)
+    const sw = outWidth * scale, sh = outHeight * scale
+    ctx.drawImage(image.source, (width - sw) / 2, (height - sh) / 2, sw, sh, 0, 0, outWidth, outHeight)
 
     for (const quality of [0.9, 0.75, 0.6, 0.45]) {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))

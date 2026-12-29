@@ -289,7 +289,7 @@
   display: grid;
   gap: var(--space-3);
   align-content: space-between;
-  animation: fadeUp 200ms var(--ease-out);
+  /* Filter results update in place; never replay an entry animation on every query. */
   transition:
     transform var(--duration-base) var(--ease-out),
     box-shadow var(--duration-base) var(--ease-out),
@@ -493,7 +493,7 @@
 .pinButton > svg { flex: none; }
 
 .resultHeader { position: relative; }
-.page[data-searching='true'] .resultHeader::after {
+.results[data-searching='true'] .resultHeader::after {
   content: '';
   position: absolute;
   left: 0;
@@ -510,8 +510,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mapCard, .page[data-searching='true'] .resultHeader::after { animation: none; }
+  .mapCard, .results[data-searching='true'] .resultHeader::after { animation: none; }
   .cardActions button:active, .extLink:active, .filterActions button:active { transform: none; }
 }
 
 .pendingQuery { margin: 0; font-size: var(--text-label); color: var(--color-text-muted); }
+
+.results { display: grid; gap: var(--space-4); align-content: start; overflow-anchor: none; }
+.results ul[inert] { opacity: .66; pointer-events: none; }
+
+.mapWait { min-height: 220px; display: grid; place-items: center; color: var(--color-text-muted); }

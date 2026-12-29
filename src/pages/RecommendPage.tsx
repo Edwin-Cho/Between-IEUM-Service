@@ -20,21 +20,23 @@ import { MENU_REEL_DURATION_MS, planMenuDraw, type MenuReelPlan } from '../featu
 import styles from '../features/recommend/RecommendPage.module.css'
 
 import { useCurrentUser } from '../features/auth/useCurrentUser'
-import { NearbyRecommendations } from '../features/recommend/NearbyRecommendations'
+import { NearbyRecommendations, type NearbyControls } from '../features/recommend/NearbyRecommendations'
 
 type Mode = 'menu' | 'nearby'
-const MODES: { id: Mode; label: string }[] = [
-  { id: 'menu', label: '메뉴만 추천' },
-  { id: 'nearby', label: '주변 가게 추천' },
-]
-
 const MAX_HISTORY = 5
 
 
 export default function RecommendPage() {
   const [mode, setMode] = useState<Mode>('menu')
   const { user, loading } = useCurrentUser()
-  const page = useRef<HTMLDivElement>(null)
+  const nearby = useRef<NearbyControls>(null)
+  const modes = [
+    { id: 'menu' as const, label: '메뉴만 추천' },
+    {
+      id: 'nearby' as const, label: '내 위치로 식당 찾기', disabled: loading,
+      describedBy: 'nearby-location-notice', onActivate: () => nearby.current?.start(),
+    },
+  ]
   const [mealTime, setMealTime] = useState<MealTimeOption>('ANY')
   const [partySize, setPartySize] = useState<PartySizeOption>('2')
   const [budget, setBudget] = useState<BudgetOption>('ANY')
@@ -149,32 +151,32 @@ export default function RecommendPage() {
 
   const switchMode = (next: Mode) => {
     if (next === mode) return
+    if (next === 'menu') nearby.current?.reset()
     clearTimers()
     setReel(null)
     setFreshDraw(false)
     setMode(next)
   }
-  const returnToMenu = () => {
-    switchMode('menu')
-    requestAnimationFrame(() => page.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus())
-  }
-
   const allExcluded = excluded.length >= MENU_CATEGORIES.length
   const shuffling = reel !== null
 
   return (
-    <div ref={page} className={styles.page}>
+    <div className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>오늘의 메뉴 추천</h1>
         <p className={styles.subtitle}>
           먹고 싶은 메뉴를 뽑거나, 지금 내 주변에서 함께 갈 식당을 찾아보세요.
         </p>
+        <p id="nearby-location-notice" className={styles.locationNotice}>
+          ‘내 위치로 식당 찾기’를 누르고 위치를 허용하면 현재 좌표를 카카오맵에 보내 반경 1.5km 안의 식당을 찾아요. 이음은 위치와 검색 결과를 저장하지 않아요.
+        </p>
       </header>
 
-      <SegmentedTabs label="추천 방식" items={MODES} value={mode} onChange={switchMode} renderPanel={(id, active) => !active ? null : id === 'nearby' ? (
-        loading ? <p role="status">계정 상태를 확인하고 있어요. 위치는 아직 요청하지 않아요.</p> :
-        <NearbyRecommendations key={user?.id ?? 'guest'} onMenu={returnToMenu} />
-      ) : (
+      <SegmentedTabs label="추천 방식" items={modes} value={mode} onChange={switchMode} renderPanel={(id, active) => id === 'nearby' ? (
+        // Keep the controller ready for the tab's click. Hidden panels are inert;
+        // leaving this mode clears the request and all transient results.
+        loading ? null : <NearbyRecommendations key={user?.id ?? 'guest'} ref={nearby} />
+      ) : !active ? null : (
       <div className={styles.layout}>
         <Card as="section" padding="lg" className={styles.formCard} aria-labelledby="recommend-options-title">
           <h2 id="recommend-options-title" className={styles.sectionLabel}>빠른 메뉴 추천</h2>
