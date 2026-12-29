@@ -160,3 +160,50 @@ export function validateMeetingForm(
 export function isSameValues(a: MeetingFormValues, b: MeetingFormValues): boolean {
   return (Object.keys(a) as MeetingFormField[]).every((key) => a[key] === b[key])
 }
+
+export type MeetingPrefillSource = 'restaurant' | 'partner' | 'recommend'
+
+export interface MeetingPrefill {
+  source: MeetingPrefillSource
+  values: MeetingFormValues
+}
+
+/**
+ * Phase 2 연동 쿼리(?from=restaurant|partner|recommend&title=...&menu=...&region=...&place=...&note=...&min=...)
+ * 를 MeetingFormValues 로 파싱합니다. 유효한 프리필 항목이 하나도 없으면 null 을 반환합니다.
+ */
+export function prefillFromSearchParams(params: URLSearchParams): MeetingPrefill | null {
+  const rawTitle = params.get('title')?.trim() ?? ''
+  const rawMenu = params.get('menu')?.trim() ?? ''
+  const rawRegion = (params.get('region')?.trim() ?? '').replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
+  const rawPlace = params.get('place')?.trim() ?? ''
+  const rawNote = params.get('note')?.trim() ?? ''
+  const rawMin = params.get('min')?.trim() ?? ''
+
+  const menuCategory = isMenuCategory(rawMenu) ? rawMenu : ''
+  const minCount = Number(rawMin)
+  const maxParticipants =
+    rawMin && Number.isInteger(minCount) && minCount >= PARTICIPANTS_MIN && minCount <= PARTICIPANTS_MAX
+      ? String(minCount)
+      : EMPTY_VALUES.maxParticipants
+
+  const hasAny = Boolean(rawTitle || menuCategory || rawRegion || rawPlace || rawNote)
+  if (!hasAny) return null
+
+  const rawFrom = params.get('from')?.trim()
+  const source: MeetingPrefillSource =
+    rawFrom === 'restaurant' || rawFrom === 'partner' || rawFrom === 'recommend' ? rawFrom : 'restaurant'
+
+  return {
+    source,
+    values: {
+      ...EMPTY_VALUES,
+      title: rawTitle.slice(0, TITLE_MAX),
+      menuCategory,
+      region: rawRegion,
+      place: rawPlace,
+      maxParticipants,
+      description: rawNote.slice(0, DESCRIPTION_MAX),
+    },
+  }
+}

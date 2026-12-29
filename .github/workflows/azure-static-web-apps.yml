@@ -59,6 +59,7 @@ jobs:
           VITE_DATA_SOURCE: ${{ vars.VITE_DATA_SOURCE || 'mock' }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_KAKAO_MAP_KEY: ${{ secrets.VITE_KAKAO_MAP_KEY }}
 
       - name: Skip notice (no Azure token yet)
         if: env.HAS_SWA_TOKEN != 'true'

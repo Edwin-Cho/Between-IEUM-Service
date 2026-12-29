@@ -7,6 +7,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
   AnalyticsSummary,
   AuthUser,
+  Inquiry,
+  InquiryCategory,
+  InquiryStatus,
   Meeting,
   MeetingDraft,
   MeetingParticipant,
@@ -15,13 +18,19 @@ import type {
   Message,
   ParticipantStatus,
   Profile,
+  PromotionBenefitType,
+  PromotionStatus,
+  RestaurantPromotion,
+  UserRole,
 } from '../../types/domain'
 import type {
   AnalyticsRepository,
   AuthRepository,
   ChatRepository,
   MeetingRepository,
+  PartnersRepository,
   Repositories,
+  SupportRepository,
 } from '../types'
 import { getSessionId } from '../session'
 
@@ -32,6 +41,38 @@ interface ProfileRow {
   preferred_categories: MenuCategory[]
   preferred_area: string
   trust_score: number
+  role?: UserRole
+  created_at: string
+}
+
+interface InquiryRow {
+  id: string
+  author_id: string
+  category: InquiryCategory
+  title: string
+  content: string
+  status: InquiryStatus
+  admin_reply: string | null
+  replied_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+interface PromotionRow {
+  id: string
+  owner_id: string
+  restaurant_name: string
+  menu_category: MenuCategory
+  region: string
+  address: string
+  benefit_type: PromotionBenefitType
+  benefit_title: string
+  benefit_detail: string
+  min_participants: number
+  valid_until: string
+  usage_guide: string
+  contact_phone: string | null
+  status: PromotionStatus
   created_at: string
 }
 
@@ -77,6 +118,47 @@ const toProfile = (r: ProfileRow): Profile => ({
   preferredCategories: r.preferred_categories,
   preferredArea: r.preferred_area,
   trustScore: r.trust_score,
+  role: r.role ?? 'USER',
+  createdAt: r.created_at,
+})
+
+function todayLocalDate(): string {
+  const now = new Date()
+  const mm = String(now.getMonth() + 1).padStart(2, '0')
+  const dd = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${mm}-${dd}`
+}
+
+const toInquiry = (r: InquiryRow, nickname: string): Inquiry => ({
+  id: r.id,
+  authorId: r.author_id,
+  authorNickname: nickname,
+  category: r.category,
+  title: r.title,
+  content: r.content,
+  status: r.status,
+  adminReply: r.admin_reply,
+  repliedAt: r.replied_at,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+})
+
+const toPromotion = (r: PromotionRow, nickname: string): RestaurantPromotion => ({
+  id: r.id,
+  ownerId: r.owner_id,
+  ownerNickname: nickname,
+  restaurantName: r.restaurant_name,
+  menuCategory: r.menu_category,
+  region: r.region,
+  address: r.address,
+  benefitType: r.benefit_type,
+  benefitTitle: r.benefit_title,
+  benefitDetail: r.benefit_detail,
+  minParticipants: r.min_participants,
+  validUntil: r.valid_until,
+  usageGuide: r.usage_guide,
+  contactPhone: r.contact_phone,
+  status: r.status === 'CLOSED' || r.valid_until < todayLocalDate() ? 'CLOSED' : 'ACTIVE',
   createdAt: r.created_at,
 })
 
@@ -485,5 +567,152 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
     },
   }
 
-  return { mode: 'supabase', auth, meetings, chat, analytics }
+  const support: SupportRepository = {
+    async list() {
+      const { data, error } = await client.from('inquiries').select('*').order('created_at', { ascending: false })
+      if (error) fail(error, '문의 목록을 불러오지 못했어요.')
+      const rows = data as InquiryRow[]
+      const names = rows.length > 0 ? await auth.getNicknames(rows.map((r) => r.author_id)) : {}
+      return rows.map((r) => toInquiry(r, names[r.author_id] ?? '회원'))
+    },
+
+    async create(draft) {
+      const user = await auth.getCurrentUser()
+      if (!user) throw new Error('로그인 후 문의를 등록할 수 있어요.')
+      const { data, error } = await client
+        .from('inquiries')
+        .insert({
+          author_id: user.id,
+          category: draft.category,
+          title: draft.title.trim(),
+          content: draft.content.trim(),
+          status: 'RECEIVED',
+        })
+        .select()
+        .single()
+      if (error) fail(error, '문의를 등록하지 못했어요.')
+      const row = data as InquiryRow
+      const names = await auth.getNicknames([row.author_id])
+      return toInquiry(row, names[row.author_id] ?? '회원')
+    },
+
+    async update(id, draft) {
+      const { data, error } = await client
+        .from('inquiries')
+        .update({
+          category: draft.category,
+          title: draft.title.trim(),
+          content: draft.content.trim(),
+        })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) fail(error, '문의를 수정하지 못했어요.')
+      const row = data as InquiryRow
+      const names = await auth.getNicknames([row.author_id])
+      return toInquiry(row, names[row.author_id] ?? '회원')
+    },
+
+    async reply(id, status, adminReply) {
+      const text = adminReply?.trim() || null
+      const { data, error } = await client
+        .from('inquiries')
+        .update({ status, admin_reply: text })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) fail(error, '문의 답변을 저장하지 못했어요.')
+      const row = data as InquiryRow
+      const names = await auth.getNicknames([row.author_id])
+      return toInquiry(row, names[row.author_id] ?? '회원')
+    },
+  }
+
+  const partners: PartnersRepository = {
+    async list(filter = {}) {
+      let query = client.from('restaurant_promotions').select('*').order('created_at', { ascending: false })
+      if (filter.menuCategory) query = query.eq('menu_category', filter.menuCategory)
+      if (filter.benefitType) query = query.eq('benefit_type', filter.benefitType)
+      if (filter.activeOnly) query = query.eq('status', 'ACTIVE').gte('valid_until', todayLocalDate())
+      if (filter.region && sanitize(filter.region)) {
+        const q = sanitize(filter.region)
+        query = query.or(`region.ilike.%${q}%,address.ilike.%${q}%,restaurant_name.ilike.%${q}%,benefit_title.ilike.%${q}%`)
+      }
+      const { data, error } = await query
+      if (error) fail(error, '식당 홍보 목록을 불러오지 못했어요.')
+      const rows = data as PromotionRow[]
+      const names = rows.length > 0 ? await auth.getNicknames(rows.map((r) => r.owner_id)) : {}
+      return rows
+        .map((r) => toPromotion(r, names[r.owner_id] ?? '점주'))
+        .sort((a, b) => (a.status === b.status ? 0 : a.status === 'ACTIVE' ? -1 : 1))
+    },
+
+    async create(draft) {
+      const user = await auth.getCurrentUser()
+      if (!user) throw new Error('로그인 후 식당 홍보를 등록할 수 있어요.')
+      const { data, error } = await client
+        .from('restaurant_promotions')
+        .insert({
+          owner_id: user.id,
+          restaurant_name: draft.restaurantName.trim(),
+          menu_category: draft.menuCategory,
+          region: draft.region.trim(),
+          address: draft.address.trim(),
+          benefit_type: draft.benefitType,
+          benefit_title: draft.benefitTitle.trim(),
+          benefit_detail: draft.benefitDetail.trim(),
+          min_participants: draft.minParticipants,
+          valid_until: draft.validUntil,
+          usage_guide: draft.usageGuide.trim() || '결제 시 IEUM 모임 채팅방 화면을 제시해 주세요.',
+          contact_phone: draft.contactPhone?.trim() || null,
+          status: 'ACTIVE',
+        })
+        .select()
+        .single()
+      if (error) fail(error, '식당 홍보를 등록하지 못했어요.')
+      const row = data as PromotionRow
+      const names = await auth.getNicknames([row.owner_id])
+      return toPromotion(row, names[row.owner_id] ?? '점주')
+    },
+
+    async update(id, draft) {
+      const { data, error } = await client
+        .from('restaurant_promotions')
+        .update({
+          restaurant_name: draft.restaurantName.trim(),
+          menu_category: draft.menuCategory,
+          region: draft.region.trim(),
+          address: draft.address.trim(),
+          benefit_type: draft.benefitType,
+          benefit_title: draft.benefitTitle.trim(),
+          benefit_detail: draft.benefitDetail.trim(),
+          min_participants: draft.minParticipants,
+          valid_until: draft.validUntil,
+          usage_guide: draft.usageGuide.trim() || '결제 시 IEUM 모임 채팅방 화면을 제시해 주세요.',
+          contact_phone: draft.contactPhone?.trim() || null,
+        })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) fail(error, '식당 홍보를 수정하지 못했어요.')
+      const row = data as PromotionRow
+      const names = await auth.getNicknames([row.owner_id])
+      return toPromotion(row, names[row.owner_id] ?? '점주')
+    },
+
+    async setStatus(id, status) {
+      const { data, error } = await client
+        .from('restaurant_promotions')
+        .update({ status })
+        .eq('id', id)
+        .select()
+        .single()
+      if (error) fail(error, '홍보 상태를 변경하지 못했어요.')
+      const row = data as PromotionRow
+      const names = await auth.getNicknames([row.owner_id])
+      return toPromotion(row, names[row.owner_id] ?? '점주')
+    },
+  }
+
+  return { mode: 'supabase', auth, meetings, chat, analytics, support, partners }
 }
