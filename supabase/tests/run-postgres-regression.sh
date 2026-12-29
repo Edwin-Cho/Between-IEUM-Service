@@ -29,6 +29,8 @@ db -f "$repo/supabase/tests/003_analytics_capacity.sql"
 db -f "$repo/supabase/tests/005_phase2_integrity.sql"
 db -f "$repo/supabase/tests/006_meeting_location_pin.sql"
 db -f "$repo/supabase/tests/007_profile_avatar.sql"
+db -f "$repo/supabase/tests/008_meeting_menu_photo.sql"
+db -f "$repo/supabase/tests/009_meeting_region.sql"
 
 # Real two-session tests under READ COMMITTED. The first transaction sleeps with
 # its locks held. Poll PG wait events to verify that the second actually waits.
@@ -127,4 +129,7 @@ db -c "$expand"
 race "$shrink" "$approve_b" '정원이 가득 찼어요.' 'FULL|2|1'
 db -c "$expand"
 race "$approve_b" "$shrink" '이미 확정된 참여자가 있어 최대 인원은' 'FULL|3|2'
+# This uses this harness's already-verified disposable DSN, two-session helper
+# variables, and EXIT cleanup trap. No URL or env fallback to a hosted app.
+source "$repo/supabase/tests/008_photo_race.sh"
 echo 'PASS: all disposable PostgreSQL integration tests'

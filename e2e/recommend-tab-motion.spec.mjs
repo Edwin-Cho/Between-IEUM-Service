@@ -11,7 +11,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     await page.goto('/recommend')
     const tabs = page.getByRole('tablist', { name: '추천 방식', exact: true })
     const menu = tabs.getByRole('tab', { name: '메뉴만 추천', exact: true })
-    const nearby = tabs.getByRole('tab', { name: '주변 가게 추천', exact: true })
+    const nearby = tabs.getByRole('tab', { name: '내 위치로 식당 찾기', exact: true })
     const indicator = tabs.locator('[data-segment-indicator]')
     await expect(menu).toHaveAttribute('aria-selected', 'true')
     await expect(indicator).toHaveCSS('opacity', '1')

@@ -3,6 +3,8 @@
 \set ON_ERROR_STOP on
 create role anon nologin;
 create role authenticated nologin;
+-- Test-only verification of service-only media registration.
+create role service_role nologin bypassrls;
 create schema auth;
 create table auth.users (
   instance_id uuid, id uuid primary key, aud text, role text, email text,

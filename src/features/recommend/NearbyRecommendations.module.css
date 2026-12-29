@@ -4,7 +4,7 @@
 .intro h2,.place h3 { margin:0; color:var(--color-text); font-weight:var(--weight-semibold); overflow-wrap:anywhere; }
 .intro h2 { font-size:var(--text-h2); }
 .eyebrow { color:var(--color-text-muted); font-size:var(--text-label); }
-.privacy,.message,.placeBody p { color:var(--color-text-muted); line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; margin:0; }
+.message,.placeBody p { color:var(--color-text-muted); line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; margin:0; }
 .actions,.placeLinks { flex-wrap:wrap; }
 .message { padding:var(--space-3) var(--space-4); background:var(--color-surface-inset); border-radius:var(--radius-control); }
 .list { list-style:none; padding:0; margin:0; display:grid; gap:var(--space-3); }

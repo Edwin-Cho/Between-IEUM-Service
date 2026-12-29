@@ -71,6 +71,11 @@ export interface Meeting {
   title: string
   menuCategory: MenuCategory
   location: string
+  regionCode?: string | null
+  menuName?: string | null
+  menuPhotoPath?: string | null // immutable, host and meeting scoped
+  menuPhotoUrl?: string | null // derived by adapter, never a draft field
+  menuPhotoCleanupWarning?: string // return-only after committed save
   locationPin?: MeetingLocationPin | null // optional independent pin or Kakao link
   meetAt: string // ISO 8601
   maxParticipants: number // 호스트 포함 최대 인원 (2 이상)
@@ -86,8 +91,8 @@ export interface Meeting {
 /** 모집글 작성/수정 입력값 */
 export type MeetingDraft = Pick<
   Meeting,
-  'title' | 'menuCategory' | 'location' | 'locationPin' | 'meetAt' | 'maxParticipants' | 'description' | 'estimatedCost'
->
+  'title' | 'menuCategory' | 'location' | 'locationPin' | 'menuName' | 'regionCode' | 'meetAt' | 'maxParticipants' | 'description' | 'estimatedCost'
+> & { menuPhoto?: Blob | null } // undefined: preserve, null: remove
 
 /** meeting_participants 테이블 */
 export interface MeetingParticipant {

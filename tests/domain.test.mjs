@@ -30,7 +30,7 @@ test('funnel conversion uses overlapping distinct sessions, not raw event counts
 
 const now = new Date(2030, 0, 3, 12, 0)
 const valid = {
-  ...EMPTY_VALUES, title: '  Lunch  ', region: 'Seoul', place: 'Cafe', menuCategory: MENU_CATEGORIES[0],
+  ...EMPTY_VALUES, title: '  Lunch  ', region: '서울특별시 강남구', regionCode: '1168000000', place: 'Cafe', menuCategory: MENU_CATEGORIES[0],
   date: '2030-01-04', time: '13:30', maxParticipants: '4', estimatedCost: '', description: 'Together',
 }
 

@@ -1,12 +1,15 @@
 import { MENU_CATEGORIES, type Meeting, type MeetingDraft, type MenuCategory, type RestaurantPromotion, type MeetingLocationPin } from '../../types/domain'
-import { promotionToday } from '../partners/promotionMeeting'
+import { promotionMeetingRegion, promotionToday } from '../partners/promotionMeeting'
 import { sampleRestaurantPrefillById } from '../restaurants/sampleRestaurants'
 import { parseMeetingLocationPin } from './meetingLocationPin'
+import { findRegionByCode, findRegionByName } from '../regions/regionCatalog'
 
 /** 모집글 폼 입력 상태 (제출 시 MeetingDraft 도메인 타입으로 변환) */
 export interface MeetingFormValues {
   title: string
   menuCategory: string
+  menuName: string
+  regionCode: string
   region: string
   place: string
   maxParticipants: string
@@ -16,10 +19,11 @@ export interface MeetingFormValues {
   description: string
 }
 
-export type MeetingFormField = keyof MeetingFormValues
+export type MeetingFormField = Exclude<keyof MeetingFormValues, 'regionCode'>
 export type MeetingFormErrors = Partial<Record<MeetingFormField, string>>
 
 export const TITLE_MAX = 80
+export const MENU_NAME_MAX = 60
 export const DESCRIPTION_MAX = 1000
 export const LOCATION_MAX = 120
 export const PARTICIPANTS_MIN = 2
@@ -53,7 +57,8 @@ export function restaurantPlaceIdFromSearchParams(params: URLSearchParams): stri
 /** 포커스 이동 및 오류 요약 표시에 사용하는 필드 순서 */
 export const FIELD_ORDER: { field: MeetingFormField; id: string; label: string }[] = [
   { field: 'title', id: 'meeting-title', label: '모임 제목' },
-  { field: 'menuCategory', id: 'meeting-menu', label: '메뉴' },
+  { field: 'menuCategory', id: 'meeting-menu', label: '메뉴 분류' },
+  { field: 'menuName', id: 'meeting-menu-name', label: '메뉴 이름' },
   { field: 'description', id: 'meeting-description', label: '모임 소개' },
   { field: 'region', id: 'meeting-region', label: '지역' },
   { field: 'place', id: 'meeting-place', label: '장소' },
@@ -66,6 +71,8 @@ export const FIELD_ORDER: { field: MeetingFormField; id: string; label: string }
 export const EMPTY_VALUES: MeetingFormValues = {
   title: '',
   menuCategory: '',
+  menuName: '',
+  regionCode: '',
   region: '',
   place: '',
   maxParticipants: '4',
@@ -94,13 +101,35 @@ export function splitLocation(location: string): { region: string; place: string
   return { region: tokens.slice(0, 2).join(' '), place: tokens.slice(2).join(' ') }
 }
 
+/** A selection is accepted by ID only, with its exact catalog name. */
+export function selectedMeetingRegion(values: Pick<MeetingFormValues, 'regionCode' | 'region'>) {
+  const region = findRegionByCode(values.regionCode ?? '')
+  return region?.name === values.region ? region : null
+}
+
+export function meetingRegionFields(text: string) {
+  const selected = findRegionByName(text)
+  return { region: selected?.name ?? '', regionCode: selected?.code ?? '' }
+}
+
+/** Unknown legacy records stay readable and may be saved unchanged, never guessed. */
+export function unchangedLegacyLocation(values: Pick<MeetingFormValues, 'regionCode' | 'region' | 'place'>, original?: string) {
+  if (!original || values.regionCode) return false
+  const old = splitLocation(original)
+  return old.region === values.region && old.place === values.place
+}
+
 export function valuesFromMeeting(meeting: Meeting): MeetingFormValues {
   const meetAt = new Date(meeting.meetAt)
   const { region, place } = splitLocation(meeting.location)
+  const selected = meeting.regionCode ? findRegionByCode(meeting.regionCode) : null
+  const known = selected && (!meeting.regionCode || selected.name === region) ? selected : null
   return {
     title: meeting.title,
     menuCategory: meeting.menuCategory,
-    region,
+    menuName: meeting.menuName ?? '',
+    region: known?.name ?? region,
+    regionCode: known?.code ?? '',
     place,
     maxParticipants: String(meeting.maxParticipants),
     estimatedCost: meeting.estimatedCost == null ? '' : String(meeting.estimatedCost),
@@ -116,11 +145,20 @@ function isMenuCategory(value: string): value is MenuCategory {
   return (MENU_CATEGORIES as readonly string[]).includes(value)
 }
 
-export function valuesToDraft(values: MeetingFormValues, locationPin: MeetingLocationPin | null = null): MeetingDraft {
+export function valuesToDraft(
+  values: MeetingFormValues,
+  locationPin: MeetingLocationPin | null = null,
+  legacyLocation?: string,
+): MeetingDraft {
+  const selected = selectedMeetingRegion(values)
+  const legacy = unchangedLegacyLocation(values, legacyLocation)
+  if (!selected && !legacy) throw new Error('공식 지역 목록에서 지역을 선택해 주세요.')
   return {
     title: values.title.trim(),
     menuCategory: values.menuCategory as MenuCategory,
-    location: meetingLocationText(values),
+    menuName: values.menuName.trim() || null,
+    ...(selected ? { regionCode: selected.code } : {}),
+    location: legacy ? legacyLocation! : meetingLocationText(values),
     locationPin: meetingLocationPinForValues(values, locationPin),
     meetAt: new Date(`${values.date}T${values.time}`).toISOString(),
     maxParticipants: Number(values.maxParticipants),
@@ -132,7 +170,7 @@ export function valuesToDraft(values: MeetingFormValues, locationPin: MeetingLoc
 /** 폼 입력값 유효성 검증 (수정 모드에서는 확정 인원 + 호스트를 최소 정원으로 반영) */
 export function validateMeetingForm(
   values: MeetingFormValues,
-  options: { now?: Date; minParticipants?: number; locationPin?: MeetingLocationPin | null } = {},
+  options: { now?: Date; minParticipants?: number; locationPin?: MeetingLocationPin | null; legacyLocation?: string } = {},
 ): MeetingFormErrors {
   const now = options.now ?? new Date()
   const errors: MeetingFormErrors = {}
@@ -142,10 +180,12 @@ export function validateMeetingForm(
   else if (title.length > TITLE_MAX) errors.title = `모임 제목은 ${TITLE_MAX}자 이내로 입력해 주세요.`
 
   if (!isMenuCategory(values.menuCategory)) errors.menuCategory = '메뉴를 선택해 주세요.'
-  if (!values.region.trim()) errors.region = '지역을 입력해 주세요.'
-  else if (values.region.includes('·')) errors.region = '지역에는 · 기호를 사용할 수 없어요.'
-  if (!values.place.trim()) errors.place = '장소를 입력해 주세요.'
-  else if (Array.from(meetingLocationText(values)).length > LOCATION_MAX) {
+  if (values.menuName && Array.from(values.menuName.trim()).length > MENU_NAME_MAX) errors.menuName = `메뉴 이름은 ${MENU_NAME_MAX}자 이내로 입력해 주세요.`
+  else if (Array.from(values.menuName ?? '').some(c => { const n = c.codePointAt(0)!; return n < 32 || (n >= 127 && n < 160) })) errors.menuName = '메뉴 이름에 줄바꿈이나 제어 문자를 넣을 수 없어요.'
+  const legacy = unchangedLegacyLocation(values, options.legacyLocation)
+  if (!selectedMeetingRegion(values) && !legacy) errors.region = '공식 지역 목록에서 지역을 선택해 주세요.'
+  if (!values.place.trim() && !legacy) errors.place = '장소를 입력해 주세요.'
+  else if (!legacy && Array.from(meetingLocationText(values)).length > LOCATION_MAX) {
     errors.place = `지역과 장소를 합해 ${LOCATION_MAX}자 이내로 입력해 주세요.`
   } else if (options.locationPin && !meetingLocationPinForValues(values, options.locationPin)) {
     errors.place = '지도 위치를 다시 선택하거나 지도 연결을 해제해 주세요.'
@@ -191,7 +231,7 @@ export function validateMeetingForm(
 }
 
 const FORM_GROUPS: { id: string; label: string; fields: readonly MeetingFormField[] }[] = [
-  { id: 'intro', label: '모임 소개', fields: ['title', 'menuCategory', 'description'] },
+  { id: 'intro', label: '모임 소개', fields: ['title', 'menuCategory', 'menuName', 'description'] },
   { id: 'when', label: '일시 및 장소', fields: ['region', 'place', 'date', 'time'] },
   { id: 'people', label: '인원 및 비용', fields: ['maxParticipants', 'estimatedCost'] },
 ]
@@ -202,7 +242,7 @@ export function meetingFormProgress(errors: MeetingFormErrors) {
 }
 
 export function isSameValues(a: MeetingFormValues, b: MeetingFormValues): boolean {
-  return (Object.keys(a) as MeetingFormField[]).every((key) => a[key] === b[key])
+  return (Object.keys(a) as (keyof MeetingFormValues)[]).every((key) => a[key] === b[key])
 }
 
 export type MeetingPrefillSource = 'restaurant' | 'partner' | 'recommend'
@@ -216,10 +256,13 @@ export interface MeetingPrefill {
   restaurantPlaceId?: string
   /** 앱 자체 샘플의 ID. 실제 매장/좌표가 아닙니다. */
   sampleId?: string
+  /** Stable pre-009 scope preserves old v2 recommendation/promotion drafts. */
+  legacyValues?: Omit<MeetingFormValues, 'menuName' | 'regionCode'>
 }
 
 export function normalizeMeetingRegion(region: string): string {
-  return region.trim().replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
+  const clean = region.trim().replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
+  return findRegionByName(clean)?.name ?? clean
 }
 
 /** 쿼리의 순서/인코딩에 좌우되지 않는 초안 범위. 같은 홍보 ID는 최신 링크에서도 초안을 복원합니다. */
@@ -234,7 +277,9 @@ export function meetingPrefillIdentity(prefill: MeetingPrefill | null): string {
   if (prefill.source === 'restaurant' && prefill.sampleId) {
     return JSON.stringify(['restaurant', 'sample', prefill.sampleId])
   }
-  return JSON.stringify([prefill.source, prefill.values])
+  const { menuName: _menuName, regionCode: _code, ...legacyValues } = prefill.values
+  void _menuName; void _code
+  return JSON.stringify([prefill.source, prefill.legacyValues ?? legacyValues])
 }
 
 /**
@@ -269,7 +314,7 @@ export function prefillFromSearchParams(
         ...EMPTY_VALUES,
         title: `${sample.name} 함께 갈 분`.slice(0, TITLE_MAX),
         menuCategory: sample.category,
-        region,
+        ...meetingRegionFields(region),
         place,
         description: '샘플 맛집 정보입니다. 실제 식당 및 약속 장소는 직접 확인해 주세요.',
       },
@@ -278,7 +323,7 @@ export function prefillFromSearchParams(
   if (rawFrom !== 'partner' && rawFrom !== 'recommend') return null
   const rawTitle = params.get('title')?.trim() ?? ''
   const rawMenu = params.get('menu')?.trim() ?? ''
-  const rawRegion = normalizeMeetingRegion(params.get('region') ?? '')
+  const rawRegion = (params.get('region') ?? '').trim().replace(/·/g, ' ').replace(/\s+/g, ' ').trim()
   const rawPlace = params.get('place')?.trim() ?? ''
   const rawNote = params.get('note')?.trim() ?? ''
   const rawMin = params.get('min')?.trim() ?? ''
@@ -303,18 +348,22 @@ export function prefillFromSearchParams(
     ? (restaurantName ? `${restaurantName}에서 함께 식사해요` : '함께 식사할 모임')
     : rawTitle
 
+  const values = {
+    ...EMPTY_VALUES,
+    title: title.slice(0, TITLE_MAX),
+    menuCategory,
+    ...meetingRegionFields(rawRegion),
+    place: rawPlace,
+    maxParticipants,
+    description: source === 'partner' ? '' : rawNote.slice(0, DESCRIPTION_MAX),
+  }
+  const { menuName: _menuName, regionCode: _code, ...legacyValues } = { ...values, region: rawRegion }
+  void _menuName; void _code
   return {
     source,
     ...(promotionId ? { promotionId } : {}),
-    values: {
-      ...EMPTY_VALUES,
-      title: title.slice(0, TITLE_MAX),
-      menuCategory,
-      region: rawRegion,
-      place: rawPlace,
-      maxParticipants,
-      description: source === 'partner' ? '' : rawNote.slice(0, DESCRIPTION_MAX),
-    },
+    values,
+    legacyValues,
   }
 }
 
@@ -356,8 +405,10 @@ export function promotionMeetingIssue(
   if (!promotion || promotion.status !== 'ACTIVE' || promotion.validUntil < today) {
     return '현재 적용 가능한 식당 홍보를 확인할 수 없어요. 일반 모임으로 전환해 주세요.'
   }
+  const officialRegion = promotionMeetingRegion(promotion)
+  if (!officialRegion) return '홍보에 등록된 공식 지역을 확인하지 못했어요. 일반 모임으로 전환해 주세요.'
   if (
-    normalizeMeetingRegion(values.region) !== normalizeMeetingRegion(promotion.region) ||
+    selectedMeetingRegion(values)?.name !== officialRegion ||
     values.place.trim() !== expectedPlace ||
     values.menuCategory !== promotion.menuCategory
   ) {

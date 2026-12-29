@@ -1,0 +1,4 @@
+.inputWrap { position: relative; min-width: 0; }
+.icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
+.input { padding-left: calc(var(--space-3) + 24px); }
+.empty { padding: var(--space-3); color: var(--color-text-muted); font-size: var(--text-label); }

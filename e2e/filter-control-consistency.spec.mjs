@@ -49,8 +49,8 @@ test('manual selection of the current restaurant district cancels a pending loca
   await page.goto('/restaurants')
   const district = page.getByRole('combobox', { name: '검색 권역' })
   const chooseCurrent = async () => {
-    await district.click()
-    await page.getByRole('option', { name: '강남 (서울 강남구)', exact: true }).click()
+    await district.fill('강남구')
+    await page.getByRole('option', { name: '서울특별시 강남구', exact: true }).click()
   }
   await expect(page.getByRole('heading', { name: '강남 화로 숙성 삼겹' })).toBeVisible()
   await chooseCurrent()
@@ -59,7 +59,7 @@ test('manual selection of the current restaurant district cancels a pending loca
   await expect.poll(() => page.evaluate(() => window.qaGeoCalls)).toBe(1)
   await chooseCurrent()
   await page.evaluate(() => window.qaResolveGeo({ coords: { latitude: 37.5445, longitude: 127.0561 } }))
-  await expect(district).toHaveAccessibleDescription('강남 (서울 강남구)')
+  await expect(district).toHaveValue('서울특별시 강남구')
   await expect(page.getByRole('heading', { name: '강남 화로 숙성 삼겹' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '성수 연무장 돼지집' })).toHaveCount(0)
   expect(await page.evaluate(() => window.qaGeoCalls)).toBe(1)

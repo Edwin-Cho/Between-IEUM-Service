@@ -29,7 +29,7 @@ afterEach(() => {
 
 const now = new Date(2030, 0, 3, 12)
 const values = {
-  ...EMPTY_VALUES, title: '공개 모임', menuCategory: '전골', region: '서울 성동구',
+  ...EMPTY_VALUES, title: '공개 모임', menuCategory: '전골', region: '서울특별시 성동구', regionCode:'1120000000',
   place: '직접 작성한 식당', date: '2030-01-04', time: '13:30', description: '사용자 작성 소개',
 }
 const manualPin = { provider: 'kakao', kind: 'manual-pin', lat: 37.5427812, lng: 127.0453192 }
@@ -82,7 +82,8 @@ test('manual coordinate or ID link has exact independent payload and legacy text
   assert.deepEqual(validateMeetingForm(values, { now, locationPin: manualPin }), {})
   const draft = valuesToDraft(values, manualPin)
   assert.deepEqual(draft.locationPin, manualPin)
-  assert.equal(draft.location, '서울 성동구 · 직접 작성한 식당')
+  assert.equal(draft.location, '서울특별시 성동구 · 직접 작성한 식당')
+  assert.equal(draft.regionCode, '1120000000')
   assert.deepEqual(valuesFromMeeting(draft), values)
   assert.deepEqual(meetingLocationPinForValues(valuesFromMeeting(draft), draft.locationPin), manualPin)
   assert.deepEqual(valuesToDraft(values, placeLink).locationPin, placeLink)

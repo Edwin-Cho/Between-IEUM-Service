@@ -12,6 +12,7 @@ async function populate(page, title) {
   await page.locator('#meeting-menu').selectOption('삼겹살')
   // This is independently authored fixture text, not Kakao result text.
   await page.locator('#meeting-region').fill('서울 강남구')
+  await page.getByRole('option',{name:'서울특별시 강남구',exact:true}).click()
   await page.locator('#meeting-place').fill('내가 지정한 공개 만남 장소')
   await page.locator('#meeting-date').fill(new Date(Date.now()+7*86400000).toISOString().slice(0,10))
   await page.locator('#meeting-time').fill('19:00')

@@ -32,9 +32,9 @@ select pg_temp.map_assert(not exists(select 1 from public.meetings where locatio
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-000000000001',true);
-insert into public.meetings(id,host_id,title,menu_category,location,meet_at,max_participants,location_pin)
+insert into public.meetings(id,host_id,title,menu_category,location,region_code,meet_at,max_participants,location_pin)
 values ('d0061000-0000-4000-8000-000000000001','11111111-1111-4111-8111-000000000001',
-  'DB006 fixture','기타','User-authored fixture venue',now()+interval '1 day',3,
+  'DB006 fixture','기타','서울특별시 강남구 · User-authored fixture venue','1168000000',now()+interval '1 day',3,
   '{"provider":"kakao","kind":"manual-pin","lat":37.5,"lng":127.0}');
 select pg_temp.map_assert((select location_pin = '{"provider":"kakao","kind":"manual-pin","lat":37.5,"lng":127}'::jsonb
   from public.meetings where id='d0061000-0000-4000-8000-000000000001'),
@@ -95,8 +95,8 @@ with edited as (
 )
 select pg_temp.map_assert(count(*)=0, 'unrelated member cannot change host pin') from edited;
 select pg_temp.map_reject(
-  $$insert into public.meetings(host_id,title,menu_category,location,meet_at,max_participants,location_pin)
-    values ('11111111-1111-4111-8111-000000000001','Wrong host','기타','Fixture',now()+interval '1 day',3,
+  $$insert into public.meetings(host_id,title,menu_category,location,region_code,meet_at,max_participants,location_pin)
+    values ('11111111-1111-4111-8111-000000000001','Wrong host','기타','서울특별시 강남구 · Fixture','1168000000',now()+interval '1 day',3,
       '{"provider":"kakao","kind":"place-link","placeId":"123"}')$$,
   '42501','member cannot create for another host');
 
@@ -106,18 +106,18 @@ where id='d0061000-0000-4000-8000-000000000001';
 select pg_temp.map_assert((select location_pin = '{"provider":"kakao","kind":"place-link","placeId":"123456789"}'::jsonb
   from public.meetings where id='d0061000-0000-4000-8000-000000000001'),
   'host changes point to link-only Kakao ID');
-update public.meetings set location='Different location text'
+update public.meetings set location='서울특별시 강남구 · Different location text'
 where id='d0061000-0000-4000-8000-000000000001';
 select pg_temp.map_assert((select location_pin is null from public.meetings
   where id='d0061000-0000-4000-8000-000000000001'), 'old client text-only change clears stale link');
 update public.meetings set location_pin='{"provider":"kakao","kind":"manual-pin","lat":37,"lng":127}'
 where id='d0061000-0000-4000-8000-000000000001';
-update public.meetings set location='Different text again',
+update public.meetings set location='서울특별시 강남구 · Different text again',
   location_pin='{"provider":"kakao","kind":"manual-pin","lng":127,"lat":37}'
 where id='d0061000-0000-4000-8000-000000000001';
 select pg_temp.map_assert((select location_pin is null from public.meetings
   where id='d0061000-0000-4000-8000-000000000001'), 'old identical point with changed location text clears');
-update public.meetings set location='User-selected new fixture point',
+update public.meetings set location='서울특별시 강남구 · User-selected new fixture point',
   location_pin='{"provider":"kakao","kind":"manual-pin","lat":-90,"lng":180}'
 where id='d0061000-0000-4000-8000-000000000001';
 select pg_temp.map_assert((select location_pin->>'kind'='manual-pin' and (location_pin->>'lat')::numeric=-90

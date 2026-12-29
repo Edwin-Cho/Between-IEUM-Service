@@ -27,7 +27,7 @@ export function MeetingCard({ meeting, hostName, onNavigate, eagerArtwork = fals
   const remaining = Math.max(0, max - confirmed)
   const status = STATUS_BADGE[meeting.status === 'OPEN' && remaining === 0 ? 'FULL' : meeting.status]
   const cost = meeting.estimatedCost
-  const hostLine = [hostName ? `호스트 ${hostName}` : null, regionOf(meeting.location), meeting.menuCategory]
+  const hostLine = [hostName ? `호스트 ${hostName}` : null, regionOf(meeting.location), meeting.menuName?.trim() || meeting.menuCategory]
     .filter(Boolean)
     .join(' · ')
 

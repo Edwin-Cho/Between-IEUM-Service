@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Chip, Input, Modal, Select, Skeleton, Textarea, useToast } from '../../components/ui'
+import { Button, Card, CategoryArtwork, Chip, Input, Modal, Select, Skeleton, Textarea, useToast } from '../../components/ui'
 import { repositories } from '../../services'
 import { MENU_CATEGORIES, type Meeting, type MeetingLocationPin, type RestaurantPromotion } from '../../types/domain'
 import { useMountedMutation } from '../auth/useMountedMutation'
+import { RegionPicker } from '../regions/RegionPicker'
+import type { RegionChoice } from '../regions/regionCatalog'
+import { MenuPhotoEditor } from './MenuPhotoEditor'
+import { isMenuPhotoMockUrl, menuPhotoMockUrl } from './menuPhotoImage'
 import { MeetingLocationPicker } from '../maps/MeetingLocationPicker'
 import { formatPromotionMeetingNote, promotionMeetingPlace, promotionToday } from '../partners/promotionMeeting'
 import {
@@ -14,6 +18,8 @@ import {
   PARTICIPANTS_MAX,
   PARTICIPANTS_MIN,
   TITLE_MAX,
+  MENU_NAME_MAX,
+  selectedMeetingRegion,
   canSetMeetingLocationPin,
   descriptionWithPromotion,
   isSameMeetingLocationPin,
@@ -36,7 +42,7 @@ import { legacyMeetingDraftKey, loadMeetingDraft, meetingDraftKey, removeMeeting
 import styles from './meetings.module.css'
 
 const KEEP_EDITING_BTN_ID = 'meeting-keep-editing'
-const MENU_SELECT_OPTIONS = MENU_CATEGORIES.map((category) => ({ value: category, label: category }))
+const MENU_SELECT_OPTIONS = MENU_CATEGORIES.map((category) => ({ value: category, label: category === '기타' ? '기타 (직접 메뉴 이름 입력)' : category }))
 
 const COST_PRESETS: { label: string; value: string }[] = [
   { label: '무료', value: '0' },
@@ -47,7 +53,7 @@ const COST_PRESETS: { label: string; value: string }[] = [
 ]
 
 const PREFILL_LABELS: Record<MeetingPrefillSource, string> = {
-  restaurant: '맛집 탐방에서 선택한 장소를 확인해 주세요. 지역과 장소는 직접 적어 주세요.',
+  restaurant: '맛집 탐방에서 선택한 장소를 확인해 주세요. 지역은 목록에서 선택하고 만날 장소는 직접 확인해 적어 주세요.',
   partner: '식당 홍보에서 선택한 매장 정보를 채워 두었어요. 혜택 보장은 아니에요.',
   recommend: '오늘의 메뉴 추천 결과를 채워 두었어요.',
 }
@@ -86,6 +92,16 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   const [restoredDraft] = useState(() => loadMeetingDraft(draftKey, userId, initialValues, legacyKey))
   const hasStoredDraft = useRef(Boolean(restoredDraft))
   const [values, setValues] = useState<MeetingFormValues>(restoredDraft?.values ?? initialValues)
+  const [menuPhotoData, setMenuPhotoData] = useState<string | null | undefined>(restoredDraft?.menuPhotoData)
+  const [menuPhoto, setMenuPhoto] = useState<Blob | null | undefined>(() => {
+    const data = restoredDraft?.menuPhotoData
+    if (data === null) return null
+    return isMenuPhotoMockUrl(data) ? new Blob([Uint8Array.from(atob(data.slice('data:image/webp;base64,'.length)), c => c.charCodeAt(0))], { type: 'image/webp' }) : undefined
+  })
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoEncoding, setPhotoEncoding] = useState(false)
+  const [photoEditorKey, setPhotoEditorKey] = useState(0)
+  const photoRevision = useRef(0)
   const [locationPin, setLocationPin] = useState<MeetingLocationPin | null>(() => {
     if (!restoredDraft) return initialLocationPin
     if (restoredDraft.locationPin !== undefined) return restoredDraft.locationPin
@@ -95,7 +111,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   const [prefillDetached, setPrefillDetached] = useState(restoredDraft?.prefillDetached ?? false)
   const [showDraftBanner, setShowDraftBanner] = useState(
     () => Boolean(restoredDraft && (
-      restoredDraft.prefillDetached || !isSameValues(restoredDraft.values, initialValues) ||
+      restoredDraft.prefillDetached || restoredDraft.menuPhotoData !== undefined || !isSameValues(restoredDraft.values, initialValues) ||
       !isSameMeetingLocationPin(locationPin, initialLocationPin)
     )),
   )
@@ -135,9 +151,11 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   )
 
   const minParticipants = meeting ? Math.max(PARTICIPANTS_MIN, meeting.confirmedCount + 1) : PARTICIPANTS_MIN
-  const isDirty = prefillDetached || !isSameValues(values, initialValues) ||
+  const isDirty = menuPhoto !== undefined || prefillDetached || !isSameValues(values, initialValues) ||
     !isSameMeetingLocationPin(locationPin, initialLocationPin)
-  const locationReady = canSetMeetingLocationPin(values)
+  const locationReady = Boolean(selectedMeetingRegion(values)) && canSetMeetingLocationPin(values)
+  const photoPending = photoBusy || photoEncoding
+  const representativeCategory = MENU_CATEGORIES.find(c => c === values.menuCategory && c !== '기타')
   const initialPlaceId = !prefillDetached ? prefill?.restaurantPlaceId : undefined
   const promotion = linkedPromotion && promotionLookup.status === 'ready' ? promotionLookup.promotion : null
   const promotionNote = promotion ? formatPromotionMeetingNote(promotion) : ''
@@ -151,17 +169,50 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
 
   useEffect(() => {
     if (isDirty) {
-      if (saveMeetingDraft(draftKey, userId, { values, prefillDetached, locationPin }, legacyKey)) hasStoredDraft.current = true
+      if (saveMeetingDraft(draftKey, userId, { values, prefillDetached, locationPin, menuPhotoData }, legacyKey) ||
+          saveMeetingDraft(draftKey, userId, { values, prefillDetached, locationPin }, legacyKey)) hasStoredDraft.current = true
     } else if (hasStoredDraft.current) {
       removeMeetingDraft(draftKey, userId, legacyKey)
       hasStoredDraft.current = false
     }
-  }, [isDirty, draftKey, userId, values, prefillDetached, locationPin, legacyKey])
+  }, [isDirty, draftKey, userId, values, prefillDetached, locationPin, menuPhotoData, legacyKey])
+
+  const changeMenuPhoto = (next: Blob | null | undefined) => {
+    const revision = ++photoRevision.current
+    setMenuPhoto(next)
+    setMenuPhotoData(next === null ? null : undefined)
+    setPhotoEncoding(Boolean(next))
+    if (next) void next.arrayBuffer().then(buffer => {
+      if (mounted.current && revision === photoRevision.current) setMenuPhotoData(menuPhotoMockUrl(new Uint8Array(buffer)))
+    }).catch(() => {
+      if (mounted.current && revision === photoRevision.current) toast.show({ tone: 'info', message: '사진의 초안 보관은 지원되지 않아요. 이 화면에서 등록하거나 다시 선택해 주세요.' })
+    }).finally(() => {
+      if (mounted.current && revision === photoRevision.current) setPhotoEncoding(false)
+    })
+  }
+
+  const clearPhotoDraft = () => {
+    changeMenuPhoto(undefined)
+    setPhotoBusy(false)
+    setPhotoEditorKey(n => n + 1)
+  }
+
+  const chooseRegion = (choice: RegionChoice | null) => {
+    setSubmitError('')
+    const code = choice?.code ?? ''
+    const name = choice?.name ?? ''
+    if ((values.regionCode !== code || values.region !== name) && locationPin) {
+      setLocationPin(null)
+      toast.show({ tone: 'info', message: '지역이 변경되어 이전 지도 위치를 해제했어요. 다시 지정해 주세요.' })
+    }
+    setValues(prev => ({ ...prev, regionCode: code, region: name }))
+  }
 
   const handleClearDraft = () => {
     setSubmitError('')
     removeMeetingDraft(draftKey, userId, legacyKey)
     setValues(initialValues)
+    clearPhotoDraft()
     setLocationPin(initialLocationPin)
     setPrefillDetached(false)
     if (prefill?.promotionId) {
@@ -177,6 +228,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   const handleEmptyPrefill = () => {
     setSubmitError('')
     setValues({ ...EMPTY_VALUES })
+    clearPhotoDraft()
     setLocationPin(null)
     setPrefillDetached(true)
     setHasSubmitted(false)
@@ -199,7 +251,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   }
 
   const validate = (note: string) => {
-    const next = validateMeetingForm(values, { minParticipants, locationPin })
+    const next = validateMeetingForm(values, { minParticipants, locationPin, legacyLocation: meeting?.regionCode ? undefined : meeting?.location })
     if (note && descriptionWithPromotion(values.description, note).length > DESCRIPTION_MAX) {
       next.description = `홍보 안내와 모임 소개를 합해 ${DESCRIPTION_MAX}자 이내로 입력해 주세요.`
     }
@@ -217,7 +269,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
 
   const updateField = (field: MeetingFormField, nextValue: string) => {
     setSubmitError('')
-    if ((field === 'region' || field === 'place') && values[field] !== nextValue && locationPin) {
+    if (field === 'place' && values[field] !== nextValue && locationPin) {
       // 위치 문구가 바뀌면 오래된 지도 핀을 자동 재사용하지 않습니다.
       setLocationPin(null)
       toast.show({ tone: 'info', message: '장소 문구가 바뀌어 이전 지도 위치를 해제했어요. 다시 지정해 주세요.' })
@@ -233,7 +285,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
     }
     const safePin = meetingLocationPinForValues(values, pin)
     if (!safePin) {
-      toast.show({ tone: 'error', message: '지역과 장소를 직접 입력한 뒤 올바른 지도 위치를 지정해 주세요.' })
+      toast.show({ tone: 'error', message: '공식 지역을 선택하고 장소를 입력한 뒤 올바른 지도 위치를 지정해 주세요.' })
       return
     }
     setLocationPin(safePin)
@@ -252,7 +304,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isSubmitting || submittingLock.current) return
+    if (isSubmitting || submittingLock.current || photoPending) return
     setSubmitError('')
 
     const nextErrors = validate(promotionNote)
@@ -263,7 +315,10 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
       return
     }
 
-    let draftPayload = valuesToDraft(values, locationPin)
+    let draftPayload = {
+      ...valuesToDraft(values, locationPin, meeting?.regionCode ? undefined : meeting?.location),
+      ...(menuPhoto !== undefined ? { menuPhoto } : {}),
+    }
     submittingLock.current = true
     setIsSubmitting(true)
     try {
@@ -305,6 +360,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
         } else {
           toast.show({ tone: 'success', message: '변경사항을 저장했어요.' })
         }
+        if (updated.menuPhotoCleanupWarning) toast.show({ tone: 'info', message: updated.menuPhotoCleanupWarning })
         navigate(`/meetings/${updated.id}`)
       } else {
         const created = await repositories.meetings.create(userId, draftPayload)
@@ -324,6 +380,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
         } else {
           toast.show({ tone: 'success', message: '모임을 등록했어요.' })
         }
+        if (created.menuPhotoCleanupWarning) toast.show({ tone: 'info', message: created.menuPhotoCleanupWarning })
         navigate(`/meetings/${created.id}`)
       }
     } catch (error) {
@@ -486,7 +543,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               <Select
                 id="meeting-menu"
                 disabled={isSubmitting}
-                label="메뉴"
+                label="메뉴 분류"
                 required
                 options={MENU_SELECT_OPTIONS}
                 placeholderOption="메뉴를 선택해 주세요"
@@ -494,6 +551,32 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
                 error={errors.menuCategory}
                 onChange={(e) => updateField('menuCategory', e.target.value)}
               />
+              <Input
+                id="meeting-menu-name"
+                disabled={isSubmitting}
+                label="메뉴 이름 (선택)"
+                maxLength={MENU_NAME_MAX}
+                placeholder="예: 부타동, 수제버거, 똠얌꿍"
+                hint="분류 목록에 없는 음식은 기타를 선택하고 이름을 적어 주세요."
+                value={values.menuName}
+                error={errors.menuName}
+                onChange={(e) => updateField('menuName', e.target.value)}
+              />
+              {representativeCategory && !values.menuName && !menuPhoto && !(menuPhoto === undefined && meeting?.menuPhotoUrl) && (
+                <div className={styles.menuExample}>
+                  <CategoryArtwork category={representativeCategory} />
+                  <p>메뉴 분류 참고 이미지</p>
+                </div>
+              )}
+              <MenuPhotoEditor
+                key={photoEditorKey}
+                value={menuPhoto}
+                existingUrl={meeting?.menuPhotoUrl}
+                disabled={isSubmitting}
+                onBusyChange={setPhotoBusy}
+                onChange={changeMenuPhoto}
+              />
+              {menuPhoto && <p className={styles.draftNoticeText}>등록 전 사진은 이 탭의 초안에만 보관해요. 탭을 닫거나 로그아웃하거나 저장 공간이 부족하면 다시 선택해야 해요.</p>}
               <Textarea
                 id="meeting-description"
                 disabled={isSubmitting}
@@ -515,15 +598,15 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
               일시 및 장소
             </h3>
             <div className={`${styles.groupBody} ${styles.pairs}`}>
-              <Input
+              <RegionPicker
                 id="meeting-region"
                 disabled={isSubmitting}
                 label="지역"
                 required
-                placeholder="예: 서울 성수"
-                value={values.region}
+                value={values.regionCode}
                 error={errors.region}
-                onChange={(e) => updateField('region', e.target.value)}
+                hint={meeting && !values.regionCode && values.region ? `기존 지역: ${values.region} (장소를 바꾸려면 목록에서 새 지역을 선택하세요)` : '시·군·구 또는 읍·면·동을 검색해 목록에서 선택하세요.'}
+                onChange={chooseRegion}
               />
               <Input
                 id="meeting-place"
@@ -549,7 +632,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
                 />
                 {!locationReady ? (
                   <p role="status" className={styles.draftNoticeText}>
-                    지역과 장소를 직접 입력한 후 이 장소의 지도 위치를 지정하거나 링크를 연결할 수 있어요.
+                    공식 지역을 선택하고 장소를 직접 입력한 후 지도 위치나 링크를 지정할 수 있어요.
                   </p>
                 ) : !locationPin ? (
                   <p role="status" className={styles.draftNoticeText}>
@@ -651,10 +734,10 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
           </p>
         )}
         <div className={styles.actions} aria-busy={isSubmitting || undefined}>
-          <Button type="submit" loading={isSubmitting} loadingText="저장 중…">
+          <Button type="submit" disabled={photoPending} loading={isSubmitting} loadingText="저장 중…">
             {isEditMode ? '변경사항 저장' : '모임 등록'}
           </Button>
-          <Button variant="secondary" onClick={handleCancel} disabled={isSubmitting}>
+          <Button variant="secondary" onClick={handleCancel} disabled={isSubmitting || photoPending}>
             취소
           </Button>
         </div>
@@ -674,7 +757,7 @@ export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
             <Button
               variant="secondary"
               onClick={() => {
-                if (!saveMeetingDraft(draftKey, userId, { values, prefillDetached, locationPin }, legacyKey)) {
+                if ((menuPhoto && !menuPhotoData) || !saveMeetingDraft(draftKey, userId, { values, prefillDetached, locationPin, menuPhotoData }, legacyKey)) {
                   setLeaveError('이 브라우저에 초안을 저장할 수 없어요. 입력 내용을 유지했어요.')
                   return
                 }

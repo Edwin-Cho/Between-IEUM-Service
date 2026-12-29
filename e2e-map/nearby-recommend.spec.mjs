@@ -2,8 +2,7 @@ import { test, expect } from '@playwright/test'
 import { fixturePin, fixtureSdk, stubKakao } from './kakao-sdk-fixture.mjs'
 
 const sdkPattern = '**/v2/maps/sdk.js?*'
-const geoButton = page => page.getByRole('button', { name: /내 위치로 (식당 추천받기|다시 찾기)/ })
-const nearbyTab = page => page.getByRole('tab',{name:'주변 가게 추천'})
+const nearbyTab = page => page.getByRole('tab',{name:'내 위치로 식당 찾기'})
 async function arrangeGeo(page) {
   await page.addInitScript(() => {
     window.__testLocate = []
@@ -17,8 +16,8 @@ async function allow(page) {
 }
 async function open(page) {
   await page.goto('/recommend')
-  await nearbyTab(page).click()
-  await expect(geoButton(page)).toBeEnabled()
+  await expect(nearbyTab(page)).toBeEnabled()
+  await expect(nearbyTab(page)).toHaveAccessibleDescription(/카카오맵.*저장하지 않아요/)
 }
 async function assertPrivate(page) {
   const data = await page.evaluate(()=>{
@@ -34,11 +33,12 @@ test('location is opt-in; denial can be retried, actual distance ranked result o
   page.on('request', r=>{if(r.url().includes('dapi.kakao.com'))scripts.push(r.url())})
   await stubKakao(page); await arrangeGeo(page); await open(page)
   expect(await page.evaluate(()=>window.__testLocate.length)).toBe(0)
-  await geoButton(page).click()
+  await nearbyTab(page).click()
+  expect(await page.evaluate(()=>window.__testLocate.length)).toBe(1)
   await page.evaluate(()=>window.__testLocate.at(-1).err({code:1}))
   await expect(page.getByRole('status').filter({hasText:'위치 권한이 꺼져'})).toBeVisible()
   expect(scripts).toHaveLength(0)
-  await geoButton(page).click(); await allow(page)
+  await nearbyTab(page).click(); await allow(page)
   const choices = page.getByRole('list',{name:'가까운 추천 식당'})
   await expect(choices.getByRole('heading',{name:fixturePin.name})).toBeVisible()
   await expect(choices.getByText(/직선거리 0m/)).toBeVisible()
@@ -58,12 +58,12 @@ test('failure is not zero results; retry can recover without substitute content'
         else baseSearch.call(this,code,cb,opts);
       };`})
   })
-  await open(page); await geoButton(page).click(); await allow(page)
+  await open(page); await nearbyTab(page).click(); await allow(page)
   await expect(page.getByText(/카카오맵 검색에 연결할 수 없어요/)).toBeVisible()
-  await geoButton(page).click(); await allow(page)
+  await nearbyTab(page).click(); await allow(page)
   await expect(page.getByText(/추천할 식당을 찾지 못했어요/)).toBeVisible()
   await expect(page.getByRole('list',{name:'가까운 추천 식당'})).toHaveCount(0)
-  await geoButton(page).click(); await allow(page)
+  await nearbyTab(page).click(); await allow(page)
   await expect(page.getByRole('heading',{name:fixturePin.name})).toBeVisible()
   await assertPrivate(page)
 })
@@ -71,15 +71,15 @@ test('late geolocation after tab or route change never starts the SDK',async({pa
   const scripts=[]
   page.on('request',r=>{if(r.url().includes('dapi.kakao.com'))scripts.push(r.url())})
   await stubKakao(page); await arrangeGeo(page); await open(page)
-  await geoButton(page).click()
+  await nearbyTab(page).click()
   await page.getByRole('tab',{name:'메뉴만 추천'}).click()
   await allow(page)
-  await nearbyTab(page).click(); await geoButton(page).click()
+  await nearbyTab(page).click()
   await page.getByRole('link',{name:'모임 탐색',exact:true}).first().click()
   await allow(page)
   await page.getByRole('link',{name:'메뉴 추천',exact:true}).first().click()
-  await nearbyTab(page).click()
-  await expect(geoButton(page)).toBeEnabled()
+  await page.getByRole('tab',{name:'메뉴만 추천'}).press('ArrowRight')
+  await expect(nearbyTab(page)).toBeFocused()
   await expect(page.getByRole('list',{name:'가까운 추천 식당'})).toHaveCount(0)
   expect(scripts).toHaveLength(0)
 })
@@ -88,13 +88,13 @@ test('cross-tab account change discards an in-flight Places result and previous 
   await page.route(sdkPattern,route=>route.fulfill({contentType:'application/javascript',body:fixtureSdk()+`
     const baseSearch=window.kakao.maps.services.Places.prototype.categorySearch;
     window.kakao.maps.services.Places.prototype.categorySearch=function(...args){window.__finishPlaces=()=>baseSearch.apply(this,args)};`}))
-  await open(page); await geoButton(page).click(); await allow(page)
+  await open(page); await nearbyTab(page).click(); await allow(page)
   await expect.poll(()=>page.evaluate(()=>typeof window.__finishPlaces)).toBe('function')
   const auth=await context.newPage()
   await auth.goto('/profile')
   await auth.getByRole('button',{name:'체험 계정으로 시작하기'}).click()
   await expect(auth.getByRole('button',{name:/로그아웃/})).toBeVisible()
-  await expect(geoButton(page)).toBeEnabled()
+  await expect(page.getByRole('button',{name:'검색 취소'})).toHaveCount(0)
   await page.evaluate(()=>window.__finishPlaces())
   await expect(page.getByRole('list',{name:'가까운 추천 식당'})).toHaveCount(0)
   await assertPrivate(page)
@@ -112,7 +112,7 @@ test('lazy route transition cancels GPS before its old page unmounts',async({pag
     await waitForRelease
     await route.continue()
   })
-  await open(page); await geoButton(page).click()
+  await open(page); await nearbyTab(page).click()
   try {
     const navigate=page.getByRole('link',{name:'내 모임',exact:true}).first().click()
     await expect.poll(()=>routeRequested).toBe(true)
@@ -137,7 +137,7 @@ test('SDK initialization completing after navigation sends no Places request',as
   })
   await open(page)
   try {
-    await geoButton(page).click(); await allow(page)
+    await nearbyTab(page).click(); await allow(page)
     await expect.poll(()=>sdkRequested).toBe(true)
     await page.getByRole('link',{name:'모임 탐색',exact:true}).first().click()
     await expect(page).toHaveURL(/\/$/)
@@ -145,8 +145,38 @@ test('SDK initialization completing after navigation sends no Places request',as
     await expect.poll(()=>page.evaluate(()=>Boolean(window.__qaKakaoCalls))).toBe(true)
     expect(await page.evaluate(()=>window.__qaKakaoCalls.category)).toBe(0)
     await page.getByRole('link',{name:'메뉴 추천',exact:true}).first().click()
-    await nearbyTab(page).click()
+    await page.getByRole('tab',{name:'메뉴만 추천'}).press('ArrowRight')
     await expect(page.getByRole('list',{name:'가까운 추천 식당'})).toHaveCount(0)
     expect(await page.evaluate(()=>window.__qaKakaoCalls.category)).toBe(0)
   } finally {releaseSdk()}
 })
+
+for (const width of [390, 1440]) {
+  test(`one explicit action searches; previewing and cancelling never sends late coordinates (${width}px)`,async({page})=>{
+    await page.setViewportSize({width,height:900})
+    const scripts=[]
+    page.on('request',r=>{if(r.url().includes('dapi.kakao.com'))scripts.push(r.url())})
+    await stubKakao(page); await arrangeGeo(page); await open(page)
+    const nearby=nearbyTab(page)
+    await expect(page.getByText(/누르고 위치를 허용하면 현재 좌표를 카카오맵에/)).toBeVisible()
+    await expect(page.getByRole('button',{name:'위치 없이 메뉴 고르기'})).toHaveCount(0)
+    await page.getByRole('tab',{name:'메뉴만 추천'}).press('ArrowRight')
+    await expect(nearby).toBeFocused()
+    expect(await page.evaluate(()=>window.__testLocate.length)).toBe(0)
+    await nearby.press('Enter')
+    // Repeat while GPS is pending: exactly one request, no SDK before consent.
+    await nearby.press('Space')
+    expect(await page.evaluate(()=>window.__testLocate.length)).toBe(1)
+    expect(scripts).toHaveLength(0)
+    await page.getByRole('button',{name:'검색 취소'}).click()
+    await allow(page)
+    expect(scripts).toHaveLength(0)
+    await expect(page.getByRole('list',{name:'가까운 추천 식당'})).toHaveCount(0)
+    await nearby.click()
+    expect(await page.evaluate(()=>window.__testLocate.length)).toBe(2)
+    await allow(page)
+    await expect(page.getByRole('heading',{name:fixturePin.name})).toBeVisible()
+    expect(await page.evaluate(()=>window.__qaKakaoCalls.category)).toBe(1)
+    await assertPrivate(page)
+  })
+}
