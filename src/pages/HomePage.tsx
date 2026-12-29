@@ -159,12 +159,6 @@ export default function HomePage() {
     )
   }, [filter, filterKey])
 
-  const regionOptions = useMemo(() => {
-    const list = values.region && !regions.includes(values.region) ? [...regions, values.region] : regions
-    return list.map((r) => ({ value: r, label: r }))
-  }, [regions, values.region])
-
-
   // 목록이 처음 그려진 뒤 한 번만 복원 (이후에는 저장값을 지워 다른 경로로 돌아올 때 튀지 않게)
   const listReady = !loading && !result.error && result.meetings !== null
   useEffect(() => {
@@ -229,7 +223,7 @@ export default function HomePage() {
         <FilterBar
           keyword={keyword}
           values={values}
-          regionOptions={regionOptions}
+          regionNames={regions}
           today={localDayKey(new Date(now))}
           onKeywordChange={setKeyword}
           onChange={setValue}
@@ -278,7 +272,7 @@ export default function HomePage() {
             headingLevel={3}
           />
         ) : (
-          <ul className={styles.grid} aria-busy={loading || undefined}>
+          <ul className={styles.grid} aria-busy={loading || undefined} aria-hidden={loading || undefined} inert={loading || undefined}>
             {meetings.map((m, index) => (
               <MeetingCard
                 key={m.id}

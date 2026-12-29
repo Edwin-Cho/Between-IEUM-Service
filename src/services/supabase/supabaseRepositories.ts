@@ -8,7 +8,7 @@ import { AVATAR_BUCKET, isAvatarPathForUser, isRealAvatarOwner, newAvatarPath, r
  * 권한 검사는 Supabase RLS 정책이 최종 책임을 집니다.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { findRegionByName, regionNameVariants } from '../../features/regions/regionCatalog'
+import { feedRegionFilter } from '../../features/regions/feedRegionFilter'
 import type {
   AnalyticsSummary,
   AuthUser,
@@ -592,20 +592,8 @@ export function createSupabaseRepositories(client: SupabaseClient): Repositories
       if (filter.status && filter.status !== 'CLOSED') {
         query = query.eq('status', filter.status).gt('meet_at', new Date().toISOString())
       }
-      if (filter.location && sanitize(filter.location)) {
-        const selected = findRegionByName(filter.location)
-        if (selected) {
-          // Values come from the verified local catalog only, not raw query text.
-          // Include the official code and both prefixes for pre-009 meetings.
-          const clauses = regionNameVariants(selected).flatMap(name => {
-            const safe = sanitize(name)
-            return [`location.eq.${safe}`,`location.ilike.${safe} %`]
-          })
-          query = query.or([`region_code.eq.${selected.code}`, ...clauses].join(','))
-        } else {
-          query = query.ilike('location', `%${sanitize(filter.location)}%`)
-        }
-      }
+      const region = feedRegionFilter(filter.location)
+      if (region) query = query.or(region.or)
       if (filter.date) {
         const [start, end] = dayRange(filter.date)
         query = query.gte('meet_at', start).lt('meet_at', end)
