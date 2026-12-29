@@ -1,4 +1,5 @@
 import type { MenuCategory } from '../../types/domain'
+import type { FoodPhotoSlug } from './foodPhotos'
 
 export type MealTimeOption = 'ANY' | 'LUNCH' | 'DINNER' | 'LATE_NIGHT'
 export type PartySizeOption = '2' | '3-4' | '5+'
@@ -14,6 +15,8 @@ export interface RecommendCriteria {
 export interface MenuCandidate {
   id: string
   dishName: string
+  /** Named component pictured as an AI example, not a photo of the full set. */
+  illustration?: FoodPhotoSlug
   category: MenuCategory
   reason: string
   costRange: string
@@ -44,6 +47,7 @@ export const BUDGET_OPTIONS: readonly { value: BudgetOption; label: string }[] =
 export const MENU_CATALOG: readonly MenuCandidate[] = [
   {
     id: 'rec-samgyeop-1',
+    illustration: 'samgyeopsal',
     dishName: '숙성 삼겹살 + 된장찌개 한상',
     category: '삼겹살',
     reason: '혼자 주문하기 어려운 2인분 고기 메뉴를 부담 없이 나눠 먹을 수 있어요.',
@@ -124,6 +128,7 @@ export const MENU_CATALOG: readonly MenuCandidate[] = [
   },
   {
     id: 'rec-japanese-1',
+    illustration: 'nigiri',
     dishName: '모둠 초밥 & 냉모밀 쉐어',
     category: '일식',
     reason: '깔끔하게 먹고 헤어지는 점심·저녁 1회성 동행에 가장 무난해요.',
@@ -164,6 +169,7 @@ export const MENU_CATALOG: readonly MenuCandidate[] = [
   },
   {
     id: 'rec-western-1',
+    illustration: 'cream-pasta',
     dishName: '파스타 2종 + 샐러드 쉐어 세트',
     category: '양식',
     reason: '크림·토마토 파스타를 함께 시켜 나눠 먹으면 맛도 비용도 합리적이에요.',

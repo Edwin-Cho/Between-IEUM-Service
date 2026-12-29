@@ -1,4 +1,4 @@
-import { BrandArtwork } from '../../components/ui'
+import { StoryPhotos } from './StoryPhotos'
 import styles from './BrandStory.module.css'
 
 const STEPS = [
@@ -63,7 +63,7 @@ export function BrandStory() {
         </ul>
         <p className={styles.next}>식사를 시작으로 카페 · 여행 · 운동 · 취미로 넓혀 갈 예정이에요.</p>
       </div>
-      <BrandArtwork variant="welcome" className={styles.storyArt} />
+      <StoryPhotos />
     </section>
   )
 }

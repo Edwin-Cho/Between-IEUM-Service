@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { Sparkles } from 'lucide-react'
-import { CategoryArtwork } from '../../components/ui'
+import { MenuCandidateArtwork } from './MenuCandidateArtwork'
 import { MENU_REEL_DURATION_MS, MENU_REEL_TRAVEL_MS, type MenuReelPlan } from './menuReelModel'
 import styles from './RecommendPage.module.css'
 
@@ -30,7 +30,7 @@ export function MenuReel({ plan }: { plan: MenuReelPlan }) {
               data-menu-id={item.id}
               data-reel-stop={index === plan.stopIndex ? 'true' : undefined}
             >
-              <CategoryArtwork category={item.category} className={styles.reelArtwork} loading="eager" />
+              <MenuCandidateArtwork item={item} className={styles.reelArtwork} compact />
               <div className={styles.reelTileBody}>
                 <span className={styles.reelCategory}>{item.category}</span>
                 <span className={styles.reelName}>{item.dishName}</span>

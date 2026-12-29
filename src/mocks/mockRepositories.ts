@@ -32,6 +32,7 @@ import type {
 import { getSessionId } from '../services/session'
 import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../features/partners/promotionMeeting'
 import { parseMeetingLocationPin, sameMeetingLocationPin, validateMeetingLocationPin } from '../features/meetings/meetingLocationPin'
+import { demoHostPortrait } from '../features/auth/demo/demoPortraits'
 import { avatarMockDataUrl, isAvatarMockDataUrl, isAvatarPathForUser, newAvatarPath, readAvatarBlob } from '../features/auth/profileAvatarData'
 import {
   createSeedDatabase,
@@ -244,7 +245,12 @@ const mockAuth: AuthRepository = {
   async getProfile(userId) {
     await delay()
     const profile = loadDb().profiles.find((p) => p.id === userId)
-    return profile ? { ...profile, avatarPath: profile.avatarPath ?? null, avatarUrl: profile.avatarUrl ?? null } : null
+    return profile ? {
+      ...profile,
+      avatarPath: profile.avatarPath ?? null,
+      avatarUrl: profile.avatarUrl ?? null,
+      demoHostPortraitUrl: demoHostPortrait(profile),
+    } : null
   },
 
   async getNicknames(userIds) {

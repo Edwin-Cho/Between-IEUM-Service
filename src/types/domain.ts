@@ -47,6 +47,8 @@ export interface Profile {
   role?: UserRole
   avatarPath?: string | null // owner-scoped object key, not a user-supplied URL
   avatarUrl?: string | null // computed from the key (mock: bounded local WebP data URL)
+  /** Read-only illustration on untouched demo host cards; never an uploaded avatar or a DB column. */
+  demoHostPortraitUrl?: string | null
   /** Return-only warning: profile change succeeded but an old public object may remain. */
   avatarCleanupWarning?: string
   createdAt: string // ISO 8601

@@ -364,6 +364,10 @@
   word-break: keep-all;
 }
 
+.samplePhoto { position: relative; overflow: hidden; width: 100%; aspect-ratio: 2.8 / 1; border-radius: var(--radius-photo); background: var(--color-surface-inset); }
+.samplePhoto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.samplePhoto span { position: absolute; bottom: 6px; left: 8px; padding: 2px 6px; border-radius: 6px; color: white; background: #30251ee0; font-size: 11px; font-weight: 600; }
+
 .cardActions {
   display: flex;
   flex-wrap: wrap;

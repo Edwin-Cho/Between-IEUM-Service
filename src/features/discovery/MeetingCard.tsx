@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Badge, Card, CategoryArtwork, SeatDots, Skeleton } from '../../components/ui'
+import { Badge, Card, SeatDots, Skeleton } from '../../components/ui'
 import type { Meeting } from '../../types/domain'
 import { STATUS_BADGE, formatMeetAt, regionOf } from './format'
+import { MeetingArtwork } from './MeetingArtwork'
 import styles from './MeetingCard.module.css'
 
 export interface MeetingCardProps {
@@ -32,7 +33,7 @@ export function MeetingCard({ meeting, hostName, onNavigate, eagerArtwork = fals
 
   return (
     <Card as="li" tone="plain" padding="none" className={`${styles.card} ${styles.interactiveCard}`}>
-      <CategoryArtwork category={meeting.menuCategory} className={styles.art} loading={eagerArtwork ? 'eager' : 'lazy'} />
+      <MeetingArtwork meeting={meeting} className={styles.art} loading={eagerArtwork ? 'eager' : 'lazy'} />
       <div className={styles.head}>
         <h3 className={styles.title}>
           <Link to={`/meetings/${meeting.id}`} className={styles.link} onClick={onNavigate}>

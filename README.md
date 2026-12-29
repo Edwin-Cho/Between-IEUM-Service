@@ -490,6 +490,8 @@ Mock/Supabase 데이터 소스, 모임 탐색·상세·작성, 인증·프로필
 
 ---
 
+생성 이미지의 화면별 사용처와 실제 데이터 보호 기준은 [이음 이미지 사용 기준](docs/generated-demo-media.md)을 확인하세요.
+
 ## 15. Team
 
 ### Team Between
