@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 const prefill = '/meetings/new?' + new URLSearchParams({
-  from: 'restaurant', title: '격리 테스트 맛집', menu: '삼겹살', region: '서울 강남구',
+  from: 'recommend', title: '격리 테스트 맛집', menu: '삼겹살', region: '서울 강남구',
   place: '테스트 식당', note: '테스트 사전 입력',
 })
 
@@ -117,7 +117,10 @@ test('restaurant guest flow returns after login, creates a meeting, and preserve
   await page.goto('/restaurants')
   const restaurant = page.getByRole('link', { name: /이 식당으로 모임 만들기/ }).first()
   const target = await restaurant.getAttribute('href')
-  const title = new URL(target, 'http://localhost').searchParams.get('title')
+  const params = new URL(target, 'http://localhost').searchParams
+  expect([...params.keys()].sort()).toEqual(['from', 'sampleId'])
+  const name = await restaurant.locator('xpath=ancestor::li[1]').getByRole('heading',{level:3}).innerText()
+  const title = (name + ' 함께 갈 분').slice(0,80)
   await restaurant.click()
   await page.getByRole('link', { name: /로그인하고 모임 만들기/ }).click()
   await page.getByRole('button', { name: '체험 계정으로 시작하기' }).click()

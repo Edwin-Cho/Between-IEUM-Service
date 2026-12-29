@@ -158,3 +158,48 @@
     margin-top: var(--space-1);
   }
 }
+
+/* Mount/hover feedback keeps the same grid dimensions, so the first listings
+   remain visible while content changes. No stagger or delayed interactions. */
+.interactiveCard {
+  border-radius: var(--radius-card);
+  animation: meetingEnter 200ms var(--ease-out);
+  transition: transform 140ms var(--ease-out);
+}
+
+.interactiveCard .art img,
+.interactiveCard .arrow {
+  transition: transform 220ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+@keyframes meetingEnter {
+  from { opacity: 0.78; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .interactiveCard:hover .art img { transform: scale(1.035); }
+  .interactiveCard:hover .arrow { transform: translateX(3px); color: var(--color-action); }
+}
+
+.interactiveCard:active { transform: scale(0.986); }
+.interactiveCard:focus-within .arrow { color: var(--color-action); }
+
+.skeletonCard {
+  animation: skeletonBreath 1.35s ease-in-out infinite alternate;
+}
+
+@keyframes skeletonBreath {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interactiveCard,
+  .skeletonCard { animation: none; transition: none; transform: none; }
+  .interactiveCard:active,
+  .interactiveCard:hover .art img,
+  .interactiveCard:hover .arrow {
+    transform: none;
+  }
+}

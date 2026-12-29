@@ -41,6 +41,9 @@ export interface AuthRepository {
   /** Batch nickname lookup; missing profiles are omitted. */
   getNicknames(userIds: string[]): Promise<Record<string, string>>
   updateProfile(userId: string, update: ProfileUpdate): Promise<Profile>
+  /** Save a client-sanitized static WebP avatar for the signed-in account. */
+  updateAvatar(userId: string, blob: Blob): Promise<Profile>
+  removeAvatar(userId: string): Promise<Profile>
 }
 
 export interface MeetingRepository {

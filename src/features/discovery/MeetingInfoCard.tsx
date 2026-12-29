@@ -1,5 +1,7 @@
 import { Card, CategoryArtwork } from '../../components/ui'
 import type { Meeting, Profile } from '../../types/domain'
+import { MeetingLocationMap } from '../maps/MeetingLocationMap'
+import { ProfileAvatar } from '../auth/ProfileAvatar'
 import { formatCost, formatMeetAtLong, placeOf, regionOf } from './format'
 import styles from './MeetingDetail.module.css'
 
@@ -30,14 +32,14 @@ export function MeetingInfoCard({ meeting, host }: { meeting: Meeting; host: Pro
         </dl>
       </div>
 
+      <MeetingLocationMap locationPin={meeting.locationPin} location={meeting.location} />
+
       <h2 className={styles.sectionTitle}>모임 소개</h2>
       <p className={styles.description}>{meeting.description || '소개가 아직 없어요.'}</p>
 
       {host && (
         <div className={styles.host}>
-          <span className={styles.avatar} aria-hidden="true">
-            {host.nickname.charAt(0)}
-          </span>
+          <ProfileAvatar className={styles.avatar} name={host.nickname} avatarUrl={host.avatarUrl} />
           <div>
             <p className={styles.hostName}>{host.nickname}</p>
             <p className={styles.hostRole}>모임 호스트</p>

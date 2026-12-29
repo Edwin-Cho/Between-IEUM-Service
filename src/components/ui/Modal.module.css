@@ -1,23 +1,49 @@
-.backdrop {
+/* Native top-layer dialog: fixed viewport overlay, including small / notched screens. */
+.dialog {
   position: fixed;
   inset: 0;
-  z-index: 250; /* 상단 헤더·하단 탭 바(50)·토스트(200)보다 위 */
-  display: grid;
-  place-items: center;
-  padding: var(--space-4);
-  background: rgb(29 27 25 / 45%);
-}
-
-.dialog {
-  display: grid;
-  gap: var(--space-4);
-  width: min(100%, 440px);
+  width: min(calc(100% - var(--space-8) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), 440px);
+  max-width: none;
   max-height: calc(100vh - var(--space-8));
+  max-height: calc(100dvh - var(--space-8) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
   padding: var(--space-6);
   background: var(--color-surface);
+  color: var(--color-text);
+  border: 0;
   border-radius: var(--radius-modal);
   box-shadow: var(--shadow-modal);
+}
+
+.dialog[open] {
+  display: grid;
+  gap: var(--space-4);
+  animation: dialogIn var(--duration-base) var(--ease-out) both;
+}
+
+.dialog::backdrop {
+  background: rgb(29 27 25 / 45%);
+  animation: backdropIn var(--duration-fast) var(--ease-out) both;
+}
+
+@keyframes dialogIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open], .dialog::backdrop { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .dialog { border: 1px solid CanvasText; }
 }
 
 .header {
@@ -43,6 +69,7 @@
   border: 0;
   border-radius: var(--radius-control);
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .close:hover {

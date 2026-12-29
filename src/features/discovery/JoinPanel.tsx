@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
-import { Badge, Button, ButtonLink, Card, Modal, SeatDots, Skeleton, useToast } from '../../components/ui'
+import { Badge, Button, ButtonLink, Card, Modal, SeatDots, Skeleton } from '../../components/ui'
 import { repositories } from '../../services'
 import type { AuthUser, Meeting, MeetingParticipant } from '../../types/domain'
-import { regionOf } from './format'
+import { useMountedMutation } from '../auth/useMountedMutation'
 import styles from './JoinPanel.module.css'
 
 export interface JoinPanelProps {
@@ -24,7 +24,10 @@ function messageOf(e: unknown, fallback: string) {
 }
 
 export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myParticipation, onChanged }: JoinPanelProps) {
-  const toast = useToast()
+  const mounted = useMountedMutation()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const mutationLock = useRef(false)
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const { pathname } = useLocation()
   const [requesting, setRequesting] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
@@ -49,6 +52,9 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
   useEffect(() => {
     if (!restoreFocus.current || refreshing) return
     restoreFocus.current = false
+    // Keep focus where the person moved it during the request.
+    const active = document.activeElement
+    if (active !== document.body && !panelRef.current?.contains(active)) return
     const join = document.getElementById(joinId) as HTMLButtonElement | null
     if (join && !join.disabled) join.focus()
     else document.getElementById('join-panel-title')?.focus()
@@ -61,37 +67,48 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
   }
 
   const requestJoin = async () => {
-    if (!user || refreshing || !(Date.parse(meeting.meetAt) > Date.now())) return
+    if (!user || mutationLock.current || refreshing || !(Date.parse(meeting.meetAt) > Date.now())) return
+    mutationLock.current = true
     setRequesting(true)
+    setNotice(null)
     try {
-      await repositories.meetings.requestJoin(meeting.id, user.id)
-      toast.show({ tone: 'success', message: '참여를 신청했어요. 호스트 승인을 기다려 주세요.' })
-      void repositories.analytics.track(
-        'join_requested',
-        { meetingId: meeting.id, menuCategory: meeting.menuCategory, location: regionOf(meeting.location) },
-        user.id,
-      )
+      const result = await repositories.meetings.requestJoin(meeting.id, user.id)
+      if (!mounted.current) return
+      if (result.meetingId !== meeting.id || result.userId !== user.id || result.status !== 'PENDING') {
+        throw new Error('신청 결과를 확인할 수 없어요. 최신 상태를 확인해 주세요.')
+      }
+      setNotice({ tone: 'success', text: '참여를 신청했어요. 호스트 승인을 기다려 주세요.' })
+      void repositories.analytics.track('join_requested', { meetingId: meeting.id, menuCategory: meeting.menuCategory }, user.id)
     } catch (e) {
-      toast.show({ tone: 'error', message: messageOf(e, '참여 신청에 실패했어요.') })
+      if (mounted.current) setNotice({ tone: 'error', text: messageOf(e, '참여 신청에 실패했어요.') })
     } finally {
-      setRequesting(false)
-      refreshPanel()
+      mutationLock.current = false
+      if (mounted.current) {
+        setRequesting(false)
+        refreshPanel()
+      }
     }
   }
 
   const cancelJoin = async () => {
-    if (!user || refreshing || !(Date.parse(meeting.meetAt) > Date.now())) return
+    if (!user || mutationLock.current || refreshing || !(Date.parse(meeting.meetAt) > Date.now())) return
+    mutationLock.current = true
     setCancelling(true)
+    setNotice(null)
     try {
       await repositories.meetings.cancelJoin(meeting.id, user.id)
+      if (!mounted.current) return
       void repositories.analytics.track('join_cancelled', { meetingId: meeting.id, reason: 'user_cancelled' }, user.id)
-      toast.show({ tone: 'success', message: '신청을 취소했어요.' })
+      setNotice({ tone: 'success', text: '신청을 취소했어요.' })
     } catch (e) {
-      toast.show({ tone: 'error', message: messageOf(e, '신청을 취소하지 못했어요.') })
+      if (mounted.current) setNotice({ tone: 'error', text: messageOf(e, '신청을 취소하지 못했어요.') })
     } finally {
-      setCancelling(false)
-      setCancelOpen(false)
-      refreshPanel()
+      mutationLock.current = false
+      if (mounted.current) {
+        setCancelling(false)
+        setCancelOpen(false)
+        refreshPanel()
+      }
     }
   }
 
@@ -184,6 +201,7 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
   }
 
   return (
+    <div ref={panelRef} className={styles.panelHost}>
     <Card as="section" padding="lg" className={styles.panel} aria-labelledby="join-panel-title">
       <h2 id="join-panel-title" className={styles.title} tabIndex={-1}>
         이 모임에 참여하기
@@ -198,8 +216,15 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
         </div>
         <SeatDots total={max} taken={confirmed} size="lg" />
       </div>
-      <p className={styles.helper} role="status">{helper}</p>
-      <div className={styles.actions}>{cta}</div>
+      <p className={styles.helper} role="status">
+        {requesting ? '참여 신청을 처리하고 있어요.' : cancelling ? '신청 취소를 처리하고 있어요.'
+          : refreshing ? '최신 참여 상태를 확인하는 중이에요.' : helper}
+      </p>
+      {notice && (
+        <p role={notice.tone === 'success' ? 'status' : 'alert'}
+          className={notice.tone === 'success' ? styles.success : styles.error}>{notice.text}</p>
+      )}
+      <div className={styles.actions} aria-busy={requesting || cancelling || refreshing || undefined}>{cta}</div>
       <p className={styles.trust}>
         <ShieldCheck size={16} aria-hidden="true" className={styles.trustIcon} />
         공개 식당 만남 · 각자 1/N 정산 · 호스트 승인
@@ -219,12 +244,13 @@ export function JoinPanel({ meeting, isPast, refreshing, user, userReady, myPart
             <Button id={backId} variant="secondary" onClick={() => setCancelOpen(false)} disabled={cancelling}>
               돌아가기
             </Button>
-            <Button variant="danger" loading={cancelling} onClick={cancelJoin}>
+            <Button variant="danger" loading={cancelling} loadingText="취소 중…" onClick={cancelJoin}>
               신청 취소
             </Button>
           </>
         }
       />
     </Card>
+    </div>
   )
 }

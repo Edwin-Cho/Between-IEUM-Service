@@ -57,6 +57,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run isolated mock UI regression
         run: npm run test:e2e
+      - name: Run Kakao SDK fixture UI regression (no live requests)
+        run: npm run test:e2e:map
   postgres-regression:
     name: PostgreSQL regression
     runs-on: ubuntu-latest

@@ -45,6 +45,10 @@ export interface Profile {
   preferredArea: string
   trustScore: number
   role?: UserRole
+  avatarPath?: string | null // owner-scoped object key, not a user-supplied URL
+  avatarUrl?: string | null // computed from the key (mock: bounded local WebP data URL)
+  /** Return-only warning: profile change succeeded but an old public object may remain. */
+  avatarCleanupWarning?: string
   createdAt: string // ISO 8601
 }
 
@@ -53,6 +57,11 @@ export type ProfileUpdate = Partial<
   Pick<Profile, 'nickname' | 'bio' | 'preferredCategories' | 'preferredArea'>
 >
 
+/** Only independent, user-chosen pins or Kakao place IDs for linking are persisted. */
+export type MeetingLocationPin =
+  | { provider: 'kakao'; kind: 'manual-pin'; lat: number; lng: number }
+  | { provider: 'kakao'; kind: 'place-link'; placeId: string }
+
 /** meetings 테이블 + 확정 참여 인원 수(파생 값) */
 export interface Meeting {
   id: string
@@ -60,6 +69,7 @@ export interface Meeting {
   title: string
   menuCategory: MenuCategory
   location: string
+  locationPin?: MeetingLocationPin | null // optional independent pin or Kakao link
   meetAt: string // ISO 8601
   maxParticipants: number // 호스트 포함 최대 인원 (2 이상)
   status: MeetingStatus
@@ -74,7 +84,7 @@ export interface Meeting {
 /** 모집글 작성/수정 입력값 */
 export type MeetingDraft = Pick<
   Meeting,
-  'title' | 'menuCategory' | 'location' | 'meetAt' | 'maxParticipants' | 'description' | 'estimatedCost'
+  'title' | 'menuCategory' | 'location' | 'locationPin' | 'meetAt' | 'maxParticipants' | 'description' | 'estimatedCost'
 >
 
 /** meeting_participants 테이블 */

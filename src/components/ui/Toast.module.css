@@ -2,8 +2,8 @@
   position: fixed;
   /* 모바일: 헤더 위에 겹치는 배너 — 본문 첫 줄(← 뒤로가기 링크)·하단 탭 바·화면 키보드를 가리지 않게 */
   top: calc(env(safe-area-inset-top, 0px) + var(--space-2));
-  right: var(--space-4);
-  left: var(--space-4);
+  right: max(var(--space-4), env(safe-area-inset-right, 0px));
+  left: max(var(--space-4), env(safe-area-inset-left, 0px));
   z-index: 200; /* 헤더(50)·탭 바(60)보다 위, Modal(250)보다 아래 */
   display: grid;
   gap: var(--space-2);
@@ -14,7 +14,7 @@
 @media (min-width: 768px) {
   .region {
     top: auto;
-    bottom: var(--space-4);
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
     left: auto;
     width: 380px;
   }
@@ -35,6 +35,25 @@
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-modal);
   pointer-events: auto;
+  animation: toastIn var(--duration-base) var(--ease-out) both;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (min-width: 768px) {
+  .toast { animation-name: toastInDesktop; }
+}
+
+@keyframes toastInDesktop {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
 }
 
 .success .icon {
@@ -60,6 +79,7 @@
   min-width: 0;
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
 }
 
 .action,
@@ -71,10 +91,14 @@
   border-radius: var(--radius-control);
   color: inherit;
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .action {
   padding: 0 var(--space-3);
+  max-width: 45%;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
   font-size: var(--text-label);
   font-weight: var(--weight-bold);
   text-decoration: underline;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Skeleton } from '../components/ui'
 import { dataSourceMode, repositories } from '../services'
 import type { AnalyticsSummary, Meeting } from '../types/domain'
@@ -23,27 +23,35 @@ import { useDemoOps, type DemoOps } from '../features/analytics/demo/useDemoOps'
 type LoadState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; summary: AnalyticsSummary; meetings: Meeting[]; loadedAt: number }
+  | { status: 'ready'; summary: AnalyticsSummary; meetings: Meeting[]; loadedAt: number; attempt: number; refreshError?: string }
 
-const fullDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full' })
+const updateDate = new Intl.DateTimeFormat('ko-KR', {
+  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Seoul',
+})
 
 export default function InsightsPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const loadingRef = useRef(true)
   const demoOps = useDemoOps() // DEMO-DUMMY
 
   useEffect(() => {
     let active = true
     Promise.all([repositories.analytics.getSummary(), repositories.meetings.list()])
       .then(([summary, meetings]) => {
-        if (active) setState({ status: 'ready', summary, meetings, loadedAt: Date.now() })
+        if (active) {
+          loadingRef.current = false
+          setState({ status: 'ready', summary, meetings, loadedAt: Date.now(), attempt })
+        }
       })
       .catch((error: unknown) => {
         if (active) {
-          setState({
-            status: 'error',
-            message: error instanceof Error && error.message ? error.message : '인사이트를 불러오지 못했어요.',
-          })
+          loadingRef.current = false
+          const message = error instanceof Error && error.message ? error.message : '인사이트를 불러오지 못했어요.'
+          setState((previous) => previous.status === 'ready'
+            ? { ...previous, attempt, refreshError: message }
+            : { status: 'error', message })
+
         }
       })
     return () => {
@@ -51,13 +59,16 @@ export default function InsightsPage() {
     }
   }, [attempt])
 
+  const refreshing = state.status === 'ready' && state.attempt !== attempt
   const retry = () => {
-    setState({ status: 'loading' })
+    if (loadingRef.current) return
+    loadingRef.current = true
+    if (state.status !== 'ready') setState({ status: 'loading' })
     setAttempt((n) => n + 1)
   }
 
   const isSupabase = dataSourceMode === 'supabase'
-  const isLive = isSupabase && state.status === 'ready'
+  const hasSummary = isSupabase && state.status === 'ready'
   const liveFailed = isSupabase && state.status === 'error'
 
   return (
@@ -67,23 +78,28 @@ export default function InsightsPage() {
           <h1 className={styles.title}>운영 인사이트</h1>
           {state.status === 'ready' && (
             <p className={styles.date}>
-              <time dateTime={new Date(state.loadedAt).toISOString()}>{fullDate.format(state.loadedAt)}</time> 기준
+              마지막 조회: <time dateTime={new Date(state.loadedAt).toISOString()}>{updateDate.format(state.loadedAt)}</time> (한국 시간)
             </p>
           )}
         </div>
         <div className={styles.badges}>
           {/* DEMO-DUMMY */ demoOps && state.status === 'ready' && <DemoBatchButton ops={demoOps} />}
-          {isLive && <Badge variant="live">실시간</Badge>}
-          {liveFailed && <Badge variant="closed">실시간 오류</Badge>}
-          {liveFailed && <p className={styles.liveFailed}>실시간 조회 실패 · 잠시 후 다시 시도해 주세요</p>}
+          {hasSummary && <Badge variant={refreshing || (state.status === 'ready' && state.refreshError) ? 'pending' : 'neutral'}>
+            {refreshing ? '갱신 중' : state.status === 'ready' && state.refreshError ? '갱신 실패' : '최근 조회'}
+          </Badge>}
+          {liveFailed && <Badge variant="closed">조회 오류</Badge>}
+          {liveFailed && <p className={styles.liveFailed}>집계 조회 실패 · 잠시 후 다시 시도해 주세요</p>}
+          {state.status === 'ready' && (
+            <Button variant="secondary" size="sm" loading={refreshing} loadingText="갱신 중…" onClick={retry}>집계 새로고침</Button>
+          )}
         </div>
       </header>
 
-      {(isLive || !isSupabase) && (
+      {(hasSummary || !isSupabase) && (
         <p className={styles.banner}>
-          {isLive ? (
+          {hasSummary ? (
             <>
-              <strong>실시간 집계</strong> · Supabase 익명 집계 결과예요.
+              <strong>최근 조회 집계</strong> · Supabase에서 조회한 집계 결과예요. 자동 갱신되지 않으며 새로고침으로 확인해 주세요.
             </>
           ) : (
             <>
@@ -119,12 +135,20 @@ export default function InsightsPage() {
       )}
 
       {state.status === 'ready' && (
-        <InsightsContent
-          summary={state.summary}
-          meetings={state.meetings}
-          loadedAt={state.loadedAt}
-          demoOps={demoOps} // DEMO-DUMMY
-        />
+        <>
+          {refreshing && <p className={styles.refreshStatus} role="status">갱신 중 · 마지막 조회 결과를 표시해요.</p>}
+          {!refreshing && state.refreshError && (
+            <p className={styles.error} role="alert">새 집계를 조회하지 못했어요. 이전 조회 결과를 표시합니다. {state.refreshError}</p>
+          )}
+          <div aria-busy={refreshing || undefined} className={styles.refreshContent}>
+            <InsightsContent
+              summary={state.summary}
+              meetings={state.meetings}
+              loadedAt={state.loadedAt}
+              demoOps={demoOps} // DEMO-DUMMY
+            />
+          </div>
+        </>
       )}
     </div>
   )

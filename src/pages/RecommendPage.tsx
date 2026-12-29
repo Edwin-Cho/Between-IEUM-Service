@@ -8,16 +8,17 @@ import {
   filterMenuCandidates,
   MEAL_TIME_OPTIONS,
   PARTY_SIZE_OPTIONS,
-  pickNextMenu,
   type BudgetOption,
   type MealTimeOption,
   type MenuCandidate,
   type PartySizeOption,
 } from '../features/recommend/menuCatalog'
+import { MenuReel, MenuRevealCelebration } from '../features/recommend/MenuReel'
+import { MENU_REEL_DURATION_MS, planMenuDraw, type MenuReelPlan } from '../features/recommend/menuReelModel'
 import styles from '../features/recommend/RecommendPage.module.css'
 
 const MAX_HISTORY = 5
-const REEL_DELAYS_MS = [75, 90, 110, 135, 165]
+
 
 export default function RecommendPage() {
   const [mealTime, setMealTime] = useState<MealTimeOption>('ANY')
@@ -28,8 +29,11 @@ export default function RecommendPage() {
   const [revealKey, setRevealKey] = useState(0)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [history, setHistory] = useState<MenuCandidate[]>([])
-  const [reelPreview, setReelPreview] = useState<{ item: MenuCandidate; step: number } | null>(null)
-  const timersRef = useRef<number[]>([])
+  const [reel, setReel] = useState<MenuReelPlan | null>(null)
+  const [freshDraw, setFreshDraw] = useState(false)
+  const [announcement, setAnnouncement] = useState<{ id: number; text: string }>({ id: 0, text: '' })
+  const pendingDraw = useRef<{ token: symbol; timer: number | null } | null>(null)
+  const resultArea = useRef<HTMLElement>(null)
 
   const pool = useMemo(
     () =>
@@ -43,16 +47,29 @@ export default function RecommendPage() {
   )
 
   const clearTimers = () => {
-    timersRef.current.forEach((id) => window.clearTimeout(id))
-    timersRef.current = []
+    const timer = pendingDraw.current?.timer
+    if (typeof timer === 'number') window.clearTimeout(timer)
+    pendingDraw.current = null
   }
 
   useEffect(() => clearTimers, [])
 
+  useEffect(() => {
+    // On a small screen keep the activated draw in sight, without moving focus
+    // or adding smooth-scroll motion. The desktop layout does not need this.
+    if (!(reel || (freshDraw && current)) || !window.matchMedia('(max-width: 767px)').matches) return
+    const element = resultArea.current
+    if (element && element.getBoundingClientRect().top > window.innerHeight * 0.42) {
+      element.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+  }, [reel, current, freshDraw])
+
   const clearRecommendation = () => {
     clearTimers()
-    setReelPreview(null)
+    setReel(null)
     setCurrent(null)
+    setFreshDraw(false)
+    setAnnouncement((prev) => ({ id: prev.id, text: '' }))
   }
 
   const toggleExcluded = (category: MenuCategory) => {
@@ -61,55 +78,51 @@ export default function RecommendPage() {
   }
 
   const applyWinner = (picked: MenuCandidate) => {
-    setReelPreview(null)
+    setReel(null)
+    setFreshDraw(true)
     setCurrent(picked)
     setRevealKey((n) => n + 1)
+    setAnnouncement((prev) => ({ id: prev.id + 1, text: `추천 메뉴는 ${picked.dishName}이에요. ${picked.costRange}.` }))
     setHistory((prev) => [picked, ...prev.filter((item) => item.id !== picked.id)].slice(0, MAX_HISTORY))
   }
 
   const handleRecommend = () => {
-    if (pool.candidates.length === 0 || reelPreview !== null) {
-      setCurrent(null)
-      return
-    }
-    const winner = pickNextMenu(
-      pool.candidates,
-      history.map((h) => h.id),
-    )
-    if (!winner) return
-    setOptionsOpen(false)
-
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    if (reducedMotion || pool.candidates.length === 1) {
-      applyWinner(winner)
-      return
-    }
-
-    clearTimers()
-    setReelPreview({ item: pool.candidates[0] ?? winner, step: 0 })
-    let elapsed = 0
-    REEL_DELAYS_MS.forEach((delay, step) => {
-      const candidate = pool.candidates[(step + revealKey) % pool.candidates.length] ?? winner
-      const id = window.setTimeout(() => {
-        setReelPreview({ item: candidate, step })
-      }, elapsed)
-      timersRef.current.push(id)
-      elapsed += delay
+    if (pendingDraw.current || pool.candidates.length === 0) return
+    const draw = planMenuDraw(pool.candidates, history.map((h) => h.id), {
+      sequence: revealKey,
+      reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
+    if (!draw) return
+    const token = Symbol('menu-draw')
+    pendingDraw.current = { token, timer: null }
+    setOptionsOpen(false)
+    setFreshDraw(false)
+    if (!draw.reel) {
+      applyWinner(draw.winner)
+      // An instant draw has no timer to clear; block a second click within the
+      // same event turn, then allow deliberate subsequent draws.
+      queueMicrotask(() => {
+        if (pendingDraw.current?.token === token) pendingDraw.current = null
+      })
+      return
+    }
 
-    const finishId = window.setTimeout(() => {
-      applyWinner(winner)
-      timersRef.current = []
-    }, elapsed)
-    timersRef.current.push(finishId)
+    setAnnouncement((prev) => ({ id: prev.id, text: '' }))
+    setReel(draw.reel)
+    const timer = window.setTimeout(() => {
+      if (pendingDraw.current?.token !== token) return
+      pendingDraw.current = null
+      applyWinner(draw.winner)
+    }, MENU_REEL_DURATION_MS)
+    pendingDraw.current.timer = timer
   }
 
   const handleSelectHistory = (item: MenuCandidate) => {
-    if (!pool.candidates.some((candidate) => candidate.id === item.id)) return
-    clearTimers()
-    setReelPreview(null)
+    if (pendingDraw.current || !pool.candidates.some((candidate) => candidate.id === item.id)) return
+    setFreshDraw(false)
     setCurrent(item)
     setRevealKey((n) => n + 1)
+    setAnnouncement((prev) => ({ id: prev.id + 1, text: `${item.dishName}의 이전 추천을 다시 보여 드려요.` }))
   }
 
   const handleReset = () => {
@@ -121,7 +134,7 @@ export default function RecommendPage() {
   }
 
   const allExcluded = excluded.length >= MENU_CATEGORIES.length
-  const shuffling = reelPreview !== null
+  const shuffling = reel !== null
 
   return (
     <div className={styles.page}>
@@ -156,7 +169,7 @@ export default function RecommendPage() {
               </Button>
             )}
           </div>
-          <button className={styles.optionsToggle} type="button" aria-expanded={optionsOpen}
+          <button className={styles.optionsToggle} type="button" disabled={shuffling} aria-expanded={optionsOpen}
             aria-controls="recommend-optional-filters" onClick={() => setOptionsOpen((open) => !open)}>
             {optionsOpen ? '추천 조건 접기' : '추천 조건 설정 (선택 사항)'}
           </button>
@@ -233,7 +246,10 @@ export default function RecommendPage() {
           </div>
         </Card>
 
-        <section className={styles.page} aria-live="polite" aria-atomic="true">
+        <section className={styles.resultArea} ref={resultArea} aria-label="메뉴 추천 결과">
+          <p className="visually-hidden" role="status" aria-atomic="true" data-testid="menu-announcement">
+            <span key={announcement.id}>{announcement.text}</span>
+          </p>
           {allExcluded ? (
             <EmptyState
               title="모든 메뉴가 제외되었어요"
@@ -250,21 +266,15 @@ export default function RecommendPage() {
               description="예산을 높이거나 제외한 메뉴를 다시 포함하면 추천받을 수 있어요."
               action={<Button variant="secondary" onClick={handleReset}>조건 초기화</Button>}
             />
-          ) : reelPreview ? (
-            <Card padding="none" className={styles.resultCard}>
-              <div className={styles.reelOverlay}>
-                <RefreshCw size={28} aria-hidden="true" className={styles.reelSpinner} />
-                <span className={styles.reelLabel}>조건에 맞는 오늘의 한상을 고르고 있어요</span>
-                <div key={reelPreview.step} className={styles.reelDish}>
-                  {reelPreview.item.dishName}
-                </div>
-                <Badge variant="neutral">{reelPreview.item.category}</Badge>
-              </div>
+          ) : reel ? (
+            <Card padding="none" className={`${styles.resultCard} ${styles.reelCard}`} aria-busy="true">
+              <MenuReel plan={reel} />
             </Card>
           ) : current ? (
-            <Card key={revealKey} padding="none" className={`${styles.resultCard} ${styles.resultRevealed}`}>
+            <Card key={revealKey} padding="none" className={`${styles.resultCard} ${freshDraw ? styles.resultRevealed : ''}`} data-testid="menu-result" data-menu-id={current.id}>
               <div className={styles.artworkWrap}>
                 <CategoryArtwork category={current.category} className={styles.artwork} loading="eager" />
+                {freshDraw && <MenuRevealCelebration />}
               </div>
               <div className={styles.resultBody}>
                 <div className={styles.resultTop}>

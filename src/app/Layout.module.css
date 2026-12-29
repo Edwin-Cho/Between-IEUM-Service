@@ -74,6 +74,7 @@
 }
 
 .desktopNavList {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -182,6 +183,7 @@
 }
 
 .mobileNavList {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   height: 64px;
@@ -197,6 +199,7 @@
 
 .navLink {
   position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -248,6 +251,46 @@
   border-radius: var(--radius-pill);
   background: var(--color-text);
   transform: translateX(-50%);
+}
+
+/* Route selection follows one measured pill instead of flashing independent underlines. */
+.navIndicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--indicator-w, 0px);
+  height: var(--indicator-h, 0px);
+  transform: translate3d(var(--indicator-x, 0px), var(--indicator-y, 0px), 0);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-action) 8%, var(--color-surface-inset));
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 230ms var(--ease-out), width 230ms var(--ease-out), height 230ms var(--ease-out), opacity 120ms var(--ease-out);
+}
+
+.navIndicator::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(24px, 55%);
+  height: 3px;
+  transform: translateX(-50%);
+  background: var(--color-action);
+  border-radius: var(--radius-pill);
+}
+
+.desktopNavList[data-indicator-ready='true'] > li > .active::before,
+.mobileNavList[data-indicator-ready='true'] > li > .active::before {
+  content: none;
+}
+
+.mobileNav .navIcon {
+  transition: transform 180ms var(--ease-out);
+}
+
+.mobileNav .active .navIcon {
+  transform: translateY(-1px);
 }
 
 /* ---------------------------------------------------------- 모바일 '더보기' 시트 */
@@ -453,7 +496,13 @@
   }
 
   .active {
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-medium);
+  }
+
+  .navIndicator::before {
+    top: auto;
+    bottom: 4px;
+    width: min(26px, 50%);
   }
 
   .active::before {
@@ -513,8 +562,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .navLink:active {
+  .navLink:active,
+  .mobileNav .active .navIcon {
     transform: none;
+  }
+
+  .navIndicator,
+  .mobileNav .navIcon {
+    transition: none;
   }
 
   .dropdown,
@@ -532,7 +587,12 @@
     border-color: CanvasText;
   }
 
-  .active::before {
+  .active::before,
+  .navIndicator::before {
+    forced-color-adjust: none;
     background: Highlight;
+  }
+  .navIndicator {
+    background: transparent;
   }
 }

@@ -13,6 +13,15 @@ export interface KakaoMapInstance {
   setCenter(latlng: KakaoLatLng): void
   setLevel(level: number): void
   panTo(latlng: KakaoLatLng): void
+  getCenter(): KakaoLatLng
+  relayout?(): void
+  setDraggable?(draggable: boolean): void
+  setZoomable?(zoomable: boolean): void
+  setKeyboardShortcuts?(enabled: boolean): void
+}
+
+export interface KakaoMapMouseEvent {
+  latLng: KakaoLatLng
 }
 
 export interface KakaoMarkerInstance {
@@ -61,11 +70,12 @@ export interface KakaoPlacesService {
 export interface KakaoMapsNamespace {
   load(callback: () => void): void
   LatLng: new (lat: number, lng: number) => KakaoLatLng
-  Map: new (container: HTMLElement, options: { center: KakaoLatLng; level: number }) => KakaoMapInstance
+  Map: new (container: HTMLElement, options: { center: KakaoLatLng; level: number; keyboardShortcuts?: boolean }) => KakaoMapInstance
   Marker: new (options: { map?: KakaoMapInstance; position: KakaoLatLng; title?: string }) => KakaoMarkerInstance
   InfoWindow: new (options: { content: string }) => KakaoInfoWindowInstance
   event: {
-    addListener(target: unknown, type: string, handler: () => void): void
+    addListener(target: unknown, type: string, handler: (event: KakaoMapMouseEvent) => void): void
+    removeListener(target: unknown, type: string, handler: (event: KakaoMapMouseEvent) => void): void
   }
   services: {
     Places: new () => KakaoPlacesService

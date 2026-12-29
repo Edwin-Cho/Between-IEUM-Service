@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, CheckCircle2, Clock, Eye, Lock, MessageSquarePlus, Pencil, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ChevronRight, Clock, Eye, Lock, MessageSquarePlus, Pencil, ShieldCheck } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -164,6 +164,7 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
     error: string | null
   } | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<InquiryStatus | ''>('')
   const [showMobileDetail, setShowMobileDetail] = useState(false)
 
   const [formOpen, setFormOpen] = useState(false)
@@ -218,7 +219,20 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
   const loading = Boolean(user) && listState?.key !== requestKey
   const inquiries = user && listState?.key === requestKey ? listState.items : []
   const loadError = user && listState?.key === requestKey ? listState.error : null
-  const selected = inquiries.find((item) => item.id === selectedId) ?? inquiries[0] ?? null
+  const filteredInquiries = statusFilter ? inquiries.filter(item => item.status === statusFilter) : inquiries
+  const selected = filteredInquiries.find((item) => item.id === selectedId) ?? filteredInquiries[0] ?? null
+  const statusCounts = {
+    RECEIVED: inquiries.filter(item => item.status === 'RECEIVED').length,
+    IN_REVIEW: inquiries.filter(item => item.status === 'IN_REVIEW').length,
+    ANSWERED: inquiries.filter(item => item.status === 'ANSWERED').length,
+  }
+  const changeStatusFilter = (status: InquiryStatus | '') => {
+    setStatusFilter(status)
+    setSelectedId(null)
+    setShowMobileDetail(false)
+  }
+  const completedFields = Number(title.trim().length >= 2 && title.trim().length <= 80)
+    + Number(content.trim().length >= 10 && content.trim().length <= 2000)
   const activeInquiryId = selected?.id
   useEffect(() => {
     if (!showMobileDetail || !activeInquiryId || !window.matchMedia('(max-width: 899px)').matches) return
@@ -271,6 +285,7 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
         : await repositories.support.create({ category, title: trimmedTitle, content: trimmedContent }, { expectedUserId })
       if (!mounted.current) return
       setFormOpen(false)
+      setStatusFilter('')
       setShowMobileDetail(true)
       setSelectedId(saved.id)
       triggerReload()
@@ -287,6 +302,8 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
 
   const handleReplySaved = (updated: Inquiry) => {
     if (!mounted.current) return
+    setStatusFilter('')
+    setSelectedId(updated.id)
     setListState((prev) =>
       prev && prev.key === requestKey
         ? { ...prev, items: prev.items.map((item) => (item.id === updated.id ? updated : item)) }
@@ -341,7 +358,7 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
             <Chip
               size="sm"
               pressed={demoAdmin}
-              onPressedChange={(next) => { setDemoAdmin(next); setSelectedId(null); setShowMobileDetail(false) }}
+              onPressedChange={(next) => { setDemoAdmin(next); changeStatusFilter('') }}
               aria-label="Mock 모드에서 관리자 답변 화면 시연 전환"
             >
               관리자 모드로 답변 시연
@@ -402,9 +419,23 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
         </Card>
       ) : (
         <div className={styles.layout}>
-          <section aria-label="문의 목록" className={showMobileDetail ? styles.mobileListHidden : undefined}>
-            <ul className={styles.list}>
-              {inquiries.map((item) => {
+          <section aria-label="문의 목록" className={`${styles.listPane} ${showMobileDetail ? styles.mobileListHidden : ''}`}>
+            <div className={styles.statusFilterRow} role="group" aria-label="문의 처리 상태 필터">
+              <Chip pressed={statusFilter === ''} onPressedChange={() => changeStatusFilter('')} size="sm">전체 {inquiries.length}</Chip>
+              {STATUS_STEPS.map(({ status, label }) => (
+                <Chip key={status} size="sm" pressed={statusFilter === status} onPressedChange={(pressed) => changeStatusFilter(pressed ? status : '')}>
+                  {label} {statusCounts[status]}
+                </Chip>
+              ))}
+            </div>
+            <p className={styles.listCount} role="status">문의 {filteredInquiries.length}건</p>
+            {filteredInquiries.length === 0 ? (
+              <Card padding="md" className={styles.filteredEmpty}>
+                <p>이 처리 단계에 해당하는 문의가 없어요.</p>
+                <Button size="sm" variant="secondary" onClick={() => changeStatusFilter('')}>전체 문의 보기</Button>
+              </Card>
+            ) : <ul className={styles.list}>
+              {filteredInquiries.map((item) => {
                 const statusInfo = STATUS_META[item.status]
                 const isSelected = selected?.id === item.id
                 return (
@@ -425,13 +456,14 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
                       </div>
                       <span className={styles.itemTitle}>{item.title}</span>
                       <span className={styles.itemMeta}>
-                        {isAdmin ? `작성자: ${item.authorNickname}` : isMock ? '체험용 문의' : '본인 비공개 문의'}
+                        <span>{isAdmin ? `작성자: ${item.authorNickname}` : isMock ? '체험용 문의' : '본인 비공개 문의'}</span>
+                        <ChevronRight size={16} aria-hidden="true" />
                       </span>
                     </button>
                   </li>
                 )
               })}
-            </ul>
+            </ul>}
           </section>
 
           {selected && (
@@ -526,6 +558,10 @@ function SupportContent({ user, authLoading }: { user: AuthUser | null; authLoad
         description={isMock ? MOCK_NOTICE : '작성하신 내용은 본인과 IEUM 관리자만 열람할 수 있어요.'}
       >
         <form className={styles.form} onSubmit={handleSubmitForm} noValidate>
+          <div className={styles.composeProgress} role="status">
+            <span>필수 항목 작성 {completedFields}/2</span>
+            <div className={styles.composeTrack} aria-hidden="true"><span style={{ width: `${completedFields * 50}%` }} /></div>
+          </div>
           {formError && (
             <p role="alert" className={styles.errorText}>
               {formError}

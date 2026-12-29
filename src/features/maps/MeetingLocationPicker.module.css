@@ -1,0 +1,93 @@
+.picker {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  background: var(--color-surface-inset);
+}
+.intro, .suggestion, .panel, .saved > div {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.intro p, .suggestion p, .help, .notice, .saved span, .saved a {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.actions, .panelHeader, .saved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.panelHeader { justify-content: space-between; }
+.saved, .suggestion, .notice {
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.saved a { width: fit-content; }
+.saved > svg { flex: none; color: var(--color-primary); }
+.searchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+.mapFrame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.canvas { width: 100%; height: 280px; }
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--color-text);
+  text-shadow: 0 0 2px white, 0 0 2px white;
+  pointer-events: none;
+  z-index: 1;
+}
+.resultList {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.result {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--target-min);
+  text-align: left;
+  padding: var(--space-3);
+  color: var(--color-text);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-control-border);
+  background: var(--color-surface);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.result span { color: var(--color-text-muted); font-size: var(--text-label); }
+.result[aria-pressed='true'] { border-color: var(--color-primary); outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.result:disabled { cursor: default; opacity: 0.6; }
+@media (max-width: 480px) {
+  .picker { padding: var(--space-3); }
+  .canvas { height: 230px; }
+  .actions > button { flex: 1 1 auto; }
+}

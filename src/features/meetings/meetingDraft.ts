@@ -1,4 +1,5 @@
-import { meetingPrefillIdentity, type MeetingFormValues, type MeetingPrefill } from './meetingFormModel'
+import type { MeetingLocationPin } from '../../types/domain'
+import { meetingLocationPinForValues, meetingLocationText, meetingPrefillIdentity, type MeetingFormValues, type MeetingPrefill } from './meetingFormModel'
 
 /** 로그아웃 정책(ieum.draft.* 전체 제거)을 유지하고, 로그인 사용자와 작성 경로별로 격리합니다. */
 const DRAFT_PREFIX = 'ieum.draft.'
@@ -16,10 +17,14 @@ export function legacyMeetingDraftKey(meetingId?: string): string {
 export interface MeetingDraftSnapshot {
   values: MeetingFormValues
   prefillDetached: boolean
+  /** undefined = 이전 버전 초안(핀 미지원), null = 사용자가 연결을 해제함. */
+  locationPin?: MeetingLocationPin | null
 }
 
 interface StoredDraft extends MeetingDraftSnapshot {
   userId: string
+  /** 사용자가 핀을 지정할 때의 지역/장소 문구. 다르면 핀을 다시 확인해야 합니다. */
+  pinLocation?: string
 }
 
 function readStored(key: string): Partial<StoredDraft> | null {
@@ -47,7 +52,13 @@ export function loadMeetingDraft(
     if (typeof input[field] !== 'string') return null
     values[field] = input[field]
   }
-  return { values, prefillDetached: stored.prefillDetached === true }
+  const snapshot: MeetingDraftSnapshot = { values, prefillDetached: stored.prefillDetached === true }
+  if (Object.hasOwn(stored, 'locationPin')) {
+    snapshot.locationPin = stored.pinLocation === meetingLocationText(values)
+      ? meetingLocationPinForValues(values, stored.locationPin)
+      : null
+  }
+  return snapshot
 }
 
 function removeOwnedLegacyDraft(legacyKey: string | undefined, userId: string) {
@@ -58,7 +69,12 @@ export function saveMeetingDraft(
   key: string, userId: string, snapshot: MeetingDraftSnapshot, legacyKey?: string,
 ) {
   try {
-    sessionStorage.setItem(key, JSON.stringify({ userId, ...snapshot } satisfies StoredDraft))
+    const stored: StoredDraft = { userId, values: snapshot.values, prefillDetached: snapshot.prefillDetached }
+    if (Object.hasOwn(snapshot, 'locationPin')) {
+      stored.locationPin = meetingLocationPinForValues(snapshot.values, snapshot.locationPin)
+      if (stored.locationPin) stored.pinLocation = meetingLocationText(snapshot.values)
+    }
+    sessionStorage.setItem(key, JSON.stringify(stored))
     // 새 저장 성공을 확인한 후에만 이전 형식을 제거합니다.
     removeOwnedLegacyDraft(legacyKey, userId)
     return true

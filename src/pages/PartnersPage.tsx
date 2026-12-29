@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Calendar, Check, Copy, MapPin, Pencil, Phone, Plus, SlidersHorizontal, Store, Tag, Ticket } from 'lucide-react'
+import { Calendar, Check, ChevronDown, Copy, X, MapPin, Pencil, Phone, Plus, SlidersHorizontal, Store, Tag, Ticket } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -129,6 +129,7 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
   const [submitting, setSubmitting] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [pendingStatusId, setPendingStatusId] = useState<string | null>(null)
+  const [statusTarget, setStatusTarget] = useState<RestaurantPromotion | null>(null)
 
   useEffect(() => {
     if (!user) return
@@ -175,6 +176,15 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
   const promotions = listState?.key === requestKey ? listState.items : []
   const loadError = listState?.key === requestKey ? listState.error : null
   const triggerReload = useCallback(() => setReloadTick((n) => n + 1), [])
+  const appliedCount = Number(Boolean(regionQuery.trim())) + Number(Boolean(menuFilter)) + Number(Boolean(benefitFilter)) + Number(!activeOnly)
+  const focusSearch = () => document.getElementById('partner-region')?.focus({ preventScroll: true })
+  const resetFilters = () => {
+    setRegionQuery('')
+    setMenuFilter('')
+    setBenefitFilter('')
+    setActiveOnly(true)
+    focusSearch()
+  }
 
   const openCreateModal = () => {
     setEditing(null)
@@ -280,7 +290,9 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
         tone: 'success',
         message: saved.status === 'CLOSED' ? '홍보가 종료 상태예요.' : '홍보를 다시 열었어요.',
       })
+      setStatusTarget(null)
       triggerReload()
+      window.requestAnimationFrame(focusSearch)
     } catch (error) {
       if (mounted.current) toast.show({
         tone: 'error',
@@ -335,7 +347,7 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
             value={regionQuery}
             onChange={(e) => setRegionQuery(e.target.value)}
           />
-          <Button variant="secondary" size="sm" className={styles.filterToggle} aria-expanded={moreFilters} aria-controls="partner-extra-filters" onClick={() => setMoreFilters((shown) => !shown)} icon={<SlidersHorizontal size={16} aria-hidden="true" />}>{moreFilters ? '닫기' : '필터'}</Button>
+          <Button variant="secondary" size="sm" className={styles.filterToggle} aria-expanded={moreFilters} aria-controls="partner-extra-filters" onClick={() => setMoreFilters((shown) => !shown)} icon={<SlidersHorizontal size={16} aria-hidden="true" />}>{moreFilters ? '닫기' : appliedCount ? `필터 (${appliedCount})` : '필터'}</Button>
         </div>
         <div id="partner-extra-filters" className={`${styles.filterExtras} ${!moreFilters ? styles.filterExtrasCollapsed : ''}`}>
           <div className={styles.filterRow}>
@@ -362,27 +374,34 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
               {isAdmin ? '종료 혜택 포함(관리용)' : '종료된 내 홍보도 보기'}
             </Chip>
           </>}
-          {(regionQuery || menuFilter || benefitFilter || !activeOnly) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setRegionQuery('')
-                setMenuFilter('')
-                setBenefitFilter('')
-                setActiveOnly(true)
-              }}
-            >
-              필터 초기화
-            </Button>
-          )}
           </div>
         </div>
+        {appliedCount > 0 && (
+          <div className={styles.activeFilters} role="group" aria-label="적용된 홍보 필터">
+            {regionQuery.trim() && <button type="button" className={styles.filterToken} aria-label="지역·매장명 필터 해제"
+              onClick={() => { setRegionQuery(''); focusSearch() }}>
+              {regionQuery.trim()} <X size={13} aria-hidden="true" />
+            </button>}
+            {menuFilter && <button type="button" className={styles.filterToken} aria-label="메뉴 필터 해제"
+              onClick={() => { setMenuFilter(''); focusSearch() }}>
+              {menuFilter} <X size={13} aria-hidden="true" />
+            </button>}
+            {benefitFilter && <button type="button" className={styles.filterToken} aria-label="혜택 유형 필터 해제"
+              onClick={() => { setBenefitFilter(''); focusSearch() }}>
+              {BENEFIT_LABELS[benefitFilter]} <X size={13} aria-hidden="true" />
+            </button>}
+            {!activeOnly && <button type="button" className={styles.filterToken} aria-label="종료 혜택 포함 필터 해제"
+              onClick={() => { setActiveOnly(true); focusSearch() }}>
+              종료 포함 <X size={13} aria-hidden="true" />
+            </button>}
+            <Button variant="ghost" size="sm" onClick={resetFilters}>필터 초기화</Button>
+          </div>
+        )}
       </Card>
 
-      <div className={styles.summaryRow}>
+      <div className={styles.summaryRow} data-loading={loading ? 'true' : undefined}>
         <span role="status" aria-live="polite">
-          총 {promotions.length}개의 식당 혜택
+          {loading ? '조건에 맞는 혜택을 찾는 중…' : loadError ? '목록을 불러오지 못했어요' : `총 ${promotions.length}개의 식당 혜택`}
         </span>
         <span>유효기간은 한국 시간 기준이에요.</span>
       </div>
@@ -417,12 +436,7 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
             action={
               <Button
                 variant="secondary"
-                onClick={() => {
-                  setRegionQuery('')
-                  setMenuFilter('')
-                  setBenefitFilter('')
-                  setActiveOnly(true)
-                }}
+                onClick={resetFilters}
               >
                 진행 중인 혜택 전체 보기
               </Button>
@@ -431,7 +445,7 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
         </Card>
       ) : (
         <ul className={styles.grid}>
-          {promotions.map((promo, index) => {
+          {promotions.map((promo) => {
             const isExpired = promo.validUntil < promotionToday()
             const isClosed = promo.status === 'CLOSED' || isExpired
             const canManage = Boolean(user && (promo.ownerId === user.id || isAdmin))
@@ -443,7 +457,6 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
                 key={promo.id}
                 as="li"
                 padding="none"
-                style={{ animationDelay: `${Math.min(index * 45, 220)}ms` }}
                 className={`${styles.card} ${isClosed ? styles.cardClosed : ''}`}
               >
                 <div className={styles.cardBody}>
@@ -484,6 +497,7 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
                           variant="ghost"
                           size="sm"
                           icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                          data-copied={copied ? 'true' : undefined}
                           onClick={() => void handleCopyBenefit(promo)}
                         >
                           {copied ? '복사됨' : '혜택 복사'}
@@ -509,7 +523,7 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
                             size="sm"
                             icon={<Tag size={14} aria-hidden="true" />}
                             disabled={pendingStatusId !== null}
-                            onClick={() => void handleToggleStatus(promo)}
+                            onClick={() => setStatusTarget(promo)}
                           >
                             {promo.status === 'ACTIVE' ? '마감' : '재개'}
                           </Button>
@@ -518,7 +532,11 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
                     )}
                   </div>
                   <details className={styles.details}>
-                    <summary>매장 위치·혜택 조건 보기</summary>
+                    <summary>
+                      <span>매장 위치·혜택 조건 보기</span>
+                      <ChevronDown size={17} aria-hidden="true" />
+                    </summary>
+                    <div className={styles.detailsBody}>
                     {promo.benefitDetail && <p className={styles.benefitDetail}>{promo.benefitDetail}</p>}
                     <ul className={styles.metaList}>
                       <li className={styles.metaItem}><MapPin size={14} aria-hidden="true" className={styles.metaIcon} /><span>{promo.address}</span></li>
@@ -526,6 +544,7 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
                     </ul>
                     <p className={styles.usageGuide}><Ticket size={13} aria-hidden="true" /> 등록자가 제공한 조건: {promo.usageGuide}</p>
                     <p className={styles.safeContact}>매장 공식 연락처로 조건을 재확인하세요. 채팅방 내용·참가자 개인정보를 보여주지 마세요.</p>
+                    </div>
                   </details>
                 </div>
               </Card>
@@ -660,6 +679,21 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
             onChange={(e) => setForm((prev) => ({ ...prev, usageGuide: e.target.value }))}
           />
 
+          <section className={styles.preview} aria-label="홍보 내용 미리보기">
+            <span className={styles.filterLabel}>등록 내용 미리보기 (아직 공개되지 않았어요)</span>
+            <div className={styles.previewLayout}>
+              <div className={styles.benefitCopy}>
+                <strong>{form.benefitTitle.trim() || '혜택 제목을 입력해 주세요'}</strong>
+                <span>{form.restaurantName.trim() || '식당 이름'} · {form.region.trim() || '지역'}</span>
+                <div className={styles.badges}>
+                  <Badge variant="neutral">{BENEFIT_LABELS[form.benefitType]}</Badge>
+                  {form.minParticipants && <Badge variant="pending">{form.minParticipants}인 이상</Badge>}
+                </div>
+                {form.validUntil && <span>{formatValidUntil(form.validUntil)}</span>}
+              </div>
+              <CategoryArtwork category={form.menuCategory} className={styles.previewArtwork} />
+            </div>
+          </section>
           <div className={styles.modalActions}>
             <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={submitting}>
               취소
@@ -669,6 +703,28 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={statusTarget !== null}
+        onClose={() => { if (!pendingStatusId) setStatusTarget(null) }}
+        title={statusTarget?.status === 'ACTIVE' ? '홍보를 마감할까요?' : '홍보를 다시 열까요?'}
+        description={statusTarget?.status === 'ACTIVE'
+          ? '마감하면 진행 중 혜택 목록에서 숨겨져요. 유효기간 안에는 다시 열 수 있어요.'
+          : '재개하면 유효기간 내 혜택이 공개 목록에 다시 표시돼요.'}
+        footer={<>
+          <Button variant="secondary" disabled={pendingStatusId !== null} onClick={() => setStatusTarget(null)}>취소</Button>
+          <Button variant={statusTarget?.status === 'ACTIVE' ? 'danger' : 'primary'}
+            loading={pendingStatusId !== null} loadingText="변경 중…"
+            onClick={() => { if (statusTarget) void handleToggleStatus(statusTarget) }}>
+            {statusTarget?.status === 'ACTIVE' ? '마감 확정' : '재개 확정'}
+          </Button>
+        </>}
+      >
+        {statusTarget && <div className={styles.confirmSummary}>
+          <strong>{statusTarget.benefitTitle}</strong>
+          <span>{statusTarget.restaurantName} · {statusTarget.region}</span>
+        </div>}
       </Modal>
     </div>
   )

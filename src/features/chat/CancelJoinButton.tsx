@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import { Button, Modal, useToast, type ButtonVariant } from '../../components/ui'
 import { repositories } from '../../services'
+import { useMountedMutation } from '../auth/useMountedMutation'
 import { errorMessage } from './format'
+import styles from './MatchesPage.module.css'
 
 interface CancelJoinButtonProps {
   meetingId: string
   userId: string
   /** pending: 승인 대기 신청 취소 / confirmed: 확정 참여 취소 */
   kind: 'pending' | 'confirmed'
+  disabled?: boolean
   onCancelled: () => void
 }
 
@@ -29,33 +32,43 @@ const COPY = {
 }
 
 /** 신청·참여 취소 — 확인 창(첫 포커스 "돌아가기") → cancelJoin → join_cancelled 1회 기록 */
-export function CancelJoinButton({ meetingId, userId, kind, onCancelled }: CancelJoinButtonProps) {
+export function CancelJoinButton({ meetingId, userId, kind, disabled = false, onCancelled }: CancelJoinButtonProps) {
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [completed, setCompleted] = useState(false)
+  const [errorText, setErrorText] = useState('')
+  const lock = useRef(false)
+  const mounted = useMountedMutation()
   const backRef = useRef<HTMLElement | null>(null)
   const copy = COPY[kind]
 
   const confirm = async () => {
-    if (submitting) return
+    if (lock.current || disabled || completed) return
+    lock.current = true
+    setErrorText('')
     setSubmitting(true)
     try {
       await repositories.meetings.cancelJoin(meetingId, userId)
       void repositories.analytics.track('join_cancelled', { meetingId, reason: 'user_cancelled' }, userId)
-      setOpen(false)
-      toast.show({ tone: 'success', message: copy.done })
       onCancelled()
+      if (mounted.current) {
+        setCompleted(true)
+        setOpen(false)
+        toast.show({ tone: 'success', message: copy.done })
+      }
     } catch (error) {
-      toast.show({ tone: 'error', message: errorMessage(error, '취소하지 못했어요. 잠시 후 다시 시도해 주세요.') })
+      if (mounted.current) setErrorText(errorMessage(error, '취소하지 못했어요. 잠시 후 다시 시도해 주세요.'))
     } finally {
-      setSubmitting(false)
+      lock.current = false
+      if (mounted.current) setSubmitting(false)
     }
   }
 
   return (
     <>
-      <Button variant={copy.variant} size="sm" onClick={() => setOpen(true)}>
-        {copy.button}
+      <Button variant={copy.variant} size="sm" disabled={disabled || submitting || completed} onClick={() => { setErrorText(''); setOpen(true) }}>
+        {completed ? '취소 완료 · 확인 중' : copy.button}
       </Button>
       <Modal
         open={open}
@@ -76,12 +89,14 @@ export function CancelJoinButton({ meetingId, userId, kind, onCancelled }: Cance
                 돌아가기
               </Button>
             </span>
-            <Button variant="danger" onClick={() => void confirm()} loading={submitting}>
+            <Button variant="danger" onClick={() => void confirm()} loading={submitting} loadingText="취소 중…" disabled={disabled || completed}>
               {copy.button}
             </Button>
           </>
         }
-      />
+      >
+        {errorText && <p className={styles.dialogError} role="alert">{errorText}</p>}
+      </Modal>
     </>
   )
 }

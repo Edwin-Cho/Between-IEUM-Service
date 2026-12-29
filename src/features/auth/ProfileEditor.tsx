@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Button, Card, Chip, Input, Skeleton, useToast, type BadgeVariant } from '../../components/ui'
 import { repositories } from '../../services'
@@ -20,6 +20,9 @@ import {
   type ProfileField,
 } from './validation'
 import { useDemoProfile } from './demo/useDemoProfile'
+import { AvatarEditor } from './AvatarEditor'
+import { ProfileAvatar } from './ProfileAvatar'
+import { useMountedMutation } from './useMountedMutation'
 import styles from './profile.module.css'
 
 /** 로그아웃 시 기기에 남은 모집글 작성 초안(ieum.draft.*)을 정리합니다. */
@@ -217,6 +220,9 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
   const [preferredArea, setPreferredArea] = useState(profile.preferredArea)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<ProfileField>>({})
   const [isSaving, setIsSaving] = useState(false)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const avatarBusyRef = useRef(false)
+  const mounted = useMountedMutation()
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [history, setHistory] = useState<HistoryState>({ state: 'loading' })
   const localSettings = useDemoProfile(user.id)
@@ -245,7 +251,7 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isSaving || isSigningOut) return
+    if (isSaving || isSigningOut || avatarBusyRef.current) return
 
     const nextErrors = validateProfile({ nickname, bio })
     setFieldErrors(nextErrors)
@@ -263,20 +269,21 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
         preferredCategories: MENU_CATEGORIES.filter((item) => selectedCategories.includes(item)),
         preferredArea: preferredArea.trim(),
       })
+      if (!mounted.current) return
       setSavedProfile(updated)
       setNickname(updated.nickname)
       setBio(updated.bio)
       setPreferredArea(updated.preferredArea)
       toast.show({ tone: 'success', message: '프로필을 저장했어요.' })
     } catch (error) {
-      toast.show({ tone: 'error', message: errorMessage(error, '프로필을 저장하지 못했어요. 다시 시도해 주세요.') })
+      if (mounted.current) toast.show({ tone: 'error', message: errorMessage(error, '프로필을 저장하지 못했어요. 다시 시도해 주세요.') })
     } finally {
-      setIsSaving(false)
+      if (mounted.current) setIsSaving(false)
     }
   }
 
   const handleSignOut = async () => {
-    if (isSigningOut || isSaving) return
+    if (isSigningOut || isSaving || avatarBusyRef.current) return
     setIsSigningOut(true)
     try {
       await repositories.auth.signOut()
@@ -289,7 +296,6 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
   }
 
   const displayName = savedProfile.nickname.trim() || '닉네임 미설정'
-  const avatarInitial = (savedProfile.nickname.trim() || user.email).charAt(0)
   const joinedMonth = formatJoinedMonth(savedProfile.createdAt)
   const readyHistory = history.state === 'ready' ? history : null
 
@@ -301,7 +307,7 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
         <Button
           type="submit"
           form="profile-form"
-          disabled={isSigningOut}
+          disabled={isSigningOut || avatarBusy}
           loading={isSaving}
           loadingText="저장 중…"
           className={styles.save}
@@ -311,9 +317,12 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
       </div>
 
       <Card as="section" padding="md" className={`${styles.card} ${styles.member}`} aria-labelledby="member-name">
-        <span className={styles.avatar} aria-hidden="true">
-          {avatarInitial}
-        </span>
+        <ProfileAvatar
+          className={styles.avatar}
+          name={savedProfile.nickname || user.email}
+          avatarUrl={savedProfile.avatarUrl}
+          alt="공개 프로필 사진"
+        />
         <div className={styles.who}>
           <h2 id="member-name" className={styles.memberName}>
             {displayName}
@@ -350,6 +359,20 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
           </div>
           {localSettings.arrivalStat}
         </dl>
+        <AvatarEditor
+          userId={user.id}
+          profile={savedProfile}
+          disabled={isSaving || isSigningOut}
+          onUpdated={(updated) => setSavedProfile((previous) => ({
+            ...previous,
+            avatarPath: updated.avatarPath,
+            avatarUrl: updated.avatarUrl,
+          }))}
+          onBusyChange={(busy) => {
+            avatarBusyRef.current = busy
+            setAvatarBusy(busy)
+          }}
+        />
       </Card>
 
       <div className={styles.cols}>
@@ -428,7 +451,7 @@ function ProfileForm({ user, profile }: { user: AuthUser; profile: Profile }) {
             <p className={styles.accountText}>로그아웃하면 이 기기에서 다시 로그인해야 해요.</p>
             <Button
               variant="secondary"
-              disabled={isSaving}
+              disabled={isSaving || avatarBusy}
               loading={isSigningOut}
               loadingText="로그아웃 중…"
               onClick={handleSignOut}

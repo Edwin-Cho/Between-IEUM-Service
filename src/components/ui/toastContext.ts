@@ -8,7 +8,7 @@ export interface ToastOptions {
   tone?: ToastTone
   /** 확인·재시도 같은 행동 — 있으면 자동으로 사라지지 않음 */
   action?: { label: string; onClick: () => void }
-  /** 자동으로 사라지기까지(ms). 기본 4000, action 이 있으면 무시 */
+  /** 자동으로 사라지기까지(ms). 성공·안내 기본 4000, 오류 기본 유지, action 이 있으면 무시 */
   duration?: number
 }
 
