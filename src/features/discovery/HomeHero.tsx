@@ -1,4 +1,4 @@
-import { BRAND_HERO } from './studioSceneModel'
+import heroImage from '../../assets/ieum/hero-ieum-together.jpg'
 import styles from './HomeHero.module.css'
 
 export const FEED_TITLE_ID = 'feed-title'
@@ -17,10 +17,15 @@ export function HomeHero() {
         </h1>
         <p className={styles.lead}>원하는 시간과 장소에서 함께 식사해요. 비용은 1/N로.</p>
       </div>
-      <figure className={styles.visual}>
-        <img src={BRAND_HERO} alt="" width={1400} height={800} loading="eager" decoding="async" />
-        <figcaption className={styles.imageCredit}>AI 예시<span className="visually-hidden"> · 실제 회원 사진이 아니에요.</span></figcaption>
-      </figure>
+      <img
+        className={styles.visual}
+        src={heroImage}
+        alt=""
+        width={1200}
+        height={675}
+        loading="eager"
+        decoding="async"
+      />
     </section>
   )
 }

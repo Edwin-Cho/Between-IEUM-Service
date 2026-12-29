@@ -3,13 +3,12 @@ import type { DataSourceMode, MenuCategory } from '../../types/domain'
 const studio = (name: string) => '/demo-media/studio/' + name + '.webp'
 const food = (name: string) => '/demo-media/food/' + name + '.webp'
 
-export const BRAND_HERO = studio('hero-clean-01')
-
-// Editorial examples: not photos of members, actual meetups or businesses.
+// Optional mock-mode gallery; never a replacement for the original brand artwork.
+// These examples are not photos of members, actual meetups or businesses.
 export const STORY_PHOTOS = [
   ...['01','02','03','04'].map(n => ({ src: studio('brunch-' + n), label: '브런치를 함께하는 낮 모임' })),
   ...['01','02','03'].map(n => ({ src: studio('meetup-' + n), label: '저녁 식탁에 둘러앉은 모임' })),
-  ...['02','03','04'].map(n => ({ src: studio('hero-clean-' + n), label: '창가에서 함께하는 식사' })),
+  ...['01','02','03','04'].map(n => ({ src: studio('hero-clean-' + n), label: '창가에서 함께하는 식사' })),
 ] as const
 
 const seedMeetings = new Map<string, readonly [MenuCategory, string, string]>([

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, ButtonLink, EmptyState } from '../components/ui'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import { BrandStory, HowItWorks } from '../features/discovery/BrandStory'
+import { StoryPhotos } from '../features/discovery/StoryPhotos'
 import { FactsBar } from '../features/discovery/FactsBar'
 import { FilterBar, KEYWORD_INPUT_ID } from '../features/discovery/FilterBar'
 import { FEED_TITLE_ID, HomeHero } from '../features/discovery/HomeHero'
@@ -17,7 +18,7 @@ import { useMeetingClock } from '../features/discovery/useMeetingClock'
 import { useCurrentUser } from '../features/discovery/useCurrentUser'
 import { useFeedFilters } from '../features/discovery/useFeedFilters'
 import styles from '../features/discovery/HomeFeed.module.css'
-import { repositories } from '../services'
+import { dataSourceMode, repositories } from '../services'
 import type { Meeting } from '../types/domain'
 
 const CREATE_PATH = '/meetings/new'
@@ -294,6 +295,7 @@ export default function HomePage() {
       <FactsBar meetings={available} />
       <HowItWorks />
       <BrandStory />
+      {dataSourceMode === 'mock' && <StoryPhotos />}
     </div>
   )
 }

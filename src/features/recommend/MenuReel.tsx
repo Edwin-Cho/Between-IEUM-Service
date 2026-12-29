@@ -30,7 +30,7 @@ export function MenuReel({ plan }: { plan: MenuReelPlan }) {
               data-menu-id={item.id}
               data-reel-stop={index === plan.stopIndex ? 'true' : undefined}
             >
-              <MenuCandidateArtwork item={item} className={styles.reelArtwork} compact />
+              <MenuCandidateArtwork item={item} className={styles.reelArtwork} />
               <div className={styles.reelTileBody}>
                 <span className={styles.reelCategory}>{item.category}</span>
                 <span className={styles.reelName}>{item.dishName}</span>
