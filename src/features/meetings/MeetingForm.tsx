@@ -18,6 +18,8 @@ import {
   valuesToDraft,
   type MeetingFormField,
   type MeetingFormValues,
+  type MeetingPrefill,
+  type MeetingPrefillSource,
 } from './meetingFormModel'
 import { CreateGuide } from './CreateGuide'
 import { loadMeetingDraft, meetingDraftKey, removeMeetingDraft, saveMeetingDraft } from './meetingDraft'
@@ -34,23 +36,33 @@ const COST_PRESETS: { label: string; value: string }[] = [
   { label: '미정', value: '' },
 ]
 
+const PREFILL_LABELS: Record<MeetingPrefillSource, string> = {
+  restaurant: '맛집 탐방에서 선택한 식당 정보를 채워 두었어요.',
+  partner: '식당 홍보에서 선택한 매장·혜택 정보를 채워 두었어요.',
+  recommend: '오늘의 메뉴 추천 결과를 채워 두었어요.',
+}
+
 interface MeetingFormProps {
   userId: string
   meeting?: Meeting
+  prefill?: MeetingPrefill | null
 }
 
 /** 동행 모집글 작성 및 수정 폼 */
-export function MeetingForm({ userId, meeting }: MeetingFormProps) {
+export function MeetingForm({ userId, meeting, prefill }: MeetingFormProps) {
   const navigate = useNavigate()
   const toast = useToast()
   const isEditMode = Boolean(meeting)
-  const [initialValues] = useState<MeetingFormValues>(() => (meeting ? valuesFromMeeting(meeting) : EMPTY_VALUES))
+  const [initialValues] = useState<MeetingFormValues>(() =>
+    meeting ? valuesFromMeeting(meeting) : prefill ? prefill.values : EMPTY_VALUES,
+  )
   const draftKey = meetingDraftKey(meeting?.id)
-  const [restoredDraft] = useState(() => loadMeetingDraft(draftKey, userId, initialValues))
+  const [restoredDraft] = useState(() => (prefill ? null : loadMeetingDraft(draftKey, userId, initialValues)))
   const [values, setValues] = useState<MeetingFormValues>(restoredDraft ?? initialValues)
   const [showDraftBanner, setShowDraftBanner] = useState(
     () => restoredDraft !== null && !isSameValues(restoredDraft, initialValues),
   )
+  const [showPrefillBanner, setShowPrefillBanner] = useState(() => !meeting && Boolean(prefill))
   const [hasSubmitted, setHasSubmitted] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [leaveModalOpen, setLeaveModalOpen] = useState(false)
@@ -164,6 +176,25 @@ export function MeetingForm({ userId, meeting }: MeetingFormProps) {
       </h2>
 
       <form className={styles.form} noValidate onSubmit={handleSubmit} aria-labelledby="meeting-form-title">
+        {showPrefillBanner && prefill && (
+          <div role="status" className={styles.draftNotice}>
+            <p className={styles.draftNoticeText}>{PREFILL_LABELS[prefill.source]}</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={styles.draftClear}
+              onClick={() => {
+                removeMeetingDraft(draftKey)
+                setValues(EMPTY_VALUES)
+                setShowPrefillBanner(false)
+                setHasSubmitted(false)
+              }}
+              disabled={isSubmitting}
+            >
+              비우기
+            </Button>
+          </div>
+        )}
         {showDraftBanner && (
           <div role="status" className={styles.draftNotice}>
             <p className={styles.draftNoticeText}>이전에 작성하던 내용을 불러왔어요.</p>

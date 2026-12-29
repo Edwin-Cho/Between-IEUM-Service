@@ -4,7 +4,11 @@ import HomePage from '../pages/HomePage'
 import InsightsPage from '../pages/InsightsPage'
 import MatchesPage from '../pages/MatchesPage'
 import MeetingDetailPage from '../pages/MeetingDetailPage'
+import PartnersPage from '../pages/PartnersPage'
 import ProfilePage from '../pages/ProfilePage'
+import RecommendPage from '../pages/RecommendPage'
+import RestaurantsPage from '../pages/RestaurantsPage'
+import SupportPage from '../pages/SupportPage'
 import { Layout } from './Layout'
 import styles from './PagePlaceholder.module.css'
 
@@ -20,7 +24,7 @@ function NotFound() {
   )
 }
 
-/** 6개 MVP 라우트 (팀장 소유 — 경로 추가·변경은 팀장과 협의) */
+/** 6개 MVP 라우트 + 4개 Phase 2 확장 라우트 */
 const router = createBrowserRouter([
   {
     element: <Layout />,
@@ -31,6 +35,10 @@ const router = createBrowserRouter([
       { path: '/matches', element: <MatchesPage /> },
       { path: '/profile', element: <ProfilePage /> },
       { path: '/insights', element: <InsightsPage /> },
+      { path: '/restaurants', element: <RestaurantsPage /> },
+      { path: '/recommend', element: <RecommendPage /> },
+      { path: '/partners', element: <PartnersPage /> },
+      { path: '/support', element: <SupportPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },

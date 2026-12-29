@@ -32,6 +32,8 @@ function createUnavailableRepositories(): Repositories {
     meetings: repo(),
     chat: repo(['subscribe']),
     analytics: repo([], ['track']), // 이벤트 기록 실패로 화면이 깨지지 않게 조용히 버립니다
+    support: repo(),
+    partners: repo(),
   }
 }
 
