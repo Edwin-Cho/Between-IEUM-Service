@@ -27,6 +27,15 @@ const entries = rows.map(([code, name]) => {
   return { region, leaf: parts.at(-1)!, alias, compact: name.replaceAll(' ', ''), compactAlias: alias.replaceAll(' ', '') }
 })
 
+const districts = entries.map(entry => entry.region).filter(region => region.level === 'district')
+
+/** Each district code prefix owns one city/district row and its dong (catalog
+ * invariant). A parent city may include multiple separately coded district rows. */
+export function regionDistrictPrefixes(parent: RegionChoice): string[] {
+  return districts.filter(row => row.code === parent.code || row.name.startsWith(parent.name + ' '))
+    .map(row => row.code.slice(0, 5))
+}
+
 export function findRegionByCode(code: string): RegionChoice | null {
   return byCode.get(code) ?? null
 }

@@ -37,7 +37,7 @@ test('legacy location is preserved byte for byte for unrelated edit, but changes
   assert.ok(validateMeetingForm({...legacy,place:'다른 장소'},{now,legacyLocation:old.location}).region)
 })
 test('DB 009 whitelist is generated from the exact bundled official rows',()=>{
-  const sql=readFileSync(new URL('../supabase/migrations/009_meeting_region.sql', import.meta.url),'utf8')
+  const sql=readFileSync(new URL('../supabase/migrations/009_meeting_region.sql', import.meta.url),'utf8').replaceAll('\r\n','\n')
   const seed=sql.split('insert into public.meeting_region_catalog(code,name) values\n')[1].split(';\n')[0]
   const db=[...seed.matchAll(/\('([0-9]{10})','((?:[^']|'')*)'\)/g)].map(([,code,name])=>[code,name.replaceAll("''","'")])
   assert.deepEqual(db,rows)

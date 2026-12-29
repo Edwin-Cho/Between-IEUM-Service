@@ -48,6 +48,12 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Keep longer province/district/neighborhood names legible inside the
+ * expanded mobile panel. The collapsed feed header remains the same size. */
+@media (max-width: 479px) {
+  .selects { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (min-width: 768px) {
   .bar {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr);

@@ -2,3 +2,17 @@
 .icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
 .input { padding-left: calc(var(--space-3) + 24px); }
 .empty { padding: var(--space-3); color: var(--color-text-muted); font-size: var(--text-label); }
+
+.input[data-applied='true'] { padding-right: 46px; border-color: var(--color-text); font-weight: var(--weight-semibold); }
+.clear {
+  position: absolute; right: 1px; top: 1px; bottom: 1px; width: 44px;
+  display: grid; place-items: center; font-size: 22px;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted);
+}
+.clear:hover, .clear:focus-visible { background: var(--color-surface-inset); color: var(--color-text); }
+.legacy { display: block; font-size: var(--text-label); font-weight: var(--weight-medium); color: var(--color-text-muted); }
+
+.pickerHint {
+  padding: 6px 10px 8px; font-size: var(--text-label); color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+}
