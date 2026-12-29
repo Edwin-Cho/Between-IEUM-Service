@@ -33,11 +33,11 @@ export const LOCATION_SEPARATOR = ' · '
 
 /** 카카오 지도 검색 응답과 분리된 사용자의 공개 장소 문구만 관리합니다. */
 export function meetingLocationText(values: Pick<MeetingFormValues, 'region' | 'place'>): string {
-  return `${values.region.trim()}${LOCATION_SEPARATOR}${values.place.trim()}`
+  return [values.region.trim(), values.place.trim()].filter(Boolean).join(LOCATION_SEPARATOR)
 }
 
 export function canSetMeetingLocationPin(values: Pick<MeetingFormValues, 'region' | 'place'>): boolean {
-  return Boolean(values.region.trim() && values.place.trim() && !values.region.includes('·')
+  return Boolean(values.region.trim() && !values.region.includes('·')
     && Array.from(meetingLocationText(values)).length <= LOCATION_MAX)
 }
 
@@ -121,8 +121,9 @@ export function unchangedLegacyLocation(values: Pick<MeetingFormValues, 'regionC
 
 export function valuesFromMeeting(meeting: Meeting): MeetingFormValues {
   const meetAt = new Date(meeting.meetAt)
-  const { region, place } = splitLocation(meeting.location)
   const selected = meeting.regionCode ? findRegionByCode(meeting.regionCode) : null
+  const { region, place } = selected && selected.name === meeting.location
+    ? { region: selected.name, place: '' } : splitLocation(meeting.location)
   const known = selected && (!meeting.regionCode || selected.name === region) ? selected : null
   return {
     title: meeting.title,
@@ -184,8 +185,7 @@ export function validateMeetingForm(
   else if (Array.from(values.menuName ?? '').some(c => { const n = c.codePointAt(0)!; return n < 32 || (n >= 127 && n < 160) })) errors.menuName = '메뉴 이름에 줄바꿈이나 제어 문자를 넣을 수 없어요.'
   const legacy = unchangedLegacyLocation(values, options.legacyLocation)
   if (!selectedMeetingRegion(values) && !legacy) errors.region = '공식 지역 목록에서 지역을 선택해 주세요.'
-  if (!values.place.trim() && !legacy) errors.place = '장소를 입력해 주세요.'
-  else if (!legacy && Array.from(meetingLocationText(values)).length > LOCATION_MAX) {
+  if (!legacy && Array.from(meetingLocationText(values)).length > LOCATION_MAX) {
     errors.place = `지역과 장소를 합해 ${LOCATION_MAX}자 이내로 입력해 주세요.`
   } else if (options.locationPin && !meetingLocationPinForValues(values, options.locationPin)) {
     errors.place = '지도 위치를 다시 선택하거나 지도 연결을 해제해 주세요.'

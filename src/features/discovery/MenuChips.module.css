@@ -1,35 +1,33 @@
-/* 모바일: 가로 스크롤(페이지는 넘치지 않음) / 768px+: 줄바꿈 */
-.scroller {
-  min-width: 0;
-  max-width: none;
-  /* 첫·끝 칩의 포커스 링이 잘리지 않게 여백을 두고, 같은 만큼 바깥으로 당겨 칩을 피드 제목·카드의 왼쪽 선에 맞춤 */
-  margin-inline: -12px;
-  padding: 6px var(--space-3);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-padding-inline: 12px;
-  scrollbar-width: none;
-}
-
-.scroller::-webkit-scrollbar {
-  display: none;
-}
-
+/* Keep the selection marker within the control; never introduce lateral page scrolling. */
 .chips {
   position: relative;
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
-  width: max-content;
+  padding-block: 6px;
 }
+.groupLabel { color: var(--color-text-muted); font-size: var(--text-label); font-weight: var(--weight-medium); }
+.chip:active { transform: scale(.965); }
 
-/* 포커스로 스크롤될 때 칩 양옆에 링(5px)보다 넓은 여유를 둠 */
-.chip {
-  scroll-margin-inline: 12px;
+.chips[data-compact='true'] { flex-wrap: nowrap; gap: 5px; }
+.chips[data-compact='true'] > .chip { min-width: 44px; padding-inline: 17px 9px; }
+.more { position: relative; flex: 0 1 96px; min-width: 82px; }
+.more label {
+  position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
 }
-
-.chip:active {
-  transform: scale(0.965);
+.more button[role='combobox'] {
+  justify-content: center; gap: 3px; min-height: var(--target-min);
+  padding: 4px 7px; border-radius: var(--radius-pill); background: var(--color-surface);
+  color: var(--color-text); border: 1px solid var(--color-control-border); box-shadow: none;
+  font-size: var(--text-label); font-weight: var(--weight-medium);
 }
+.more button svg { width: 14px; height: 14px; }
+.more[data-overflow-active='true'] button { color: var(--color-surface); background: var(--color-text); border-color: var(--color-text); }
+.more[data-overflow-active='true'] button svg { color: inherit; }
+.more button[aria-expanded='true'] { outline: 2px solid var(--color-action); outline-offset: 1px; }
 
 /* The underline moves between unchanged-size pills; the pressed chip itself
    always retains the full-contrast selected background during the transition. */
@@ -65,15 +63,4 @@
 
 @media (forced-colors: active) {
   .indicator::after { forced-color-adjust: none; background: Highlight; }
-}
-
-@media (min-width: 768px) {
-  .scroller {
-    overflow-x: visible;
-  }
-
-  .chips {
-    flex-wrap: wrap;
-    width: auto;
-  }
 }

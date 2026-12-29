@@ -37,11 +37,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect.poll(() => new URL(page.url()).searchParams.get('menu')).toBe('삼겹살')
     await expect.poll(() => offset(menuIndicator)).not.toBe(initialMenuX)
 
-    const other = menuTab(page).getByRole('button', { name: '기타', exact: true })
-    await other.focus()
-    await page.keyboard.press('Enter')
-    await expect(other).toBeFocused()
-    await expect(other).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 })
+    if (viewport.width < 768) {
+      const more = menuTab(page).getByRole('combobox', { name: '전체 메뉴', exact: true })
+      await more.focus()
+      await more.press('Enter')
+      await more.press('End')
+      await more.press('Enter')
+      await expect(more).toBeFocused()
+      await expect(more).toContainText('기타')
+    } else {
+      const other = menuTab(page).getByRole('button', { name: '기타', exact: true })
+      await other.focus()
+      await page.keyboard.press('Enter')
+      await expect(other).toBeFocused()
+      await expect(other).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 })
+    }
     await expect.poll(() => new URL(page.url()).searchParams.get('menu')).toBe('기타')
     await fitsViewport(page)
 

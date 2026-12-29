@@ -34,6 +34,12 @@ async function savedPhoto(page, id = 'user-demo') {
 
 test('synthetic profile photo preview, cancel, explicit save, reload, replace, invalid input and remove', async ({ page }) => {
   await signIn(page)
+  for(const width of [320,360,390,430,768]){
+    await page.setViewportSize({width,height:844})
+    await expect(page.getByText(/8,192px 이하.*2,000만 픽셀 이하.*256 × 256px WebP.*512 KiB/)).toBeVisible()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  }
+  await page.setViewportSize({width:390,height:844})
   const red = await syntheticPng(page, '#cc4433')
   const blue = await syntheticPng(page, '#3259b5')
   const preview = page.getByAltText('저장 전 원형 프로필 사진 미리보기')
@@ -71,7 +77,7 @@ test('synthetic profile photo preview, cancel, explicit save, reload, replace, i
   await expect(preview).toHaveCount(0)
   expect(await savedPhoto(page)).toEqual(replacement)
   await photoInput(page).setInputFiles({ name: 'oversized.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) })
-  await expect(page.getByText('사진 파일은 10MB 이하만 사용할 수 있어요.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').filter({hasText:/10,485,761바이트.*10 MiB/})).toBeVisible()
   expect(await savedPhoto(page)).toEqual(replacement)
 
   await page.getByRole('button', { name: '사진 삭제', exact: true }).click()

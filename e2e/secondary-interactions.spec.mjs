@@ -30,8 +30,8 @@ test('restaurant map and list selection work via keyboard, then reset feeds actu
   await pin.focus()
   await page.keyboard.press('Enter')
   await expect(mapAction).toBeFocused()
-  await page.getByRole('button', { name: '지도 숨기기', exact: true }).click()
-  await expect(map).toBeHidden()
+  await expect(page.getByRole('button', { name: '지도 숨기기', exact: true })).toHaveCount(0)
+  await expect(map).toBeVisible()
 
   await page.locator('#restaurant-keyword').fill('NO_RESULT_UX_TEST')
   await page.getByRole('button', { name: '검색', exact: true }).click()
@@ -80,7 +80,20 @@ test('partner disclosure, persistent filter tokens and explicit status confirmat
   await expect.poll(status).toBe('CLOSED')
   await expect(owner).toBeHidden()
   await page.getByRole('button', { name: '필터', exact: true }).click()
-  await page.getByRole('button', { name: '종료된 내 홍보도 보기', exact: true }).click()
+  const showEnded = page.getByRole('button', { name: '종료된 내 홍보도 보기', exact: true })
+  await expect(showEnded).toBeVisible()
+  // Opening must expose the entire touch target immediately, with no clipping
+  // transition that could consume a legitimate first tap.
+  expect(await showEnded.evaluate(button => {
+    const panel = button.closest('#partner-extra-filters')
+    const b = button.getBoundingClientRect(), p = panel.getBoundingClientRect()
+    return b.height >= 44 && b.top >= p.top && b.bottom <= p.bottom + 1 &&
+      !panel.getAnimations().some(a => a.transitionProperty === 'grid-template-rows' && a.playState === 'running')
+  })).toBe(true)
+  await expect(showEnded).toHaveAttribute('aria-pressed', 'false')
+  await showEnded.click()
+  await expect(showEnded).toHaveAttribute('aria-pressed', 'true')
+  await expect(owner).toBeVisible()
   await owner.getByRole('button', { name: '재개', exact: true }).click()
   dialog = page.getByRole('dialog', { name: '홍보를 다시 열까요?' })
   await dialog.getByRole('button', { name: '재개 확정', exact: true }).click()

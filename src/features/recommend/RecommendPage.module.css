@@ -72,13 +72,19 @@
   word-break: keep-all;
 }
 
-.locationNotice {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-label);
-  line-height: 1.55;
-  word-break: keep-all;
+.discoveryLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: .18em;
 }
+
+.drawButton { width: min(100%, 15rem); }
+.drawSpinner { animation: drawSpin .8s linear infinite; }
+@keyframes drawSpin { to { transform: rotate(1turn); } }
 
 .layout {
   display: grid;
@@ -170,7 +176,6 @@
   display: grid;
   min-width: 0;
   gap: var(--space-5);
-  scroll-margin-block: 70px 96px;
 }
 
 .optionsToggle:disabled {
@@ -542,6 +547,7 @@
   .resultRevealed,
   .winBadge,
   .reelTrack,
+  .drawSpinner,
   .reelLive span,
   .reelFocus,
   .reelProgress::after {
@@ -559,5 +565,6 @@
   .page, .layout, .resultArea { gap: var(--space-4); }
   .formCard { gap: var(--space-3); }
   .submitRow > :first-child { width: 100%; }
-  .resultCard, .historyCard { scroll-margin-block: 70px 96px; }
+  .formCard { min-width: 0; }
+  .sectionLabel, .dishTitle, .reason { overflow-wrap: anywhere; }
 }

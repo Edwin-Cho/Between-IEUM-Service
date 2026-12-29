@@ -25,7 +25,8 @@ test('menu gallery discloses AI examples, loads four distinct dishes per cuisine
   }
   expect(seen.size).toBe(24)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-  await page.getByRole('tab', { name: '내 위치로 식당 찾기' }).click()
+  await page.getByRole('link', { name: '맛집 탐방으로', exact: true }).click()
+  await expect(page).toHaveURL(/\/restaurants$/)
   await expect(page.locator('img[src^="/demo-media/food/"],img[src^="/demo-media/menu-sets/"]')).toHaveCount(0)
 })
 
@@ -74,7 +75,8 @@ for (const [category,slug] of categories) {
     await page.emulateMedia({reducedMotion:'reduce'})
     await page.getByRole('button',{name:'다른 메뉴 다시 뽑기'}).click()
     expect(await verify()).not.toBe(first)
-    await page.getByRole('tab',{name:'내 위치로 식당 찾기'}).click()
+    await page.getByRole('link', { name: '맛집 탐방으로', exact: true }).click()
+    await expect(page).toHaveURL(/\/restaurants$/)
     await expect(page.locator('img[src^="/demo-media/menu-sets/"]')).toHaveCount(0)
   })
 }

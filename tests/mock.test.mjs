@@ -159,3 +159,13 @@ test('legacy and canonical meeting district names share the same home region fil
     assert.ok(ids.includes(old.id) && ids.includes('canonical-region-fixture'))
   }
 })
+
+test('public discovery excludes ended records but history and original storage remain unchanged', async () => {
+  const db = createSeedDatabase(), source=db.meetings[0]
+  const future=new Date(Date.now()+86400000).toISOString(), past=new Date(Date.now()-1000).toISOString()
+  db.meetings=[['visible-open','OPEN',future],['visible-full','FULL',future],['hidden-closed','CLOSED',future],['hidden-expired','OPEN',past]].map(([id,status,meetAt])=>({...source,id,status,meetAt}))
+  local.setItem(dbKey,JSON.stringify(db))
+  assert.deepEqual((await repos.meetings.list({discoverableOnly:true})).map(m=>m.id).sort(),['visible-full','visible-open'])
+  assert.deepEqual((await repos.meetings.list()).map(m=>m.id).sort(),['hidden-closed','hidden-expired','visible-full','visible-open'])
+  assert.equal(JSON.parse(local.getItem(dbKey)).meetings.length,4)
+})

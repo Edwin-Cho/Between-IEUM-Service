@@ -97,7 +97,8 @@ for (const width of [390, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     // The fix is only for discovery; the two brand images remain in their slots.
     await expect(page.locator('section[aria-labelledby="home-hero-title"] img')).toHaveAttribute('src', /hero-ieum-together/)
-    await expect(page.locator('section[aria-labelledby="story-title"] img')).toHaveAttribute('src', /mascot-welcome/)
+    await expect(page.locator('section[aria-labelledby="story-title"]')).toHaveCount(0)
+    await expect(page.getByRole('link',{name:'이용 안내',exact:true}).filter({visible:true}).first()).toBeVisible()
   })
 
   test('home distinguishes an unknown search from an empty official region, restores legacy links, clears only region (' + width + 'px)', async ({ page }) => {

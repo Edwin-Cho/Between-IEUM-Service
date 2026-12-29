@@ -55,6 +55,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.scrollGuide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-badge);
+  line-height: 1.45;
+}
+.scrollGuide strong { color: var(--color-text); }
+.log[data-scrollable] { overscroll-behavior-y: contain; }
+.log:focus-visible { outline: 2px solid var(--color-action); outline-offset: -2px; }
+
 /* 목록 + "새 메시지" 버튼을 겹쳐 놓는 틀 */
 .logWrap {
   position: relative;
@@ -65,7 +80,8 @@
 .log {
   position: relative;
   min-height: 180px;
-  max-height: min(420px, max(180px, calc(100dvh - 410px)));
+  max-height: clamp(180px, 46dvh, 420px);
+  scrollbar-gutter: stable;
   overflow-y: auto;
   padding: var(--space-4);
   background: var(--color-bg);

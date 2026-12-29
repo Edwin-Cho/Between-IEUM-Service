@@ -16,7 +16,7 @@ function textAt(bytes: Uint8Array, offset: number, length: number): string {
 function validSize(width: number, height: number): ImageSize {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 ||
       width > MAX_EDGE || height > MAX_EDGE || width * height > MAX_PIXELS) {
-    throw new Error('이미지는 가로·세로 8,192픽셀 이하, 2,000만 픽셀 이하만 사용할 수 있어요.')
+    throw new Error(`선택한 사진은 ${width.toLocaleString('ko-KR')} × ${height.toLocaleString('ko-KR')}픽셀이에요. 가로·세로 각각 8,192픽셀 이하, 전체 2,000만 픽셀 이하로 줄여 주세요.`)
   }
   return { width, height }
 }
@@ -110,8 +110,9 @@ export async function inspectAvatarInput(file: Blob): Promise<ImageSize> {
   if (!ACCEPTED_TYPES.has(file.type)) {
     throw new Error('JPG, PNG, WebP 사진만 선택할 수 있어요.')
   }
-  if (!file.size || file.size > AVATAR_MAX_INPUT_BYTES) {
-    throw new Error('사진 파일은 10MB 이하만 사용할 수 있어요.')
+  if (!file.size) throw new Error('선택한 사진 파일이 비어 있어요. 원본 사진을 다시 선택해 주세요.')
+  if (file.size > AVATAR_MAX_INPUT_BYTES) {
+    throw new Error(`선택한 사진은 ${file.size.toLocaleString('ko-KR')}바이트로 최대 10 MiB(10,485,760바이트)를 넘었어요. 사진을 줄인 후 다시 선택해 주세요.`)
   }
   const buffer = await file.arrayBuffer()
   const bytes = new Uint8Array(buffer)

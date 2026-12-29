@@ -151,7 +151,7 @@ export function AvatarEditor({ userId, profile, disabled, onUpdated, onBusyChang
               ? '체험 모드에서는 이 브라우저에만 저장돼요. 실제 서비스에서 등록한 사진은 다른 사람과 사진 링크를 아는 사람도 볼 수 있어요.'
               : '공개 프로필 사진이에요. 다른 회원이나 사진 링크를 아는 사람도 볼 수 있어요. 얼굴 사진이 아니어도 괜찮아요.'}
           </p>
-          <p className={styles.hint}>JPG · PNG · 정적 WebP, 최대 10MB. 가운데를 정사각형으로 잘라 저장해요.</p>
+          <p id={titleId + '-limits'} className={styles.hint}>JPG · PNG · 정적 WebP, 최대 10 MiB. 가로·세로 각각 8,192px 이하, 전체 2,000만 픽셀 이하예요. 가운데를 정사각형으로 잘라 256 × 256px WebP(최대 512 KiB)로 저장해요.</p>
         </div>
         <div ref={chooseRef} className={styles.actions}>
           <input
@@ -164,6 +164,7 @@ export function AvatarEditor({ userId, profile, disabled, onUpdated, onBusyChang
             onChange={chooseFile}
           />
           <Button
+            aria-describedby={titleId + '-limits'}
             data-avatar-choose
             variant="secondary"
             size="sm"

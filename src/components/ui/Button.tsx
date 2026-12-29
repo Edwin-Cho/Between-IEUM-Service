@@ -49,7 +49,7 @@ export function Button({
       type={type}
       className={classNames(variant, size, fullWidth, className)}
       disabled={disabled || loading}
-      aria-busy={loading || undefined}
+      aria-busy={loading || rest['aria-busy']}
     >
       <span className={styles.content} data-centered-idle={canLoad && !icon && !loading ? 'true' : undefined}>
         {(icon || canLoad) && (

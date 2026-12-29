@@ -5,7 +5,8 @@
 .track button[aria-pressed=true]{color:var(--color-action);font-weight:700}
 .track button:active{transform:scale(.96)}
 .indicator{position:absolute;top:0;left:0;z-index:-1;pointer-events:none;opacity:0;background:var(--color-surface);border:1px solid var(--color-action);border-radius:var(--radius-pill);width:var(--indicator-w,0);height:var(--indicator-h,0);transform:translate3d(var(--indicator-x,0),var(--indicator-y,0),0);transition:transform 220ms var(--ease-out),width 220ms var(--ease-out)}
-@media(max-width:479px){.wrapper{gap:4px 6px}.track button{min-height:36px;padding:4px 8px}}
+@media(max-width:479px){.wrapper{gap:4px 6px}.track button{min-height:var(--target-min);padding:4px 8px}}
+@media(min-width:480px) and (max-width:767px){.track button{min-height:var(--target-min)}}
 @media(hover:hover){.track button:not([aria-pressed=true]):hover{color:var(--color-text)}}
 @media(prefers-reduced-motion:reduce){.indicator,.track button{transition:none}.track button:active{transform:none}}
 @media(forced-colors:active){.track button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}}

@@ -197,7 +197,7 @@ export function MeetingLocationPicker({
     <section className={styles.picker} aria-label="카카오 장소 연결">
       <div className={styles.intro}>
         <strong>카카오 지도 연결 (선택)</strong>
-        <p>장소명과 상세 주소는 직접 알고 있는 공개 장소 정보를 입력해 주세요. 연결한 핀이나 장소 링크는 다른 이용자에게 공개됩니다. 장소 링크의 지도 표시에는 직접 입력한 지역·장소를 카카오 검색에 사용할 수 있어요.</p>
+        {key && <p>지도에서 핀을 먼저 찍거나 장소 링크를 연결하세요. 링크를 지도에 표시할 때는 입력한 지역·장소로 카카오를 검색해요.</p>}
       </div>
       {value && (
         <div className={styles.saved} role="status">
@@ -234,7 +234,7 @@ export function MeetingLocationPicker({
       )}
       {!key && (
         <p className={styles.notice} role="status">
-          지도 검색을 지금 사용할 수 없어요. 위 지역·장소를 직접 입력하면 모임을 등록할 수 있어요.
+          지도 검색을 지금 사용할 수 없어요. 아래에서 지역을 검색해 선택하면 지도 없이도 등록할 수 있어요.
         </p>
       )}
       {key && !mode && (

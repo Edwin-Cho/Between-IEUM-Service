@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import { Button, Card, Input } from '../../components/ui'
 import { RegionPicker } from '../regions/RegionPicker'
@@ -13,13 +13,15 @@ export interface FilterBarProps {
   values: Record<FilterKey, string>
   regionNames: string[]
   today: string
+  expanded: boolean
+  onExpandedChange: (value: boolean) => void
+  onRegionSearchEdit: () => void
   onKeywordChange: (value: string) => void
   onChange: (key: FilterKey, value: string) => void
 }
 export const KEYWORD_INPUT_ID = 'home-filter-q'
 
-export function FilterBar({ keyword, values, regionNames, today, onKeywordChange, onChange }: FilterBarProps) {
-  const [open, setOpen] = useState(false)
+export function FilterBar({ keyword, values, regionNames, today, expanded: open, onExpandedChange: setOpen, onRegionSearchEdit, onKeywordChange, onChange }: FilterBarProps) {
   const panelId = useId()
   const applied = Number(Boolean(values.region)) + Number(Boolean(values.date))
   const region = findRegionByName(values.region)
@@ -36,6 +38,7 @@ export function FilterBar({ keyword, values, regionNames, today, onKeywordChange
       {selected && !open && <span className={styles.summary}>선택한 조건: {selected}</span>}
       <div id={panelId} className={styles.selects + (open ? ' ' + styles.open : '')}>
         <RegionPicker id="home-filter-region" label="지역" value={region?.code ?? ''} clearOnEdit={false}
+          onQueryEdit={onRegionSearchEdit}
           placeholder="전체 지역 · 구/동 검색" hint="지역명을 입력하고 목록에서 선택하면 적용돼요."
           browse={{ existingNames: regionNames, selectedName: values.region, onChooseLegacy: label => onChange('region', label) }}
           onChange={choice => onChange('region', choice?.name ?? '')} />
