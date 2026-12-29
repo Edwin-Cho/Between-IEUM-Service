@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Copy, ExternalLink, LocateFixed, MapPin, Phone, Plus, Search, Utensils } from 'lucide-react'
-import { Badge, Button, ButtonLink, Card, Chip, EmptyState, Input, Select, Skeleton, useToast } from '../components/ui'
+import { Badge, Button, ButtonLink, Card, Chip, EmptyState, FilterSelect, Input, Skeleton, useToast } from '../components/ui'
 import { dataSourceMode } from '../services'
 import { MENU_CATEGORIES, type MenuCategory } from '../types/domain'
 import {
@@ -465,7 +465,7 @@ export default function RestaurantsPage() {
 
       <Card as="section" padding="md" className={styles.controls} aria-label="맛집 검색 필터">
         <div className={styles.locationRow}>
-        <Select
+        <FilterSelect
           id="restaurant-district"
           label="검색 권역"
           options={[
@@ -473,8 +473,8 @@ export default function RestaurantsPage() {
             ...(coords.districtId === null ? [{ value: '', label: '내 위치' }] : []),
           ]}
           value={coords.districtId ?? ''}
-          onChange={(event) => {
-            const district = SEOUL_DISTRICTS.find((item) => item.id === event.target.value)
+          onValueChange={(value) => {
+            const district = SEOUL_DISTRICTS.find((item) => item.id === value)
             if (district) handleSelectDistrict(district)
           }}
         />
