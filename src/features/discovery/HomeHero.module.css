@@ -54,12 +54,19 @@
 }
 
 .visual {
+  position: relative;
   justify-self: end;
   width: 100%;
+  margin: 0;
+  overflow: hidden;
   height: auto;
-  -webkit-mask-image: radial-gradient(ellipse 72% 70% at 50% 50%, #000 62%, transparent 100%);
-  mask-image: radial-gradient(ellipse 72% 70% at 50% 50%, #000 62%, transparent 100%);
+  aspect-ratio: 7 / 4;
+  object-fit: cover;
+  border-radius: var(--radius-photo);
 }
+
+.visual img { display: block; width: 100%; height: auto; }
+.imageCredit { position: absolute; right: 5px; bottom: 5px; padding: 1px 5px; border-radius: 5px; color: #fff; background: #30251ee0; font-size: 10px; line-height: 1.5; }
 
 @media (min-width: 768px) {
   .hero {

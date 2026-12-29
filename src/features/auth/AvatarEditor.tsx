@@ -4,6 +4,8 @@ import { Button, Modal } from '../../components/ui'
 import { dataSourceMode, repositories } from '../../services'
 import type { Profile } from '../../types/domain'
 import { prepareAvatarImage } from './avatarImage'
+import { DemoPortraitPicker } from './demo/DemoPortraitPicker'
+import { loadDemoPortrait } from './demo/demoPortraits'
 import { useMountedMutation } from './useMountedMutation'
 import styles from './AvatarEditor.module.css'
 
@@ -66,17 +68,23 @@ export function AvatarEditor({ userId, profile, disabled, onUpdated, onBusyChang
     focusChoose()
   }
 
-  async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
+  function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     // Clear the native input so the same file can be picked again after cancel/rejection.
     event.target.value = ''
-    if (!file || disabled || mutationLock.current) return
+    if (file) void preparePreview(() => file)
+  }
+
+  async function preparePreview(load: () => Blob | Promise<Blob>) {
+    if (disabled || mutationLock.current) return
     const request = ++lifetime.current.revision
     clearPreview()
     setError('')
     setNotice('')
     setPreparing(true)
     try {
+      const file = await load()
+      if (!mounted.current || request !== lifetime.current.revision) return
       const blob = await prepareAvatarImage(file)
       if (!mounted.current || request !== lifetime.current.revision) return
       const url = URL.createObjectURL(blob)
@@ -172,6 +180,10 @@ export function AvatarEditor({ userId, profile, disabled, onUpdated, onBusyChang
           )}
         </div>
       </div>
+
+      {dataSourceMode === 'mock' && (
+        <DemoPortraitPicker disabled={busy} onChoose={(number) => void preparePreview(() => loadDemoPortrait(number))} />
+      )}
 
       {preparing && (
         <div className={styles.previewRow}>

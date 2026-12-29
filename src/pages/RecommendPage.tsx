@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Compass, Plus, RefreshCw, Sparkles } from 'lucide-react'
-import { Badge, Button, ButtonLink, Card, CategoryArtwork, Chip, EmptyState, SegmentedTabs } from '../components/ui'
+import { Badge, Button, ButtonLink, Card, Chip, EmptyState, SegmentedTabs } from '../components/ui'
 import { MENU_CATEGORIES, type MenuCategory } from '../types/domain'
 import {
   BUDGET_OPTIONS,
@@ -13,6 +13,8 @@ import {
   type MenuCandidate,
   type PartySizeOption,
 } from '../features/recommend/menuCatalog'
+import { FoodPhotoGallery } from '../features/recommend/FoodPhotoGallery'
+import { MenuCandidateArtwork } from '../features/recommend/MenuCandidateArtwork'
 import { MenuReel, MenuRevealCelebration } from '../features/recommend/MenuReel'
 import { MENU_REEL_DURATION_MS, planMenuDraw, type MenuReelPlan } from '../features/recommend/menuReelModel'
 import styles from '../features/recommend/RecommendPage.module.css'
@@ -301,7 +303,7 @@ export default function RecommendPage() {
           ) : current ? (
             <Card key={revealKey} padding="none" className={`${styles.resultCard} ${freshDraw ? styles.resultRevealed : ''}`} data-testid="menu-result" data-menu-id={current.id}>
               <div className={styles.artworkWrap}>
-                <CategoryArtwork category={current.category} className={styles.artwork} loading="eager" />
+                <MenuCandidateArtwork item={current} className={styles.artwork} />
                 {freshDraw && <MenuRevealCelebration />}
               </div>
               <div className={styles.resultBody}>
@@ -367,6 +369,7 @@ export default function RecommendPage() {
             </Card>
           )}
         </section>
+        <FoodPhotoGallery />
       </div>
       )} />
     </div>

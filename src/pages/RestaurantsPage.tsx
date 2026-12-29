@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Copy, ExternalLink, LocateFixed, MapPin, Phone, Plus, Search, Utensils } from 'lucide-react'
 import { Badge, Button, ButtonLink, Card, Chip, EmptyState, FilterSelect, Input, Skeleton, useToast } from '../components/ui'
+import { sampleVenuePhoto } from '../features/discovery/studioSceneModel'
 import { dataSourceMode } from '../services'
 import { MENU_CATEGORIES, type MenuCategory } from '../types/domain'
 import {
@@ -626,6 +627,7 @@ export default function RestaurantsPage() {
             {results.map((item) => {
               const highlighted = selectedId === item.id
               const copied = copiedId === item.id
+              const venuePhoto = sampleVenuePhoto(dataSourceMode, usingSample, item.id)
               const safePlaceUrl = normalizeKakaoPlaceUrl(item.placeUrl)
               return (
                 <Card
@@ -635,6 +637,10 @@ export default function RestaurantsPage() {
                   padding="md"
                   className={`${styles.card} ${highlighted ? styles.cardHighlighted : ''}`}
                 >
+                  {venuePhoto && <div className={styles.samplePhoto}>
+                    <img src={venuePhoto} width={1400} height={800} alt="식당 실내 분위기 예시" loading="lazy" decoding="async" />
+                    <span>AI 예시 · 실제 매장 아님</span>
+                  </div>}
                   <div className={styles.cardTop}>
                     <div className={styles.cardBadges}>
                       <Badge variant="open">{item.category}</Badge>
