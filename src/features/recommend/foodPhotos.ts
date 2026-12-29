@@ -39,14 +39,6 @@ export const FOOD_PHOTO_GROUPS = [
 ] as const
 
 export type FoodPhoto = (typeof FOOD_PHOTO_GROUPS)[number]['photos'][number]
-export type FoodPhotoSlug = FoodPhoto['slug']
-
-const photos: readonly FoodPhoto[] = FOOD_PHOTO_GROUPS.flatMap<FoodPhoto>((group) => group.photos)
-
-export function findFoodPhoto(slug?: FoodPhotoSlug) {
-  return slug ? photos.find((photo) => photo.slug === slug) : undefined
-}
-
 export function foodPhotoUrl(photo: FoodPhoto) {
   return `/demo-media/food/${photo.slug}.webp`
 }

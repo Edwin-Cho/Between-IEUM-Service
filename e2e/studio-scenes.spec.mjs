@@ -1,9 +1,25 @@
 import { test, expect } from '@playwright/test'
 
-test('home and seed detail show the same sample; the brand album is manual and attributed', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.locator('img[src="/demo-media/studio/hero-clean-01.webp"]')).toBeVisible()
-  await expect(page.locator('figure').filter({ has: page.locator('img[src="/demo-media/studio/hero-clean-01.webp"]') }).getByText(/AI 예시/)).toBeVisible()
+test('original brand mascots stay intact on mobile and desktop; the sample album is independent', async ({ page }) => {
+  for (const viewport of [{width:360,height:800},{width:1440,height:900}]) {
+    await page.setViewportSize(viewport)
+    await page.goto('/')
+    const hero = page.locator('section[aria-labelledby="home-hero-title"]')
+    const story = page.locator('section[aria-labelledby="story-title"]')
+    const image = hero.locator('img')
+    const mascot = story.locator('img')
+    for (const [pic,source] of [[image,/hero-ieum-together(?:-[a-zA-Z0-9_]+)?\.jpg/],[mascot,/mascot-welcome(?:-[a-zA-Z0-9_]+)?\.jpg/]]) {
+      await expect(pic).toHaveAttribute('src',source)
+      await pic.scrollIntoViewIfNeeded()
+      await expect.poll(()=>pic.evaluate(n=>n.complete && n.naturalWidth>0)).toBe(true)
+    }
+    await expect(hero.locator('img[src*="/demo-media/"],figure')).toHaveCount(0)
+    await expect(story.locator('img[src*="/demo-media/"],figure')).toHaveCount(0)
+    await expect(page.locator('figure[aria-label="이음 모임 분위기 사진첩"]')).toHaveCount(0)
+    await expect(page.getByRole('button',{name:/체험용 모임 사진첩/})).toHaveAttribute('aria-expanded','false')
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
+  }
+  await page.getByRole('button',{name:/체험용 모임 사진첩/}).click()
   const first = page.locator('li').filter({ has: page.locator('a[href="/meetings/meeting-1"]') })
   const cardImage=first.locator('img')
   await expect(cardImage).toHaveAttribute('src','/demo-media/food/samgyeopsal.webp')

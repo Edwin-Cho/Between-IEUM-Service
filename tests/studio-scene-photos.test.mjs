@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BRAND_HERO, STORY_PHOTOS, sampleVenuePhoto, seedMeetingPhoto } from '../src/features/discovery/studioSceneModel.ts'
+import { STORY_PHOTOS, sampleVenuePhoto, seedMeetingPhoto } from '../src/features/discovery/studioSceneModel.ts'
 
 test('only explicitly known mock records receive synthetic imagery', () => {
   for (const [mode, isSample, id] of [['supabase', true, 'sample-gn-1'], ['mock', false, 'sample-gn-1'], ['mock', true, 'unknown']]) {
@@ -14,7 +14,7 @@ test('only explicitly known mock records receive synthetic imagery', () => {
 })
 
 test('all 15 Studio visuals resolve to locally bundled WebPs', () => {
-  const scenes = new Set([BRAND_HERO, ...STORY_PHOTOS.map(p => p.src)])
+  const scenes = new Set(STORY_PHOTOS.map(p => p.src))
   for (const district of ['gn', 'ss', 'ej', 'hd', 'sc']) {
     for (let n=1; n<=3; n++) scenes.add(sampleVenuePhoto('mock',true,`sample-${district}-${n}`))
   }
