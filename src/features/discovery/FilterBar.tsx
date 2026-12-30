@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import { Button, Card, Input } from '../../components/ui'
 import { RegionPicker } from '../regions/RegionPicker'
@@ -9,6 +9,7 @@ import styles from './FilterBar.module.css'
 export type FilterKey = 'menu' | 'region' | 'date' | 'status'
 
 export interface FilterBarProps {
+  locationTools?: ReactNode
   keyword: string
   values: Record<FilterKey, string>
   regionNames: string[]
@@ -21,7 +22,7 @@ export interface FilterBarProps {
 }
 export const KEYWORD_INPUT_ID = 'home-filter-q'
 
-export function FilterBar({ keyword, values, regionNames, today, expanded: open, onExpandedChange: setOpen, onRegionSearchEdit, onKeywordChange, onChange }: FilterBarProps) {
+export function FilterBar({ locationTools, keyword, values, regionNames, today, expanded: open, onExpandedChange: setOpen, onRegionSearchEdit, onKeywordChange, onChange }: FilterBarProps) {
   const panelId = useId()
   const applied = Number(Boolean(values.region)) + Number(Boolean(values.date))
   const region = findRegionByName(values.region)
@@ -44,6 +45,7 @@ export function FilterBar({ keyword, values, regionNames, today, expanded: open,
           onChange={choice => onChange('region', choice?.name ?? '')} />
         <DateCalendar value={values.date} today={today} onChange={(day) => onChange('date', day)} />
       </div>
+      {locationTools}
     </Card>
   )
 }

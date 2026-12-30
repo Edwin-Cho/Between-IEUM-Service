@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, ButtonLink, EmptyState } from '../components/ui'
-import { LocateFixed } from 'lucide-react'
+import { HomeRegionTools } from '../features/discovery/HomeRegionTools'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import { FilterBar, KEYWORD_INPUT_ID } from '../features/discovery/FilterBar'
 import { FEED_TITLE_ID, HomeHero } from '../features/discovery/HomeHero'
@@ -18,7 +18,8 @@ import { useFeedFilters } from '../features/discovery/useFeedFilters'
 import { useHomeRegion } from '../features/discovery/useHomeRegion'
 import { useCallback } from 'react'
 import styles from '../features/discovery/HomeFeed.module.css'
-import { repositories } from '../services'
+import { dataSourceMode, repositories } from '../services'
+import { DemoMeetingGallery } from '../features/discovery/DemoMeetingGallery'
 import type { Meeting } from '../types/domain'
 
 const CREATE_PATH = '/meetings/new'
@@ -226,23 +227,8 @@ export default function HomePage() {
           )}
         </div>
 
-        <div className={styles.filterArea}>
-        <div className={styles.locationChoice}>
-          <div className={styles.locationText}>
-            <span className={styles.locationTitle}><LocateFixed size={16} aria-hidden="true" /> <strong>지역 기준</strong></span>
-            <span role="status" className={styles.locationStatus}>{localRegion.message}</span>
-          </div>
-          {localRegion.available && <Button variant="secondary" size="sm"
-            onClick={localRegion.busy ? localRegion.stopLocation : localRegion.useLocation}>
-            {localRegion.busy ? '위치 확인 취소' : '내 위치 사용'}
-          </Button>}
-          {(localRegion.available || localRegion.defaultEnabled) && <label className={styles.locationPreference}>
-            <input type="checkbox" checked={localRegion.defaultEnabled} onChange={e=>localRegion.chooseDefault(e.target.checked)} />
-            내 위치를 기본으로 사용
-          </label>}
-          {localRegion.available && <p className={styles.locationNotice}>위치 좌표는 카카오에 보내 동네를 확인하고, 확인한 법정동 코드로 이음 서버에서 모임을 검색해요. 위치는 이 탭에서만 최대 5분 사용해요. 기본값은 다음 방문에 이미 허용된 권한으로만 사용해요.</p>}
-        </div>
         <FilterBar
+          locationTools={<HomeRegionTools state={localRegion} />}
           keyword={keyword}
           values={effectiveValues}
           regionNames={regions}
@@ -253,7 +239,6 @@ export default function HomePage() {
           onKeywordChange={setKeyword}
           onChange={setFilterValue}
         />
-        </div>
 
         <MenuChips value={values.menu} onChange={(value) => setValue('menu', value)} />
         <StatusChips value={values.status} onChange={(value) => setValue('status', value)} />
@@ -311,6 +296,8 @@ export default function HomePage() {
           </ul>
         )}
       </section>
+
+      <DemoMeetingGallery filter={{ ...filter, location: region || undefined }} now={now} initialExpanded={dataSourceMode === 'supabase'} />
 
       <div className={styles.guideLink}>
         <p>참여 방법이 궁금한가요?</p>

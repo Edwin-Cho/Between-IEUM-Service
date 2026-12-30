@@ -93,7 +93,7 @@ export function useHomeRegion(manualRegion: string, changeRegion: (value: string
     : automaticRegion ? '내 위치 기준 · ' + automaticRegion
     : automatic && (status === 'denied' || status === 'unavailable' || (settled && !lookup?.name))
       ? '위치를 확인하지 못했어요. 지역명을 직접 검색할 수 있어요.'
-      : manualRegion ? '선택한 지역 · ' + manualRegion : '지역을 선택하거나 내 위치 기준으로 찾아요.'
+      : manualRegion ? '선택한 지역 · ' + manualRegion : '전체 지역'
 
   return { region, automaticRegion, available, busy, message, useLocation, selectRegion, stopLocation, resetAutomatic, defaultEnabled, chooseDefault, pausePending }
 }
