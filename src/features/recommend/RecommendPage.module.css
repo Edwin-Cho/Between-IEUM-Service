@@ -76,7 +76,7 @@
   text-underline-offset: .18em;
 }
 
-.drawButton { width: min(100%, 15rem); }
+.drawButton { width: min(100%, 15rem); min-height: calc(var(--target-min) + 1px); }
 .drawSpinner { animation: drawSpin .8s linear infinite; }
 @keyframes drawSpin { to { transform: rotate(1turn); } }
 

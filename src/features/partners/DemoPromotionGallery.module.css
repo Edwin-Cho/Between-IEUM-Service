@@ -1,0 +1,26 @@
+.section { min-width: 0; display: grid; gap: var(--space-3); border-top: 1px solid var(--color-border); padding-block: var(--space-4); }
+.header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.header > div { flex: 1 1 250px; min-width: 0; }
+.header h2 { font-size: 20px; font-weight: var(--weight-semibold); }
+.header p, .count, .empty { color: var(--color-text-muted); font-size: var(--text-label); line-height: 1.5; }
+.count { margin-block: var(--space-2); }
+.grid { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.card { display: grid; grid-template-columns: 98px minmax(0,1fr); align-items: start; gap: var(--space-3); min-width: 0; }
+.art { min-width: 0; }
+.art img { display: block; width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; border-radius: var(--radius-control); }
+.art span { display: block; text-align: center; font-size: var(--text-badge); color: var(--color-text-muted); margin-top: 3px; }
+.copy { min-width: 0; display: grid; gap: var(--space-1); }
+.copy h3 { font-size: 18px; font-weight: var(--weight-semibold); line-height: var(--line-tight); }
+.copy p, .copy summary, .notice { color: var(--color-text-muted); font-size: var(--text-label); line-height: 1.4; overflow-wrap: anywhere; }
+.copy .store { color: var(--color-text); font-weight: var(--weight-semibold); }
+.badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.copy summary { cursor: pointer; min-height: 44px; display: list-item; align-content: center; }
+.copy details[open] p { margin-bottom: var(--space-2); }
+.notice { border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
+.more { display: flex; justify-content: center; margin-top: var(--space-4); }
+@media (min-width: 560px) {
+  .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .card { grid-template-columns: 112px minmax(0,1fr); }
+}
+@media (min-width: 1024px) { .grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 360px) { .card { grid-template-columns: 76px minmax(0,1fr); } }
