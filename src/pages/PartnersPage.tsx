@@ -30,6 +30,7 @@ import {
   type PromotionDraft,
   type RestaurantPromotion,
 } from '../types/domain'
+import { DemoPromotionGallery } from '../features/partners/DemoPromotionGallery'
 import styles from '../features/partners/PartnersPage.module.css'
 
 const BENEFIT_LABELS: Record<PromotionBenefitType, string> = {
@@ -557,6 +558,8 @@ function PartnersContent({ user }: { user: AuthUser | null }) {
           })}
         </ul>
       )}
+
+      <DemoPromotionGallery initialExpanded={dataSourceMode !== 'mock'} filter={{ region: regionQuery.trim() || undefined, menuCategory: menuFilter || undefined, benefitType: benefitFilter || undefined, activeOnly }} />
 
       <Modal
         open={modalOpen}
