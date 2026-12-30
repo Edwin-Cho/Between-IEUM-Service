@@ -136,30 +136,32 @@
 
 @media(prefers-reduced-motion:no-preference){.feedCount{animation:countIn 200ms var(--ease-out)}@keyframes countIn{from{opacity:.65;transform:translateY(2px)}to{opacity:1;transform:none}}}
 
-/* One concise, always-visible location affordance; manual search is never hidden behind consent. */
-.locationChoice {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  min-width: 0;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  border-radius: var(--radius-control);
-  padding: var(--space-2) var(--space-3);
-}
-.locationText { display: grid; min-width: 0; gap: 2px; }
-.locationTitle { display: flex; align-items: center; gap: 6px; font-size: var(--text-label); }
-.locationTitle svg { flex: none; color: var(--color-action); }
-.locationStatus { color: var(--color-text-muted); font-size: var(--text-label); overflow-wrap: anywhere; }
-.locationNotice { grid-column: 1 / -1; color: var(--color-text-muted); font-size: var(--text-label); line-height: 1.45; }
 .guideLink { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); min-width: 0; padding-block: var(--space-3); border-top: 1px solid var(--color-border); color: var(--color-text-muted); }
 
-.filterArea { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
 @media (min-width: 1200px) {
-  .filterArea { grid-template-columns: minmax(0, .82fr) minmax(0, 2fr); align-items: center; gap: var(--space-3); }
   .feed { padding-top: calc(var(--space-5) - 6px); }
 }
 
-.locationPreference { grid-column: 1/-1; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-label); cursor: pointer; }
-.locationPreference input { flex: 0 0 auto; width: 18px; height: 18px; accent-color: var(--color-action); }
+/* A single row in the filter card, not a second card. Explanations are available before consent. */
+.locationTools {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+.locationStatus { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; color: var(--color-text-muted); font-size: var(--text-label); overflow-wrap: anywhere; }
+.locationStatus svg { flex: none; color: var(--color-action); }
+.locationToggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding-inline: 6px;
+  background: transparent; border: 0; border-radius: var(--radius-control); color: var(--color-action); cursor: pointer;
+  font: inherit; font-size: var(--text-label); font-weight: var(--weight-semibold); white-space: nowrap;
+}
+.locationToggle:focus-visible { outline: 2px solid var(--color-action); outline-offset: 1px; }
+.locationToggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.locationPanel { grid-column: 1 / -1; border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
+.locationNotice { color: var(--color-text-muted); font-size: var(--text-label); line-height: 1.5; }
+.locationActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+.locationPreference { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--text-label); cursor: pointer; }
+.locationPreference input { flex: none; width: 18px; height: 18px; accent-color: var(--color-action); }

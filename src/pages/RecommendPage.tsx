@@ -257,57 +257,55 @@ export default function RecommendPage() {
               description="예산을 높이거나 제외한 메뉴를 다시 포함하면 추천받을 수 있어요."
               action={<Button variant="secondary" onClick={handleReset}>조건 초기화</Button>}
             />
-          ) : reel ? (
-            <Card padding="none" className={`${styles.resultCard} ${styles.reelCard}`} aria-busy="true">
-              <MenuReel plan={reel} />
-            </Card>
-          ) : current ? (
-            <Card key={revealKey} padding="none" className={`${styles.resultCard} ${freshDraw ? styles.resultRevealed : ''}`} data-testid="menu-result" data-menu-id={current.id}>
-              <div className={styles.artworkWrap}>
-                <MenuCandidateArtwork item={current} className={styles.artwork} />
-                {freshDraw && <MenuRevealCelebration />}
-              </div>
-              <div className={styles.resultBody}>
-                <div className={styles.resultTop}>
-                  <Badge variant="open">{current.category}</Badge>
-                  <span className={styles.costTag}>{current.costRange}</span>
-                </div>
-                <h2 className={styles.dishTitle}>{current.dishName}</h2>
-                <p className={styles.reason}>{current.reason}</p>
-                {pool.relaxed && (
-                  <p className={styles.relaxedNote}>
-                    시간대·인원에 딱 맞는 메뉴가 없어 이 두 조건만 완화했어요. 예산과 제외 메뉴는 지켰어요.
-                  </p>
-                )}
-                <div className={styles.resultActions}>
-                  <ButtonLink
-                    to={`/?menu=${encodeURIComponent(current.category)}&status=OPEN`}
-                    icon={<Compass size={16} aria-hidden="true" />}
-                  >
-                    이 메뉴로 열린 모임 보기
-                  </ButtonLink>
-                  <ButtonLink
-                    to={buildMeetingLinkFromRecommendation(current)}
-                    variant="secondary"
-                    icon={<Plus size={16} aria-hidden="true" />}
-                  >
-                    이 메뉴로 모임 만들기
-                  </ButtonLink>
-                </div>
-              </div>
-            </Card>
           ) : (
-            <Card padding="lg">
-              <EmptyState
-                title="아직 추천 전이에요"
-                description="기본 조건 그대로 버튼을 누르면 지금 함께 먹기 좋은 메뉴를 바로 뽑아 드려요."
-              />
+            <Card padding="none" className={pool.relaxed ? [styles.resultCard, styles.relaxedStage].join(' ') : styles.resultCard} data-testid="menu-stage">
+              {reel ? (
+                <div className={styles.reelCard} aria-busy="true"><MenuReel plan={reel} /></div>
+              ) : current ? (
+                <div key={revealKey} className={styles.winner} data-testid="menu-result" data-menu-id={current.id}>
+                  <div className={styles.resultSummary}>
+                    <div className={styles.artworkWrap}>
+                      <MenuCandidateArtwork item={current} className={styles.artwork} />
+                      {freshDraw && <MenuRevealCelebration />}
+                    </div>
+                    <div className={styles.resultBody}>
+                      <Badge variant="open">{current.category}</Badge>
+                      <h2 className={styles.dishTitle}>{current.dishName}</h2>
+                      <span className={styles.costTag}>{current.costRange}</span>
+                    </div>
+                  </div>
+                  <p className={styles.reason}>{current.reason}</p>
+                  {pool.relaxed && (
+                    <p className={styles.relaxedNote}>
+                      시간대·인원에 딱 맞는 메뉴가 없어 이 두 조건만 완화했어요. 예산과 제외 메뉴는 지켰어요.
+                    </p>
+                  )}
+                  <div className={styles.resultActions}>
+                    <ButtonLink to={`/?menu=${encodeURIComponent(current.category)}&status=OPEN`}
+                      icon={<Compass size={16} aria-hidden="true" />}>
+                      이 메뉴로 열린 모임 보기
+                    </ButtonLink>
+                    <ButtonLink to={buildMeetingLinkFromRecommendation(current)} variant="secondary"
+                      icon={<Plus size={16} aria-hidden="true" />}>
+                      이 메뉴로 모임 만들기
+                    </ButtonLink>
+                  </div>
+                </div>
+              ) : (
+                <div className={styles.idle}>
+                  <Sparkles size={30} aria-hidden="true" />
+                  <h2>아직 추천 전이에요</h2>
+                  <p>버튼을 누르면 오늘 함께 먹을 메뉴를 여기서 보여 드려요.</p>
+                </div>
+              )}
             </Card>
           )}
 
-          {history.length > 0 && (
-            <Card as="section" padding="md" className={styles.historyCard} aria-label="최근 추천 기록">
-              <h3 className={styles.historyTitle}>최근 추천 기록 ({history.length}) · 눌러서 다시 보기</h3>
+          <Card as="section" padding="md" className={styles.historyCard} aria-label="최근 추천 기록">
+            <h3 className={styles.historyTitle}>최근 추천 기록 ({history.length})</h3>
+            {history.length === 0 ? (
+              <p className={styles.historyEmpty}>뽑은 메뉴를 최대 5개까지 다시 볼 수 있어요.</p>
+            ) : (
               <ul className={styles.historyList}>
                 {history.map((item) => {
                   const isActive = current?.id === item.id
@@ -327,8 +325,8 @@ export default function RecommendPage() {
                   )
                 })}
               </ul>
-            </Card>
-          )}
+            )}
+          </Card>
         </section>
         <FoodPhotoGallery />
       </div>

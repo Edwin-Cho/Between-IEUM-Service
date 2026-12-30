@@ -34,6 +34,12 @@ async function seed(page) {
   })
   await page.goto('/')
 }
+async function openSettings(page) {
+  const toggle=page.getByRole('button',{name:'내 위치 설정',exact:true})
+  await expect(toggle).toHaveAttribute('aria-expanded','false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded','true')
+}
 const loc=page=>page.getByRole('button',{name:'내 위치 사용',exact:true})
 const card=(page,slug)=>page.getByRole('link',{name:'QA '+slug+' 상세 보기',exact:true})
 async function reply(page){
@@ -45,6 +51,11 @@ for(const width of [320,390,768,1440]){
   test('home explicit session GPS suggests exact official dong, manual selection overrides and no URL/storage disclosure at '+width+'px',async({page})=>{
     await page.setViewportSize({width,height:844})
     await install(page);await seed(page)
+    const row=page.getByRole('group',{name:'지역 기준',exact:true})
+    await expect(row.getByRole('button',{name:'내 위치 사용',exact:true})).toHaveCount(0)
+    expect((await row.boundingBox()).height).toBeLessThanOrEqual(48)
+    await openSettings(page)
+    await expect(page.getByText(/카카오에 보내 동네를 확인/)).toBeVisible()
     await loc(page).focus();await page.keyboard.press('Tab')
     expect(await page.evaluate(()=>window.qaHomeGPS.count)).toBe(0)
     await loc(page).click()
@@ -67,6 +78,7 @@ for(const width of [320,390,768,1440]){
 test('denial and a delayed GPS result after cancel preserve manual search',async({page})=>{
   await install(page);await seed(page);await page.goto('/?region='+encodeURIComponent('부산광역시 중구'))
   await expect(card(page,'remote')).toBeVisible()
+  await openSettings(page)
   await loc(page).click()
   await page.evaluate(()=>window.qaHomeGPS.fail({code:1}))
   await expect(page.getByText(/위치를 확인하지 못했어요/)).toBeVisible()
@@ -90,6 +102,7 @@ for (const permission of ['granted','prompt','denied']) {
       Object.defineProperty(navigator,'permissions',{value:{query:async()=>{window.qaPermissionQueries++;return {state}}}})
     },permission)
     await install(page);await page.goto('/')
+    await openSettings(page)
     await expect(page.getByRole('checkbox',{name:'내 위치를 기본으로 사용',exact:true})).toBeChecked()
     // React StrictMode replays mount effects in the development build. The permission query is read-only;
     // it must occur, but actual GPS may be requested only once on a granted return visit.
@@ -109,6 +122,7 @@ for (const permission of ['granted','prompt','denied']) {
 }
 test('typing another region cancels pending GPS without committing the typed text or late coordinates',async({page})=>{
   await install(page);await seed(page)
+  await openSettings(page)
   await loc(page).click()
   await page.getByRole('button',{name:/지역·날짜/}).click()
   const input=page.getByRole('combobox',{name:'지역',exact:true})

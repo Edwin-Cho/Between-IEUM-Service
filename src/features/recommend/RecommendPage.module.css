@@ -9,12 +9,6 @@
   }
 }
 
-@keyframes revealPop {
-  0% { opacity: 0.6; transform: scale(.97) translateY(8px); }
-  70% { opacity: 1; transform: scale(1.012) translateY(-1px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
-}
-
 @keyframes reelTravel {
   from { transform: translate3d(calc(-0.5 * var(--reel-tile-width) - var(--reel-start) * var(--reel-step)), 0, 0); }
   to { transform: translate3d(calc(-0.5 * var(--reel-tile-width) - var(--reel-stop) * var(--reel-step)), 0, 0); }
@@ -162,15 +156,27 @@
 }
 
 .resultCard {
+  /* One stage for idle, reel and winner. This is a floor, not a clipping height:
+     larger text or longer translations may still expand naturally. */
+  display: grid;
+  min-width: 0;
+  min-block-size: 22rem;
+  align-items: center;
   overflow: hidden;
-  transition:
-    box-shadow var(--duration-base) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
 }
 
-.resultRevealed {
-  animation: revealPop 350ms cubic-bezier(.2, .72, .25, 1);
+.idle {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
+.idle svg { color: var(--color-primary); }
+.idle h2 { font-size: var(--text-h2); }
+.idle p { color: var(--color-text-muted); }
 
 .resultArea {
   display: grid;
@@ -183,30 +189,31 @@
   opacity: .65;
 }
 
+.winner {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: clamp(.875rem, 3vw, 1.25rem);
+}
+.resultSummary {
+  display: grid;
+  grid-template-columns: clamp(5rem, 24%, 9rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
 .artworkWrap {
   position: relative;
+  min-width: 0;
   overflow: hidden;
+  border-radius: var(--radius-control);
   background: var(--color-hero);
-  border-bottom: 1px solid var(--color-border);
 }
-
-.artwork {
-  width: 100%;
-  border-radius: 0;
-  transition: transform 360ms var(--ease-out);
-}
-
-.resultCard:hover .artwork {
-  transform: scale(1.03);
-}
-
-.reelCard {
-  background: var(--color-hero);
-  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
-}
+.artwork { width: 100%; }
+.reelCard { min-width: 0; }
 
 .reelMachine {
-  --reel-tile-width: clamp(138px, 44vw, 184px);
+  --reel-tile-width: clamp(122px, 37vw, 146px);
   --reel-tile-gap: 10px;
   --reel-step: calc(var(--reel-tile-width) + var(--reel-tile-gap));
   display: grid;
@@ -386,23 +393,23 @@
 
 .winBadge {
   position: absolute;
-  left: var(--space-3);
-  top: var(--space-3);
+  left: 3px;
+  top: 3px;
   z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 13px;
+  padding: 2px 4px;
   color: var(--color-text);
-  font-size: var(--text-label);
   font-weight: var(--weight-semibold);
+  font-size: var(--text-badge);
   border: 1px solid color-mix(in srgb, var(--color-primary) 65%, var(--color-border));
   border-radius: var(--radius-pill);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
   animation: winnerBadgeIn 400ms var(--ease-out) both;
 }
-.winBadge svg { color: var(--color-primary); }
+.winBadge svg { width: .8em; height: .8em; color: var(--color-primary); }
 
 .winSpark {
   position: absolute;
@@ -422,16 +429,10 @@
 
 .resultBody {
   display: grid;
-  gap: var(--space-4);
-  padding: var(--space-5);
-}
-
-.resultTop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  justify-items: start;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .costTag {
@@ -442,7 +443,7 @@
 }
 
 .dishTitle {
-  font-size: var(--text-display);
+  font-size: clamp(1.125rem, 2.2vw, 1.55rem);
   font-weight: var(--weight-semibold);
   line-height: var(--line-tight);
   letter-spacing: var(--tracking-display);
@@ -483,17 +484,32 @@
   color: var(--color-text-muted);
 }
 
-.historyList {
-  display: grid;
-  gap: var(--space-2);
+.historyList, .historyEmpty {
+  min-width: 0;
   margin: 0;
-  padding: 0;
+  /* Reserve the same touch row and scrollbar space before and after a draw. */
+  min-block-size: calc(var(--target-min) + 1.25rem);
+}
+.historyList {
+  display: flex;
+  align-items: start;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  gap: var(--space-2);
+  padding: 2px;
   list-style: none;
 }
-
+.historyList li { flex: none; }
+.historyEmpty {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
 .historyButton {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -544,7 +560,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .page,
-  .resultRevealed,
   .winBadge,
   .reelTrack,
   .drawSpinner,
@@ -555,7 +570,6 @@
   }
   .winSpark { display: none; }
 
-  .resultCard:hover .artwork,
   .historyButton:active {
     transform: none;
   }
@@ -567,4 +581,9 @@
   .submitRow > :first-child { width: 100%; }
   .formCard { min-width: 0; }
   .sectionLabel, .dishTitle, .reason { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 374px) {
+  /* The explanation is known before drawing, so reserve its extra lines up front. */
+  .relaxedStage { min-block-size: 25rem; }
 }
