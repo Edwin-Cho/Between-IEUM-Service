@@ -165,3 +165,11 @@
 .locationActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
 .locationPreference { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--text-label); cursor: pointer; }
 .locationPreference input { flex: none; width: 18px; height: 18px; accent-color: var(--color-action); }
+
+@media (min-width: 1200px) {
+  .locationTools {
+    grid-column: auto;
+    min-height: 44px;
+    align-self: start;
+  }
+}
