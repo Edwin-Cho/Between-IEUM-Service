@@ -47,7 +47,7 @@ test('avatar rejects SVG, spoofed MIME, invalid/truncated data, and oversized fi
   await assert.rejects(inspectAvatarInput(new Blob([svg], { type: 'image/png' })), /사진/)
   await assert.rejects(inspectAvatarInput(new Blob([webpFrame()], { type: 'image/jpeg' })), /사진/)
   await assert.rejects(inspectAvatarInput(new Blob([makePngHeader().subarray(0, 25)], { type: 'image/png' })), /사진/)
-  await assert.rejects(inspectAvatarInput(new Blob([new Uint8Array(AVATAR_MAX_INPUT_BYTES + 1)], { type: 'image/png' })), /10MB/)
+  await assert.rejects(inspectAvatarInput(new Blob([new Uint8Array(AVATAR_MAX_INPUT_BYTES + 1)], { type: 'image/png' })), /10 MiB/)
 })
 
 test('avatar rejects extreme dimensions and APNG/WebP animation before allocating decoded pixels', async () => {

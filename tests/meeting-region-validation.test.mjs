@@ -37,9 +37,22 @@ test('legacy location is preserved byte for byte for unrelated edit, but changes
   assert.ok(validateMeetingForm({...legacy,place:'다른 장소'},{now,legacyLocation:old.location}).region)
 })
 test('DB 009 whitelist is generated from the exact bundled official rows',()=>{
-  const sql=readFileSync(new URL('../supabase/migrations/009_meeting_region.sql', import.meta.url),'utf8')
+  const sql=readFileSync(new URL('../supabase/migrations/009_meeting_region.sql', import.meta.url),'utf8').replaceAll('\r\n','\n')
   const seed=sql.split('insert into public.meeting_region_catalog(code,name) values\n')[1].split(';\n')[0]
   const db=[...seed.matchAll(/\('([0-9]{10})','((?:[^']|'')*)'\)/g)].map(([,code,name])=>[code,name.replaceAll("''","'")])
   assert.deepEqual(db,rows)
   assert.equal(findRegionByName('임의 장소'),null)
+})
+
+test('region-only canonical location roundtrips a full dong and optional user-chosen pin',()=>{
+  const input={...valid,...meetingRegionFields('서울특별시 강남구 역삼동'),place:'  '}
+  const pin={provider:'kakao',kind:'manual-pin',lat:37.5,lng:127.04}
+  assert.deepEqual(validateMeetingForm(input,{now,locationPin:pin}),{})
+  const draft=valuesToDraft(input,pin)
+  assert.equal(draft.location,'서울특별시 강남구 역삼동')
+  assert.deepEqual(draft.locationPin,pin)
+  const again=valuesFromMeeting(draft)
+  assert.equal(again.regionCode,input.regionCode)
+  assert.equal(again.place,'')
+  assert.equal(valuesToDraft(again,pin).location,draft.location)
 })

@@ -344,7 +344,11 @@
   .page { gap: var(--space-3); }
   .header, .filters { gap: var(--space-2); }
   .filterToggle { display: inline-flex; }
-  .filterExtras { transition: grid-template-rows 180ms var(--ease-out); }
+  /* Commit the disclosure geometry immediately: a partially clipped but focusable
+     control can otherwise lose the first tap while the card expands. Keep the
+     content fade and chevron animation (paint-only) for visual feedback. */
+  .filterExtras { transition: none; }
+  .chipRow button { min-height: var(--target-min); }
   .filterClip { min-height: 0; overflow: clip; }
   .filterBody { padding: 4px; }
   .filterExtrasCollapsed { grid-template-rows: 0fr; }

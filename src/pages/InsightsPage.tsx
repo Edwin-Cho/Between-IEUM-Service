@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Button, Skeleton } from '../components/ui'
+import { Badge, Button, FilterSelect, Skeleton } from '../components/ui'
+import { MeetingInsightExplorer } from '../features/analytics/MeetingInsightExplorer'
 import { dataSourceMode, repositories } from '../services'
 import type { AnalyticsSummary, Meeting } from '../types/domain'
 import { FunnelChart } from '../features/analytics/FunnelChart'
@@ -31,6 +32,7 @@ const updateDate = new Intl.DateTimeFormat('ko-KR', {
 
 export default function InsightsPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
+  const [view, setView] = useState('all')
   const [attempt, setAttempt] = useState(0)
   const loadingRef = useRef(true)
   const demoOps = useDemoOps() // DEMO-DUMMY
@@ -83,7 +85,7 @@ export default function InsightsPage() {
           )}
         </div>
         <div className={styles.badges}>
-          {/* DEMO-DUMMY */ demoOps && state.status === 'ready' && <DemoBatchButton ops={demoOps} />}
+          {/* DEMO-DUMMY */ view === 'all' && demoOps && state.status === 'ready' && <DemoBatchButton ops={demoOps} />}
           {hasSummary && <Badge variant={refreshing || (state.status === 'ready' && state.refreshError) ? 'pending' : 'neutral'}>
             {refreshing ? '갱신 중' : state.status === 'ready' && state.refreshError ? '갱신 실패' : '최근 조회'}
           </Badge>}
@@ -106,7 +108,7 @@ export default function InsightsPage() {
               <strong>샘플 데이터</strong> · 실제 이용 기록이 아니라 브라우저에 저장된 데모 데이터를 집계했어요.
             </>
           )}{' '}
-          <span className={styles.period}>집계 기준: 전체 기간</span>
+          <span className={styles.period}>전체 현황·전환 지표: 전체 기간</span>
         </p>
       )}
 
@@ -142,6 +144,8 @@ export default function InsightsPage() {
           )}
           <div aria-busy={refreshing || undefined} className={styles.refreshContent}>
             <InsightsContent
+              view={view}
+              onViewChange={setView}
               summary={state.summary}
               meetings={state.meetings}
               loadedAt={state.loadedAt}
@@ -155,11 +159,15 @@ export default function InsightsPage() {
 }
 
 function InsightsContent({
+  view,
+  onViewChange,
   summary,
   meetings,
   loadedAt,
   demoOps, // DEMO-DUMMY
 }: {
+  view: string
+  onViewChange: (value: string) => void
   summary: AnalyticsSummary
   meetings: Meeting[]
   loadedAt: number
@@ -196,13 +204,21 @@ function InsightsContent({
 
   return (
     <>
-      <KpiCards summary={summary} />
-      {/* DEMO-DUMMY: 지울 때 {grids} 만 남김 */ demoOps ? (
-        <DemoInsightsGrid ops={demoOps} popular={popular} openSeats={openSeats} funnel={funnel} funnelTable={funnelTable} />
-      ) : (
-        grids
-      )}
-      <ValidationMetrics summary={summary} />
+      <div className={styles.viewChooser}>
+        <FilterSelect label="인사이트 보기" value={view} onValueChange={onViewChange} options={[
+          { value: 'all', label: '전체 현황' }, { value: 'meetings', label: '모임 조건별 분석' }, { value: 'funnel', label: '전환 단계' },
+        ]} />
+        <p className={styles.scopeNote}>{view === 'meetings' ? '모임일·상태·메뉴·지역을 골라 모임 수와 남은 자리를 비교하세요.' : '전체 기간 집계예요. 모임일·지역별 현황은 ‘모임 조건별 분석’에서 볼 수 있어요.'}</p>
+      </div>
+      {view === 'meetings' ? <MeetingInsightExplorer meetings={meetings} now={loadedAt} />
+        : view === 'funnel' ? <div className={styles.charts}>{funnel}{funnelTable}</div>
+        : <>
+          <KpiCards summary={summary} />
+          {/* DEMO-DUMMY: 지울 때 {grids} 만 남김 */ demoOps ? (
+            <DemoInsightsGrid ops={demoOps} popular={popular} openSeats={openSeats} funnel={funnel} funnelTable={funnelTable} />
+          ) : grids}
+          <ValidationMetrics summary={summary} />
+        </>}
     </>
   )
 }

@@ -114,6 +114,8 @@ export interface Message {
 
 /** 홈 피드 필터 — 값이 없으면 해당 조건은 적용하지 않음 */
 export interface MeetingFilter {
+  /** Public discovery only: exclude ended/explicitly closed meetings on the server. History and analytics omit this. */
+  discoverableOnly?: boolean
   menuCategory?: MenuCategory
   location?: string // 부분 일치
   status?: MeetingStatus

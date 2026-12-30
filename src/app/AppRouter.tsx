@@ -53,6 +53,7 @@ const router = createBrowserRouter([
       { path: '/recommend', lazy: route(() => import('../pages/RecommendPage')) },
       { path: '/partners', lazy: route(() => import('../pages/PartnersPage')) },
       { path: '/support', lazy: route(() => import('../pages/SupportPage')) },
+      { path: '/guide', lazy: route(() => import('../pages/GuidePage')) },
       { path: '*', element: <NotFound /> },
     ],
   },

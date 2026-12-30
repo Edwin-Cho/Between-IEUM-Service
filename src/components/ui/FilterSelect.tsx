@@ -10,6 +10,8 @@ export interface FilterSelectProps {
   options: SelectOption[]
   value: string
   onValueChange: (value: string) => void
+  /** Optional compact visual label; the selected option remains the accessible description. */
+  triggerLabel?: string
   placeholderOption?: string
   className?: string
   disabled?: boolean
@@ -55,7 +57,7 @@ function measure(trigger: HTMLButtonElement): Placement | null {
  * native form inputs. Arrow/Page/Home/End explore options without changing the
  * filter; Enter/Space or click applies; Escape cancels; Tab applies and exits.
  */
-export function FilterSelect({ id: explicitId, label, options, value, onValueChange, placeholderOption, className, disabled }: FilterSelectProps) {
+export function FilterSelect({ id: explicitId, label, options, value, onValueChange, triggerLabel, placeholderOption, className, disabled }: FilterSelectProps) {
   const generatedId = useId()
   const id = explicitId ?? generatedId
   const listId = id + '-options'
@@ -188,7 +190,8 @@ export function FilterSelect({ id: explicitId, label, options, value, onValueCha
       aria-activedescendant={visible ? listId + '-' + activeIndex : undefined}
       disabled={disabled || choices.length === 0} data-selected={Boolean(selectedOption && (value !== '' || placeholderOption === undefined))}
       className={styles.control} onKeyDown={keyDown} onClick={() => visible ? setOpen(false) : start()}>
-      <span id={id + '-value'} className={styles.value} key={value}>{selectedOption?.label ?? '선택'}</span>
+      <span id={triggerLabel === undefined ? id + '-value' : undefined} className={styles.value} key={value}>{triggerLabel ?? selectedOption?.label ?? '선택'}</span>
+      {triggerLabel !== undefined && <span hidden id={id + '-value'}>현재 선택: {selectedOption?.label ?? '없음'}</span>}
       <ChevronDown aria-hidden="true" size={17} className={styles.chevron} />
     </button>
     {placement && createPortal(

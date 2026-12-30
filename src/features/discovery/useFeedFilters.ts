@@ -5,7 +5,7 @@ import { validCivilDate } from './calendarModel'
 import type { FilterKey } from './FilterBar'
 
 type ParamKey = 'q' | 'menu' | 'region' | 'date' | 'status'
-const STATUSES: MeetingStatus[] = ['OPEN', 'FULL', 'CLOSED']
+const STATUSES: MeetingStatus[] = ['OPEN', 'FULL']
 const DEBOUNCE_MS = 300
 
 /**
@@ -19,7 +19,8 @@ export function useFeedFilters() {
   const region = params.get('region')?.trim() ?? ''
   const rawDate = params.get('date') ?? ''
   const date = validCivilDate(rawDate) ? rawDate : ''
-  const status = STATUSES.find((item) => item === params.get('status')) ?? ''
+  // Closed and expired meetings stay in history, not the public discovery feed.
+  const status = STATUSES.find((item) => item === params.get('status')) ?? 'OPEN'
 
   // URL 의 q 가 바깥(뒤로 가기·초기화)에서 바뀌면 입력값도 맞춤
   const [keyword, setKeyword] = useState(q)
@@ -61,6 +62,8 @@ export function useFeedFilters() {
     return f
   }, [q, menu, region, date, status])
 
+  const setValue = useCallback((key: FilterKey, value: string) => setParam(key, value), [setParam])
+
   const reset = useCallback(() => {
     setKeyword('')
     setParams(new URLSearchParams())
@@ -72,7 +75,7 @@ export function useFeedFilters() {
     keyword,
     setKeyword,
     values,
-    setValue: (key: FilterKey, value: string) => setParam(key, value),
+    setValue,
     filter,
     reset,
   }

@@ -1,0 +1,103 @@
+import { expect, test } from '@playwright/test'
+
+const choose = async (page, name, option) => {
+  await page.getByRole('combobox', { name, exact:true }).click()
+  await page.getByRole('option', { name:option, exact:true }).click()
+}
+for (const width of [320,360,390,430,768,1280]) test('insight scope, truthful filters and mobile width ' + width, async ({page}, info) => {
+  await page.setViewportSize({width, height:width<680?800:900})
+  await page.goto('/insights')
+  await expect(page.getByText('총 모임 수', {exact:true})).toBeVisible()
+  await choose(page,'인사이트 보기','모임 조건별 분석')
+  const scope = page.getByRole('region',{name:'모임 조건별 분석'})
+  await expect(scope).toContainText('이번에 조회한 모임')
+  await expect(page.getByText('총 모임 수',{exact:true})).toHaveCount(0)
+  const results = scope.getByRole('status')
+  const original = await results.innerText()
+  expect(original).toMatch(/[1-9]\d*개/)
+  await choose(page,'모집 상태','정원 마감')
+  expect(await results.innerText()).not.toBe(original)
+  await choose(page,'모임일','오늘')
+  await scope.getByRole('button',{name:'조건 초기화'}).click()
+  await expect(results).toHaveText(original)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  if (width === 390) await page.screenshot({path:info.outputPath('insights-meeting-filters.png'), animations:'disabled'})
+  await choose(page,'인사이트 보기','전환 단계')
+  await expect(page.getByRole('heading',{name:/전환 퍼널/})).toBeVisible()
+  await expect(scope).toHaveCount(0)
+  await choose(page,'인사이트 보기','전체 현황')
+  await expect(page.getByText('총 모임 수',{exact:true})).toBeVisible()
+})
+
+test('chat layout at six widths, compact viewport and composing Enter never sends', async ({page}) => {
+  await page.goto('/profile')
+  await page.getByRole('button',{name:'체험 계정으로 시작하기'}).click()
+  await expect(page.getByRole('button',{name:/로그아웃/})).toBeVisible()
+  await page.goto('/matches?meeting=meeting-3')
+  const input = page.getByRole('textbox',{name:'메시지',exact:true})
+  const log = page.getByRole('log',{name:'채팅 메시지'})
+  await expect(log.locator('[data-chat-message-id]').first()).toBeVisible()
+  for (const width of [320,360,390,430,768,1280]) {
+    await page.setViewportSize({width,height:width<680?800:900})
+    await expect(input).toBeVisible()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1)).toBe(true)
+    const bounds = await log.boundingBox()
+    expect(bounds.width).toBeGreaterThan(220)
+    expect(bounds.height).toBeLessThanOrEqual(421)
+  }
+  await page.setViewportSize({width:390,height:440})
+  await input.fill('한글 조합 확인')
+  // Simulate the viewport resize delivered by a software keyboard (not a physical IME).
+  await page.evaluate(()=>window.visualViewport?.dispatchEvent(new Event('resize')))
+  await expect.poll(async()=>{const b=await input.boundingBox(); return b.y+b.height}).toBeLessThanOrEqual(440)
+  const composingEnterCancelled = await input.evaluate(el => !el.dispatchEvent(
+    new KeyboardEvent('keydown',{key:'Enter',code:'Enter',isComposing:true,bubbles:true,cancelable:true})
+  ))
+  expect(composingEnterCancelled).toBe(true)
+  await expect(input).toHaveValue('한글 조합 확인')
+  await expect(log.getByText('한글 조합 확인',{exact:true})).toHaveCount(0)
+})
+
+test.describe('mobile touch interaction', () => {
+  test.use({ hasTouch:true, isMobile:true, viewport:{width:390,height:844}, reducedMotion:'reduce' })
+  test('touch scroll stays inside chat log; outer guide scrolls the page, and keyboard users can exit', async ({page, context}, info) => {
+    await page.goto('/profile')
+    await page.getByRole('button',{name:'체험 계정으로 시작하기'}).click()
+    await expect(page.getByRole('button',{name:/로그아웃/})).toBeVisible()
+    await page.evaluate(() => {
+      const key='ieum.mock.db.v1', db=JSON.parse(localStorage.getItem(key))
+      for(let i=0;i<40;i++) db.messages.push({id:'scroll-test-'+i,meetingId:'meeting-3',senderId:'user-hyun',content:'테스트 메시지 '+i,createdAt:new Date(Date.now()-(40-i)*1000).toISOString()})
+      localStorage.setItem(key,JSON.stringify(db))
+    })
+    await page.goto('/matches?meeting=meeting-3')
+    const log=page.getByRole('log',{name:'채팅 메시지'})
+    await expect(log).toHaveAttribute('data-scrollable','true')
+    const hint=page.getByText('메시지는 안쪽에서, 페이지는 바깥에서 스크롤해요.')
+    await expect(hint).toBeVisible()
+    await log.evaluate(el=>{el.scrollIntoView({block:'center',behavior:'instant'});el.scrollTop=0})
+    const box=await log.boundingBox(), x=Math.round(box.x+box.width/2), y=Math.round(box.y+box.height/2)
+    const session=await context.newCDPSession(page)
+    const swipe=async(x,y,dy)=>{
+      const dispatch=(type, points)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:points})
+      await dispatch('touchStart',[{x,y}])
+      for(let i=1;i<=12;i++){await dispatch('touchMove',[{x,y:y+dy*i/12}]);await new Promise(r=>setTimeout(r,10))}
+      await dispatch('touchEnd',[])
+    }
+    const beforePage = await page.evaluate(()=>scrollY)
+    expect(beforePage).toBeGreaterThan(0)
+    await swipe(x,y,90) // top boundary: no scroll chain
+    expect(Math.abs(await page.evaluate(()=>scrollY)-beforePage)).toBeLessThanOrEqual(2)
+    await swipe(x,y,-100)
+    await expect.poll(()=>log.evaluate(el=>el.scrollTop)).toBeGreaterThan(20)
+    expect(Math.abs(await page.evaluate(()=>scrollY)-beforePage)).toBeLessThanOrEqual(2)
+    await hint.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+    const h=await hint.boundingBox(), outer=await page.evaluate(()=>scrollY)
+    await swipe(Math.round(h.x+h.width/2), Math.round(h.y+h.height/2),110)
+    await expect.poll(()=>page.evaluate(()=>scrollY)).toBeLessThan(outer-10)
+    await log.focus()
+    await page.keyboard.press('Tab')
+    await expect(log).not.toBeFocused()
+    await log.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+    await page.screenshot({path:info.outputPath('mobile-chat-scroll.png')})
+  })
+})

@@ -32,7 +32,8 @@ import type {
 import { getSessionId } from '../services/session'
 import { DEFAULT_PROMOTION_GUIDE, promotionToday } from '../features/partners/promotionMeeting'
 import { parseMeetingLocationPin, sameMeetingLocationPin, validateMeetingLocationPin } from '../features/meetings/meetingLocationPin'
-import { findRegionByCode, findRegionByName, regionNameVariants } from '../features/regions/regionCatalog'
+import { findRegionByCode } from '../features/regions/regionCatalog'
+import { feedRegionFilter, type FeedRegionFilter } from '../features/regions/feedRegionFilter'
 import { isMenuPhotoPath, isMenuPhotoMockUrl, menuPhotoMockUrl, menuNameValue, newMenuPhotoPath, readMenuPhoto } from '../features/meetings/menuPhotoImage'
 import { demoHostPortrait } from '../features/auth/demo/demoPortraits'
 import { avatarMockDataUrl, isAvatarMockDataUrl, isAvatarPathForUser, newAvatarPath, readAvatarBlob } from '../features/auth/profileAvatarData'
@@ -164,16 +165,11 @@ function syncMeetingStatus(db: MockDatabase, meetingId: string): void {
   meeting.status = confirmedCount(db, meetingId) + 1 >= meeting.maxParticipants ? 'FULL' : 'OPEN'
 }
 
-function matchesFilter(meeting: StoredMeeting, filter: MeetingFilter): boolean {
+function matchesFilter(meeting: StoredMeeting, filter: MeetingFilter, region: FeedRegionFilter | null): boolean {
+  if (filter.discoverableOnly && effectiveStatus(meeting) === 'CLOSED') return false
   if (filter.menuCategory && meeting.menuCategory !== filter.menuCategory) return false
   if (filter.status && effectiveStatus(meeting) !== filter.status) return false
-  if (filter.location) {
-    const selected = findRegionByName(filter.location)
-    const location = meeting.location.trim()
-    if (selected) {
-      if (meeting.regionCode !== selected.code && !regionNameVariants(selected).some(name => location === name || location.startsWith(name + ' '))) return false
-    } else if (!location.includes(filter.location.trim())) return false
-  }
+  if (region && !region.matches(meeting.regionCode, meeting.location)) return false
   if (filter.date && toLocalDate(meeting.meetAt) !== filter.date) return false
   if (filter.query) {
     const q = filter.query.trim().toLowerCase()
@@ -329,8 +325,8 @@ const mockAuth: AuthRepository = {
 function meetingDraftFields(draft: MeetingDraft) {
   if (draft.regionCode !== undefined) {
     const region = draft.regionCode && findRegionByCode(draft.regionCode)
-    if (!region || !draft.location.startsWith(region.name + ' · ') || !draft.location.slice(region.name.length + 3).trim()) {
-      throw new Error('목록에서 지역을 선택하고 상세 장소를 적어 주세요.')
+    if (!region || (draft.location !== region.name && (!draft.location.startsWith(region.name + ' · ') || !draft.location.slice(region.name.length + 3).trim()))) {
+      throw new Error('공식 지역을 목록에서 선택해 주세요. 상세 장소는 선택 사항이에요.')
     }
   }
   return {
@@ -350,8 +346,9 @@ const mockMeetings: MeetingRepository = {
   async list(filter = {}) {
     await delay()
     const db = loadDb()
+    const region = feedRegionFilter(filter.location)
     return db.meetings
-      .filter((m) => matchesFilter(m, filter))
+      .filter((m) => matchesFilter(m, filter, region))
       .sort((a, b) => a.meetAt.localeCompare(b.meetAt))
       .map((m) => withCount(db, m))
   },
