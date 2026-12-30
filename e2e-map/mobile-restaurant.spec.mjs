@@ -187,6 +187,15 @@ test('granted return-visit GPS does not reacquire after TTL when home feed filte
   expect(await page.evaluate(()=>window.testGPS.count)).toBe(1)
   await rail.getByRole('button',{name:'전체',exact:true}).click()
   expect(await page.evaluate(()=>window.testGPS.count)).toBe(1)
-  await page.getByRole('button',{name:'내 위치 사용',exact:true}).click()
+  // The compact home region disclosure requires a deliberate second action;
+  // expanding settings exposes consent but must not trigger GPS by itself.
+  const regionSettings=page.getByRole('group',{name:'지역 기준',exact:true})
+  const disclosure=regionSettings.getByRole('button',{name:'내 위치 설정',exact:true})
+  await expect(disclosure).toHaveAttribute('aria-expanded','false')
+  await disclosure.click()
+  await expect(disclosure).toHaveAttribute('aria-expanded','true')
+  await expect(regionSettings.getByText(/카카오에 보내 동네를 확인/)).toBeVisible()
+  expect(await page.evaluate(()=>window.testGPS.count)).toBe(1)
+  await regionSettings.getByRole('button',{name:'내 위치 사용',exact:true}).click()
   expect(await page.evaluate(()=>window.testGPS.count)).toBe(2)
 })
